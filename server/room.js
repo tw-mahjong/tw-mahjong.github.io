@@ -1,0 +1,352 @@
+// ============================================================================
+// 雲端裁判（Cloudflare Worker + Durable Object）
+// 上面是從 index.html 原封不動取出的規則引擎；這裡是伺服器的部分。
+// 每一桌是一個 Durable Object：洗牌、發牌、判斷、計分都在這裡做，
+// 每位玩家只收到自己看得到的牌。
+// ============================================================================
+const M = globalThis.__MJ;
+M.setMode('host');
+
+const LINE_CHANNEL = '2012937827';
+const SESSION_DAYS = 120;
+const MAX_SOCKS = 12;
+const enc8 = new TextEncoder();
+
+/* ---------- 小工具 ---------- */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uStr = s => b64u(enc8.encode(s));
+const unb64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey('raw', enc8.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', k, enc8.encode(data)));
+}
+function safeEq(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
+// 登入憑證：伺服器簽發，內容是 LINE 帳號、名稱、頭像和到期時間
+async function makeSession(env, prof) {
+  const body = b64uStr(JSON.stringify({ u: prof.uid, n: prof.name, p: prof.pic || '', e: Date.now() + SESSION_DAYS * 864e5 }));
+  return body + '.' + await hmac(env.SESSION_KEY, body);
+}
+async function readSession(env, tok) {
+  if (typeof tok !== 'string' || tok.length > 2000 || !env.SESSION_KEY) return null;
+  const [body, sig] = tok.split('.'); if (!body || !sig) return null;
+  if (!safeEq(sig, await hmac(env.SESSION_KEY, body))) return null;
+  try { const o = JSON.parse(unb64u(body)); if (!o.u || !(o.e > Date.now())) return null; return { uid: o.u, name: o.n, pic: o.p }; } catch (e) { return null; }
+}
+// 向 LINE 確認登入（ID token 必須是我們這個 LINE 頻道發的、而且還沒過期）
+async function verifyLine(idToken) {
+  if (typeof idToken !== 'string' || idToken.length > 4000) return null;
+  const r = await fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ id_token: idToken, client_id: LINE_CHANNEL }) });
+  if (!r.ok) return null;
+  const o = await r.json();
+  if (!o.sub || o.aud !== LINE_CHANNEL) return null;
+  return { uid: 'L' + o.sub, name: String(o.name || 'LINE 玩家').slice(0, 20), pic: o.picture || '' };
+}
+// 測試用身分：只有設定了 TEST_KEY 的環境才接受（正式上線不設定）
+function testIdentity(env, msg) {
+  if (!env.TEST_KEY || !msg.test || !safeEq(String(msg.test), env.TEST_KEY)) return null;
+  const uid = String(msg.uid || ''); if (!/^[A-Za-z0-9_]{2,40}$/.test(uid)) return null;
+  return { uid: 'T' + uid, name: String(msg.name || uid).slice(0, 20), pic: '' };
+}
+function allowOrigin(env, req) {
+  const o = req.headers.get('Origin') || '';
+  const list = (env.ALLOW_ORIGINS || 'https://tw-mahjong.github.io').split(',').map(x => x.trim()).filter(Boolean);
+  return list.includes(o) ? o : '';
+}
+function cors(env, req, res) {
+  const o = allowOrigin(env, req); const h = new Headers(res.headers);
+  if (o) { h.set('Access-Control-Allow-Origin', o); h.set('Vary', 'Origin'); h.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS'); h.set('Access-Control-Allow-Headers', 'content-type'); }
+  return new Response(res.body, { status: res.status, headers: h });
+}
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+/* ---------- 每位玩家看得到的牌 ---------- */
+const HID = '/';   // 編碼後代表「蓋著的牌」(-1)
+function viewFor(base, seat) {
+  const o = JSON.parse(JSON.stringify(base));
+  delete o.code;
+  const reveal = o.phase === 'result' || o.phase === 'over';
+  const me = seat >= 0 && o.players[seat] ? o.players[seat] : null;
+  const eye = !!(me && me.t === 'eye' && !reveal);   // 報眼牌：看得到另外三家的手牌
+  o.wall = HID.repeat((base.wall || '').length);
+  o.players.forEach((p, i) => {
+    if (i === seat) return;
+    if (!reveal && !eye) p.h = HID.repeat((p.h || '').length);
+    if (!reveal) p.m = p.m.map(m => m[0] === 'agang' ? [m[0], HID.repeat(m[1].length), m[2]] : m);
+    p.pw = 0; p.pc = '';
+  });
+  if (o.lastDraw) o.lastDraw = o.lastDraw.map((t, i) => (i === seat || reveal) ? t : null);
+  if (o.drawn && o.drawn.p !== seat && !reveal) o.drawn = { p: o.drawn.p, t: -1 };
+  if (o.wait) {
+    const w = o.wait, mine = seat >= 0 && w.seats.includes(seat);
+    if (w.kind === 'claim' || w.kind === 'rob') {
+      o.wait = { ...w, seats: mine ? [seat] : [], opts: mine && w.opts ? { [seat]: w.opts[seat] } : {}, ans: mine && w.ans[seat] ? { [seat]: w.ans[seat] } : {} };
+    } else if (w.kind === 'turn') {
+      o.wait = { ...w, opts: mine ? w.opts : [], ans: {}, forbid: mine ? w.forbid : [] };
+    } else {
+      o.wait = { ...w };
+    }
+    delete o.wait.chiLater;
+  }
+  if (o.ctx) o.ctx = { lingshang: !!o.ctx.lingshang };
+  return o;
+}
+
+/* ---------- 一桌 ---------- */
+export class Room {
+  constructor(state, env) {
+    this.state = state; this.env = env;
+    this.socks = new Map();      // id -> { ws, key, name, pic, pres }
+    this.c = null;               // 這一桌的規則引擎執行環境
+    this.owner = '';
+    this.code = '';
+    this.timer = 0; this.hk = 0; this.sid = 0;
+    this.frames = {}; this.full = {};   // 每局的完整紀錄（打完才給大家看）
+    this.loaded = this.state.blockConcurrencyWhile(() => this.load());
+  }
+  async load() {
+    const s = await this.state.storage.get('st');
+    if (s && s.g) {
+      this.owner = s.owner || ''; this.code = s.code || '';
+      this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
+      this.c.UI = { ...this.c.UI, ...(s.ui || {}) };
+      this.frames = s.fr || {};
+    }
+  }
+  freshCtx(G) {
+    return { G, MODE: 'host', myKey: 'srv', troom: this.fakeRoom(), room: null, busyUntil: 0, aiAt: 0, SPEED: 1, UI: { server: true, code: this.code, lid: '' } };
+  }
+  fakeRoom() {
+    const self = this;
+    return {
+      peers() {
+        const by = new Map();
+        for (const [id, s] of self.socks) {
+          if (!s.key) continue;
+          const prev = by.get(s.key);
+          const presence = { ...(prev ? prev.presence : {}), ...s.pres, nick: s.name, pic: s.pic || null };
+          by.set(s.key, { peer: id, by: s.key, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence, updatedAt: Date.now() });
+        }
+        return [...by.values()];
+      },
+      presence: async () => { }, onPeers: () => () => { }, leave: async () => { }, connected: () => true
+    };
+  }
+  // 在這一桌的執行環境裡跑規則引擎（同步執行，跑完換出去，不會和別桌混在一起）
+  run(fn) {
+    M.ctx.set(this.c);
+    try { return fn(); }
+    finally { this.c = M.ctx.get(); this.c.troom = this.fakeRoom(); if (this.c.G && this.owner && this.c.G.owner !== this.owner) this.c.G.owner = this.owner; }
+  }
+  async fetch(req) {
+    await this.loaded;
+    const url = new URL(req.url);
+    if (url.pathname === '/pair') return this.pairReq(req, url);
+    if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
+      if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
+      const m = await this.state.storage.get('mine'); return json({ ok: !!m, code: m && m.code, t: m && m.t });
+    }
+    if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
+    if (!allowOrigin(this.env, req)) return new Response('forbidden', { status: 403 });
+    if (this.socks.size >= MAX_SOCKS) return new Response('room full', { status: 429 });
+    this.code = this.code || url.searchParams.get('room') || '';
+    const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
+    server.accept();
+    const id = 's' + (++this.sid);
+    const s = { ws: server, key: '', name: '', pic: '', pres: {}, n: 0, t0: Date.now() };
+    this.socks.set(id, s);
+    server.addEventListener('message', ev => this.onMsg(id, ev.data).catch(e => this.send(s, { t: 'err', e: 'server' })));
+    const bye = () => { if (this.socks.delete(id)) this.changed(true); };
+    server.addEventListener('close', bye); server.addEventListener('error', bye);
+    setTimeout(() => { if (this.socks.has(id) && !s.key) { try { server.close(4001, 'auth timeout'); } catch (e) { } this.socks.delete(id); } }, 15000);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  send(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) { } }
+  async onMsg(id, data) {
+    const s = this.socks.get(id); if (!s) return;
+    if (typeof data !== 'string' || data.length > 16000) return;
+    if (++s.n > 4000) { try { s.ws.close(4008, 'too many'); } catch (e) { } return; }
+    let m; try { m = JSON.parse(data); } catch (e) { return; }
+    if (m.t === 'hello') return this.hello(s, m);
+    if (!s.key) return;
+    if (m.t === 'pres' && m.p && typeof m.p === 'object') {
+      const p = m.p;
+      for (const k of ['ans', 'ready', 'again', 'auto']) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
+      const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
+      this.changed(!!did);
+    }
+    if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
+      const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
+      const fr = this.frames[m.k];
+      if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
+    }
+    if (m.t === 'ping') this.send(s, { t: 'pong' });
+  }
+  async hello(s, m) {
+    if (s.key) return;
+    let prof = testIdentity(this.env, m) || await readSession(this.env, m.session);
+    if (!prof) { this.send(s, { t: 'err', e: 'auth' }); try { s.ws.close(4003, 'auth'); } catch (e) { } return; }
+    const code = String(m.room || '');
+    if (!M.CODE_RE.test(code)) { this.send(s, { t: 'err', e: 'code' }); return; }
+    if (m.create) {
+      if (this.c && this.c.G) { this.send(s, { t: 'err', e: 'exists' }); try { s.ws.close(4009, 'exists'); } catch (e) { } return; }
+      const cfg = sanitizeCfg(m.create);
+      this.code = code; this.owner = prof.uid;
+      this.c = this.freshCtx(null);
+      this.run(() => { M.mkLobby(code, cfg, true); M.G.owner = prof.uid; });
+    } else if (!this.c || !this.c.G) {
+      this.send(s, { t: 'err', e: 'notfound' }); try { s.ws.close(4004, 'notfound'); } catch (e) { } return;
+    }
+    s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
+    this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
+    try { await this.env.ROOM.get(this.env.ROOM.idFromName('user:' + s.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: this.code }) }); } catch (e) { }
+    if (!this.hk) this.hk = setInterval(() => { if (!this.socks.size) { clearInterval(this.hk); this.hk = 0; } this.changed(false); }, 5000);
+    this.changed(true);
+  }
+  ownerKey() {
+    // 房主不在線上時，由在線上、坐最前面的玩家代理（只管等待室的設定）
+    const G = this.c && this.c.G; if (!G) return '';
+    const on = new Set([...this.socks.values()].map(x => x.key));
+    if (on.has(this.owner)) return this.owner;
+    const s = (G.seats || []).find(x => x && x.type === 'human' && on.has(x.key));
+    return s ? s.key : '';
+  }
+  cmd(s, c) {
+    if (!c || typeof c.op !== 'string' || c.n === s.lastCmd) return false; s.lastCmd = c.n;
+    if (s.key !== this.ownerKey()) return false;
+    return this.run(() => {
+      const G = M.G; if (!G || G.phase !== 'lobby') return;
+      const i = +c.s;
+      const AIN = ['阿東', '阿南', '阿西', '阿北'];
+      if (c.op === 'addai' && i >= 0 && i < 4 && !G.seats[i]) { G.seats[i] = { type: 'ai', nick: AIN[i] }; G.seq++; }
+      if (c.op === 'rm' && i >= 0 && i < 4 && G.seats[i] && G.seats[i].type === 'ai') { G.seats[i] = null; G.seq++; M.lobbySeats(); }
+      if (c.op === 'start' && G.seats.some(x => x && x.type === 'human')) {
+        const seats = G.seats.map((x, j) => x ? { ...x, ready: false } : { type: 'ai', nick: AIN[j] });
+        M.newMatch(G.cfg, seats); M.G.seq++;
+      }
+      return true;
+    });
+  }
+  // 狀態可能變了：推進牌局、存檔、通知大家
+  changed(conn) {
+    if (!this.c || !this.c.G) return;
+    clearTimeout(this.timer); this.timer = 0;
+    const seq0 = this.c.G.seq, mid0 = this.c.G.mid;
+    let wake = Infinity;
+    this.run(() => {
+      const G = M.G;
+      if (G.phase === 'lobby') M.lobbySeats();
+      else for (let i = 0; i < 400; i++) { const q = M.G.seq; M.hostTick(); if (M.G.seq === q) break; }
+      M.serverHousekeep();
+      if (M.G.phase === 'lobby') M.lobbySeats();
+      const c = M.ctx.get(), t = Date.now(), g = M.G;
+      if (g.phase !== 'lobby' && g.phase !== 'over') {
+        if (c.busyUntil > t) wake = c.busyUntil;
+        else if (g.wait) { const w = g.wait; if (w.minAt > t) wake = Math.min(wake, w.minAt); if (w.dl) wake = Math.min(wake, w.dl); if (c.aiAt > t) wake = Math.min(wake, c.aiAt); }
+      }
+    });
+    const G = this.c.G;
+    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); }
+    if (G.seq !== seq0 || G.mid !== mid0 || conn) this.broadcast();
+    if (wake < Infinity) this.timer = setTimeout(() => this.changed(false), Math.max(15, wake - Date.now() + 5));
+  }
+  record() {
+    const G = this.c.G;
+    if (!G.players || G.phase === 'lobby' || G.phase === 'deal' || G.phase === 'over' || !G.players[0].hand.length) return;
+    const key = G.mid + '-' + G.S.hands;
+    const p = this.run(() => M.pack()); const wallN = G.wall.length; delete p.wall; p.wait = null; p.wallN = wallN; delete p.code;
+    const str = JSON.stringify(p);
+    const arr = this.frames[key] || (this.frames[key] = []);
+    if (arr[arr.length - 1] !== str) arr.push(str);
+    const ks = Object.keys(this.frames); while (ks.length > 3) delete this.frames[ks.shift()];
+  }
+  save() {
+    const g = JSON.stringify(this.run(() => M.pack()));
+    const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
+    if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
+    this.state.storage.put('st', { g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
+  }
+  broadcast() {
+    const G = this.c.G;
+    const base = this.run(() => M.pack(true));
+    const own = this.ownerKey();
+    const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null } }])).values()];
+    const views = new Map();
+    for (const s of this.socks.values()) {
+      if (!s.key) continue;
+      let v = views.get(s.key);
+      if (!v) {
+        const seat = (G.seats || []).findIndex(x => x && x.key === s.key);
+        const st = viewFor(base, seat); st.ownerNow = own;
+        v = JSON.stringify({ t: 'peers', peers: [{ by: 'srv', presence: { st } }, ...others.filter(o => o.by !== s.key)] });
+        views.set(s.key, v);
+      }
+      try { s.ws.send(v); } catch (e) { }
+    }
+  }
+  /* ---------- 主畫面捷徑配對 ---------- */
+  async pairReq(req, url) {
+    if (req.method === 'POST') {
+      let b; try { b = await req.json(); } catch (e) { return json({ ok: false }, 400); }
+      const prof = await readSession(this.env, b.session); if (!prof) return json({ ok: false, e: 'auth' }, 403);
+      await this.state.storage.put('pair', { session: b.session, t: Date.now() });
+      return json({ ok: true });
+    }
+    const p = await this.state.storage.get('pair');
+    if (!p || Date.now() - p.t > 10 * 60e3) return json({ ok: false });
+    await this.state.storage.delete('pair');
+    const prof = await readSession(this.env, p.session);
+    return json({ ok: !!prof, session: p.session, uid: prof && prof.uid, name: prof && prof.name, pic: prof && prof.pic });
+  }
+}
+
+function sanitizeCfg(c) {
+  const n = (v, lo, hi, d) => { v = +v; return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : d; };
+  return {
+    base: n(c.base, 0, 100000, 100), per: n(c.per, 0, 100000, 20), rounds: n(c.rounds, 1, 4, 4), cap: n(c.cap, 0, 64, 0),
+    south: c.south ? 1 : 0, lilgu: !!c.lilgu, eye: !!c.eye, forceWin: !!c.forceWin, hint: !!c.hint, manual: false
+  };
+}
+
+/* ---------- 入口 ---------- */
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (req.method === 'OPTIONS') return cors(env, req, new Response(null, { status: 204 }));
+    try {
+      if (url.pathname === '/auth' && req.method === 'POST') {
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        let prof = null;
+        if (b.idToken) prof = await verifyLine(b.idToken);
+        else if (b.session) prof = await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        return cors(env, req, json({ ok: true, session: await makeSession(env, prof), uid: prof.uid, name: prof.name, pic: prof.pic }));
+      }
+      if (url.pathname === '/mine' && req.method === 'POST') {
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const r = await env.ROOM.get(env.ROOM.idFromName('user:' + prof.uid)).fetch('https://do/user');
+        return cors(env, req, r);
+      }
+      if (url.pathname === '/pair') {
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        const code = url.searchParams.get('code') || '';
+        if (!/^\d{6}$/.test(code)) return cors(env, req, json({ ok: false }, 400));
+        const stub = env.ROOM.get(env.ROOM.idFromName('pair:' + code));
+        return cors(env, req, await stub.fetch(req));
+      }
+      if (url.pathname === '/ws') {
+        const code = url.searchParams.get('room') || '';
+        if (!/^\d{6}$/.test(code)) return new Response('bad room', { status: 400 });
+        const stub = env.ROOM.get(env.ROOM.idFromName('room:' + code));
+        return stub.fetch(req);
+      }
+      if (url.pathname === '/') return new Response('tw-mahjong ok', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return new Response('not found', { status: 404 });
+    } catch (e) {
+      return cors(env, req, json({ ok: false, e: 'server' }, 500));
+    }
+  }
+};
