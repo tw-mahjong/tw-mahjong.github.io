@@ -420,6 +420,12 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .lnote{margin:-6px 0 0;text-align:center;color:rgba(255,255,255,.7);font-size:15px;z-index:2}
 #stage.compact .lcard{height:208px;padding-top:12px}#stage.compact .ltitle h1{font-size:74px}#stage.compact .ltiles{--w:32px}#stage.compact .lobby{padding-top:24px}
 .lobby #tables{display:none}
+.pic{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+.face{overflow:hidden}.rface{overflow:hidden}.lface{overflow:hidden}
+.lname{color:#fff;font-size:18px;padding:0 8px}.lline{font-style:normal;background:#06c755;color:#fff;font:900 12px/1 sans-serif;padding:4px 6px;border-radius:6px;margin-right:6px}
+.lgate{display:flex;flex-direction:column;align-items:center;gap:14px;z-index:2;max-width:620px;text-align:center}
+.lgate p{margin:0;color:rgba(255,255,255,.85);font-size:17px;line-height:1.6}.lgate .lerr{color:#ffc4b8}
+.lbtn.line{width:420px;min-height:70px;background:#06c755;color:#fff;font-size:26px;box-shadow:0 5px 0 #03803a,0 10px 18px rgba(0,0,0,.35)}.lbtn.line b{background:#fff;color:#06c755;border-radius:8px;padding:4px 8px;font-size:18px;margin-right:10px;vertical-align:3px}
 </style>
 </head>
 <body>
@@ -1052,7 +1058,7 @@ function commit() {
   if (MODE === 'host') {
     try { localStorage.setItem('mj_st_' + G.code, JSON.stringify(pack())); } catch (e) { }   // 房主自己存完整順序（重新整理可接回）
     if (troom) troom.presence({ st: pack(true) }).catch(e => console.warn(e));            // 傳給大家的只有剩哪些牌，沒有順序
-    advertise();
+    advertise(); advertiseSeats();
   }
 }
 
@@ -1074,12 +1080,55 @@ function connectedKeys() {
   return set;
 }
 const cleanNick = s => String(s || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 10) || '玩家';
-function myNick() { const el = document.getElementById('nick'); const v = el ? el.value : lsGet(NICK_KEY, ''); return cleanNick(v); }
+function myNick() { if (LINE.name) return cleanNick(LINE.name); const el = document.getElementById('nick'); const v = el ? el.value : lsGet(NICK_KEY, ''); return cleanNick(v); }
 
+
+/* ---------- LINE 登入（LIFF）：不在 claude.ai 時強制用 LINE 帳號，換手機、換瀏覽器都能回到原本座位 ---------- */
+const LIFF_ID = '';   // LINE Developers 後台的 LIFF ID
+const LINE = { need: false, ok: false, uid: '', name: '', pic: '', err: '' };
+function loadLiff() {
+  if (window.liff) return Promise.resolve();
+  return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+}
+async function lineInit() {
+  const hostOnly = /[?&]host=1\b/.test(location.search) || !!lsGet(SERVER_KEY, null);
+  LINE.need = !window.claude && !!LIFF_ID && !hostOnly;
+  if (!LINE.need) return true;
+  try {
+    await loadLiff(); await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) return false;
+    const p = await liff.getProfile();
+    LINE.uid = 'L' + p.userId; LINE.name = cleanNick(p.displayName); LINE.pic = picOk(p.pictureUrl) ? p.pictureUrl : ''; LINE.ok = true;
+    return true;
+  } catch (e) { console.warn(e); LINE.err = String(e && e.message || e); return false; }
+}
+function lineGate() {
+  MODE = 'home';
+  showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
+  <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
+  <div class="lgate"><button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>
+  <p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>
+  ${LINE.err ? `<p class="lerr">登入失敗：${esc(LINE.err)}，請再試一次。</p>` : ''}</div><div></div></div>`);
+}
+/* 斷線、換手機回來：房主在大廳放「誰在哪一桌」的暗號（只有本人認得出來） */
+const keyTag = (k, code) => { let h = 2166136261; for (const c of k + '|' + code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+function advertiseSeats() {
+  if (!room || MODE !== 'host' || !G || !G.code) return;
+  const live = G.phase !== 'over' && G.phase !== 'lobby';
+  const tags = live ? G.seats.filter(x => x && x.type === 'human').map(x => keyTag(x.key, G.code)) : [];
+  const j = JSON.stringify(tags); if (j === UI.advSeats) return; UI.advSeats = j;
+  room.presence({ resume: tags.length ? { code: G.code, tags } : null }).catch(() => { });
+}
+function findMyTable() {
+  if (!room || !myKeyForResume()) return null;
+  for (const p of room.peers()) { const r = p.presence && p.presence.resume; if (!p.sameTab && r && /^\d{4}$/.test(r.code) && Array.isArray(r.tags) && r.tags.includes(keyTag(myKeyForResume(), r.code))) return r.code; }
+  return null;
+}
+const myKeyForResume = () => LINE.uid || (window.claude ? '' : devId());
 
 /* ---------- 不用 claude.ai 時的連線：公開 MQTT 伺服器（免帳號），用法跟 claude 的 room 一樣 ---------- */
 const NET = { urls: ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], base: 'twmj16-k7q2', stale: 50000 };
-function devId() { let d = lsGet('mj_dev', ''); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6); lsSet('mj_dev', d); } return d; }
+function devId() { if (LINE.uid) return LINE.uid; let d = lsGet('mj_dev', ''); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6); lsSet('mj_dev', d); } return d; }
 function loadMqtt() {
   if (window.mqtt) return Promise.resolve();
   const srcs = ['https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js', 'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js'];
@@ -1138,6 +1187,7 @@ function pullRemote() {
     const s = G.seats.findIndex(x => x && x.key === peerKey(p)); if (s < 0) continue;
     const pr = p.presence || {}, st = G.seats[s];
     if (pr.nick && cleanNick(pr.nick) !== st.nick) { st.nick = cleanNick(pr.nick); changed = true; }
+    if (picOk(pr.pic) && pr.pic !== st.pic) { st.pic = pr.pic; changed = true; }
     if (st.sub) { st.sub = false; changed = true; }
     if (!!pr.auto !== !!st.auto) { st.auto = !!pr.auto; changed = true; }
     if (w && pr.ans && pr.ans.id === w.id && w.seats.includes(s) && !w.ans[s] && validAns(w, s, pr.ans.a)) { w.ans[s] = pr.ans.a; changed = true; }
@@ -1155,7 +1205,7 @@ function lobbySeats() {
     const s = G.seats.findIndex(x => x && x.key === k);
     if (s >= 0) { const n = cleanNick(p.presence.nick), rd = !!G.lid && p.presence.ready === G.lid; if (G.seats[s].nick !== n) { G.seats[s].nick = n; changed = true; } if (!!G.seats[s].ready !== rd) { G.seats[s].ready = rd; changed = true; } continue; }
     const e = G.seats.findIndex(x => !x);
-    if (e >= 0) { G.seats[e] = { type: 'human', key: k, nick: cleanNick(p.presence.nick), ready: !!G.lid && p.presence.ready === G.lid }; changed = true; }
+    if (e >= 0) { G.seats[e] = { type: 'human', key: k, nick: cleanNick(p.presence.nick), pic: picOk(p.presence.pic) ? p.presence.pic : undefined, ready: !!G.lid && p.presence.ready === G.lid }; changed = true; }
   }
   if (changed) commit();
   // 主機模式：坐下的玩家全部按「準備」就自動開打（空位補電腦）
@@ -1168,7 +1218,7 @@ function serverStart() {
 }
 function mkLobby(code, cfg, server) {
   G = { v: 2, seq: (G && G.seq || 0) + 1, host: myKey, code, cfg, server, lid: Math.random().toString(36).slice(2, 8), phase: 'lobby',
-    seats: server ? [null, null, null, null] : [{ type: 'human', key: myKey, nick: myNick() }, null, null, null],
+    seats: server ? [null, null, null, null] : [{ type: 'human', key: myKey, nick: myNick(), pic: LINE.pic || undefined }, null, null, null],
     S: { scores: [0, 0, 0, 0], dealer: 0, lian: 0, moves: 0, hands: 0 }, players: emptyPlayers(), wall: [], wid: 0, fxn: G && G.fxn || 0, lastDraw: [null, null, null, null] };
 }
 /* 主機模式：一將打完大家按「再來一將」回等待室；沒人在線太久也回等待室 */
@@ -1225,7 +1275,7 @@ async function enterRoom(code, asHost, server = false) {
   showScreen(`<div class="home"><h1>連線中…</h1><p>房號 ${esc(code)}</p></div>`);
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
   try { troom = await room.join('mj-' + code); } catch (e) { showHome('無法加入房間，請再試一次。'); return; }
-  troom.presence({ nick: myNick(), auto: false, srv: server || null }).catch(() => { });
+  troom.presence({ nick: myNick(), pic: LINE.pic || null, auto: false, srv: server || null }).catch(() => { });
   troom.onPeers(onTablePeers);
   for (let i = 0; i < 30 && !troom.peers().some(p => p.sameTab); i++) await new Promise(r => setTimeout(r, 100));
   const me = troom.peers().find(p => p.sameTab); if (me) myKey = peerKey(me);
@@ -1383,7 +1433,7 @@ function avatarHTML(s, rep) {
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && st.key === G.host;
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
-    <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)"><span>${esc(ch)}</span></div>
+    <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
     <div class="nm">${esc(nick)}</div><i class="sw">${W[seatWind(s)]}</i>
     ${dealer ? `<i class="zhuang">莊</i>` : ''}${isHost ? '<i class="hostb">房主</i>' : ''}
   </div><div class="scb ${G.S.scores[s] < 0 ? 'neg' : ''}">${G.S.scores[s] > 0 ? '+' : ''}${G.S.scores[s]}</div>
@@ -1523,9 +1573,11 @@ function scoreTable() {
   const rows = [0, 1, 2, 3].map(p => `<tr><td>${W[seatWind(p)]}　${esc(nameOf(p))}${p === G.S.dealer ? '（莊）' : ''}</td><td class="n ${G.S.scores[p] >= 0 ? 'pos' : 'neg'}">${G.S.scores[p] > 0 ? '+' : ''}${G.S.scores[p]}</td></tr>`).join('');
   return `<h3>目前分數</h3><table>${rows}</table>`;
 }
+const picOk = u => typeof u === 'string' && /^https:\/\/[a-z0-9.-]*line-scdn\.net\//.test(u);
 function faceHTML(s) {
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)"><span>${esc(ch)}</span></div>`;
+  const pic = G && G.seats && G.seats[s] && G.seats[s].pic;
+  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(pic) ? `<img class="pic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>`;
 }
 function overInfo() {
   const c = G.cfg, on = MODE === 'host' || MODE === 'client';
@@ -1728,11 +1780,11 @@ function showHome(msg = '') {
   MODE = 'home'; G = null; UI.setup = null; UI.replay = null; $('rp').className = ''; $('rbar').className = '';
   const solo = lsGet(SOLO_KEY, null), canResume = solo && solo.phase !== 'over', hasRec = Object.keys(UI.rec).length > 0;
   const deco = [[31, -14, 5, 30], [32, 8, 13, 40], [27, -6, 88, 62], [9, 12, 93, 78], [33, -18, 3, 80], [4, 10, 91, 18]].map(([k, r, x, y]) => `<div class="ldeco" style="left:${x}%;top:${y}%;transform:rotate(${r}deg)">${tileHTML(k)}</div>`).join('');
-  const nk = lsGet(NICK_KEY, ''), ch = [...(nk || '玩')].slice(-1)[0];
+  const nk = LINE.name || lsGet(NICK_KEY, ''), ch = [...(nk || '玩')].slice(-1)[0];
   showScreen(`<div class="lobby">${deco}
   <div class="ltop">
     <div class="lbrand"><span class="lseal">麻</span><span>${window.claude ? 'Claude' : '線上'}麻將館</span></div>
-    <label class="lnick"><span class="lface">${esc(ch)}</span><span class="lnl">暱稱</span><input id="nick" maxlength="10" value="${esc(nk)}" placeholder="輸入暱稱"></label>
+    ${LINE.ok ? `<div class="lnick"><span class="lface">${picOk(LINE.pic) ? `<img class="pic" src="${esc(LINE.pic)}" alt="" referrerpolicy="no-referrer">` : esc(ch)}</span><b class="lname">${esc(nk)}</b><i class="lline">LINE</i></div>` : `<label class="lnick"><span class="lface">${esc(ch)}</span><span class="lnl">暱稱</span><input id="nick" maxlength="10" value="${esc(nk)}" placeholder="輸入暱稱"></label>`}
   </div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
@@ -1778,7 +1830,7 @@ function setupHTML() {
 function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...lsGet(CFG_KEY, {}) }; showScreen(setupHTML()); }
 function startSolo(cfg) {
   MODE = 'solo'; myKey = 'local'; G = null; UI.lastFx = 0; myAns = {};
-  newMatch(cfg, [{ type: 'human', key: 'local', nick: cleanNick(lsGet(NICK_KEY, '') || '你') }, { type: 'ai', nick: '阿明' }, { type: 'ai', nick: '阿美' }, { type: 'ai', nick: '阿華' }]);
+  newMatch(cfg, [{ type: 'human', key: 'local', nick: cleanNick(LINE.name || lsGet(NICK_KEY, '') || '你'), pic: LINE.pic || undefined }, { type: 'ai', nick: '阿明' }, { type: 'ai', nick: '阿美' }, { type: 'ai', nick: '阿華' }]);
   busyUntil = 0; hideScreen(); commit();
 }
 
@@ -2023,6 +2075,7 @@ function boot() {
     if (act === 'resume') { const s = lsGet(SOLO_KEY, null); if (s) { MODE = 'solo'; myKey = 'local'; G = unpack(s); busyUntil = 0; aiAt = 0; hideScreen(); render(); } return; }
     if (act === 'create') return showSetup('create');
     if (act === 'help') return showModal(HELP(), ['知道了']);
+    if (act === 'linelogin') { try { await loadLiff(); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); } catch (e) { LINE.err = String(e); lineGate(); } return; }
     if (act === 'server') return showSetup('server');
     if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
     if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!/^\d{4}$/.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
@@ -2113,6 +2166,7 @@ function boot() {
   (async () => {
     try { userCap = window.claude ? await claude.use('user') : null; } catch (e) { }
     if (userCap && !lsGet(NICK_KEY, '')) { try { const me = await userCap.me(); const n = me && me.name; if (n) { lsSet(NICK_KEY, cleanNick(n)); const el = $('nick'); if (el && !el.value) el.value = cleanNick(n); } } catch (e) { } }
+    if (!(await lineInit())) { lineGate(); return; }
     try { room = window.claude ? await claude.use('room') : await netRoom('lobby'); } catch (e) { console.warn(e); room = null; }
     if (room) { room.onPeers(() => updateTables()); }
     if (MODE === 'home' && !UI.replay) { const keep = $('nick') ? $('nick').value : ''; $('screen')._h = ''; showHome(); if (keep && $('nick')) $('nick').value = keep; }
@@ -2122,6 +2176,9 @@ function boot() {
     const srv = lsGet(SERVER_KEY, null);
     if (room && srv && srv.code && MODE === 'home') { UI.cfg = { ...DEF_CFG, ...srv.cfg }; enterRoom(srv.code, true, true); }
     else if (room && saved && now() - saved.t < 6 * 3600e3 && MODE === 'home') enterRoom(saved.code, false);
+    else if (room && MODE === 'home') {   // 換了手機或瀏覽器：看看大廳裡有沒有我還沒打完的那一桌
+      for (let i = 0; i < 25 && MODE === 'home'; i++) { const c = findMyTable(); if (c) { enterRoom(c, false); break; } await new Promise(r => setTimeout(r, 200)); }
+    }
   })();
 }
 
