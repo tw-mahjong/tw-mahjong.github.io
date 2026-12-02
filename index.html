@@ -379,6 +379,47 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #bSpeed,#bAuto,#bPool{display:none!important}
 #screen,#rp,#modal{left:calc(-1*var(--il,0px));right:calc(-1*var(--ir,0px))}
 @media (prefers-reduced-motion:reduce){#toast,#hand .t,.rvi .t.last{transition:none;animation:none}}
+
+/* ---------- 大廳 ---------- */
+#screen:has(.lobby){padding:0;background:radial-gradient(ellipse at 50% 42%,#2f9f8e 0%,#1a7466 38%,#0d3f39 72%,#082622 100%)}
+.lobby{position:relative;width:100%;height:100%;overflow:hidden;font-family:"Noto Sans TC",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:30px 56px 22px}
+.lobby::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0 2px,transparent 2px 22px),repeating-linear-gradient(-45deg,rgba(0,0,0,.05) 0 2px,transparent 2px 22px);pointer-events:none}
+.lobby::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 14px #5a2e14,inset 0 0 0 18px #c79b52,inset 0 0 0 22px #3a1d0b,inset 0 0 120px rgba(0,0,0,.55);pointer-events:none;border-radius:6px}
+.ldeco{position:absolute;opacity:.22;--w:64px;filter:blur(.3px);pointer-events:none}
+.ltop{width:100%;display:flex;justify-content:space-between;align-items:center;z-index:2}
+.lbrand{display:flex;align-items:center;gap:10px;color:#f3dca0;font:900 20px/1 "Noto Serif TC",serif;letter-spacing:.1em}
+.lseal{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;background:linear-gradient(#d23a2a,#8e1408);color:#fff3d0;font-size:24px;box-shadow:0 0 0 2px #f3d27a,0 3px 8px rgba(0,0,0,.4)}
+.lnick{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.35);border:1px solid rgba(243,210,122,.45);border-radius:40px;padding:5px 8px 5px 5px}
+.lface{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#c0392b,#5a120c);color:#fff;font:900 22px/1 "Noto Serif TC",serif;box-shadow:0 0 0 2px #f3d27a}
+.lnl{color:#f3dca0;font-weight:700;font-size:16px}
+#screen .lnick input{min-height:38px;width:9em;padding:4px 12px;font-size:18px;border-radius:20px;border:0;background:#fbf7ea}
+.ltitle{text-align:center;z-index:2;margin-top:-18px}
+.ltiles{display:flex;justify-content:center;gap:6px;--w:38px;margin-bottom:6px;filter:drop-shadow(0 4px 6px rgba(0,0,0,.4))}
+.ltitle h1{margin:0;font:900 86px/1.05 "Noto Serif TC",serif;letter-spacing:.06em;background:linear-gradient(#fff6d4 10%,#ffd66b 45%,#e3a12a 60%,#fff0b8 85%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px #5a2a06;filter:drop-shadow(0 5px 0 #3a1a04) drop-shadow(0 12px 18px rgba(0,0,0,.45))}
+.ltitle p{margin:6px 0 0;color:#f3dca0;font:700 16px/1 "Noto Sans TC",sans-serif;letter-spacing:.55em;opacity:.85}
+.lwarn{margin:0;text-align:center;color:#ffd0c8;font-weight:700;z-index:2}
+.lcards{width:100%;max-width:1140px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;z-index:2}
+.lcard{position:relative;height:236px;border-radius:22px;padding:18px 22px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;box-shadow:0 0 0 3px rgba(255,236,180,.55),0 14px 28px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.25)}
+.lcard.solo{background:linear-gradient(160deg,#2e8b57,#145c35)}
+.lcard.create{background:linear-gradient(160deg,#c9452f,#7c1a10)}
+.lcard.join{background:linear-gradient(160deg,#2f6fb8,#163e75)}
+.lcard h2{margin:6px 0 2px;font:900 34px/1.1 "Noto Serif TC",serif;letter-spacing:.08em;text-shadow:0 3px 0 rgba(0,0,0,.3)}
+.lcard p{margin:0 0 auto;font-size:16px;color:rgba(255,255,255,.85)}
+.lic{display:flex;gap:4px;--w:30px;height:56px;align-items:center;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.lic.big{width:56px;height:56px;border-radius:14px;justify-content:center;background:rgba(255,255,255,.16);font:900 32px/1 "Noto Serif TC",serif;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.lbtn{width:100%;min-height:56px;border:0;border-radius:30px;font:900 22px/1 "Noto Sans TC",sans-serif;cursor:pointer;letter-spacing:.08em;margin-top:8px}
+.lbtn.gold{background:linear-gradient(#fff0a8,#f4c441 55%,#c9901a);color:#4a2c00;box-shadow:0 5px 0 #7a5208,0 8px 14px rgba(0,0,0,.35)}
+.lbtn.ghost{min-height:56px;font-size:20px;background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.45)}
+.lbtn:disabled{filter:grayscale(.7) brightness(.8);cursor:default}
+.lbtn:active,.lsm:active{transform:translateY(3px)}
+.ljoin{display:flex;gap:10px;width:100%;margin-top:8px}.ljoin .lbtn{width:auto;flex:none;padding:0 22px;margin:0}
+#screen .ljoin input{flex:1;width:auto;min-height:56px;border-radius:30px;border:0;text-align:center;font:900 26px/1 "Noto Sans TC",sans-serif;letter-spacing:.3em;background:#fbf7ea}
+.lbar{display:flex;justify-content:center;gap:16px;z-index:2}
+.lsm{min-height:46px;padding:0 24px;border-radius:24px;border:0;cursor:pointer;font:700 18px/1 "Noto Sans TC",sans-serif;color:#f3dca0;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(243,210,122,.55)}
+.lsm:disabled{opacity:.5}
+.lnote{margin:-6px 0 0;text-align:center;color:rgba(255,255,255,.7);font-size:15px;z-index:2}
+#stage.compact .lcard{height:208px;padding-top:12px}#stage.compact .ltitle h1{font-size:74px}#stage.compact .ltiles{--w:32px}#stage.compact .lobby{padding-top:24px}
+.lobby #tables{display:none}
 </style>
 </head>
 <body>
@@ -1685,20 +1726,32 @@ function waitroomHTML() {
 }
 function showHome(msg = '') {
   MODE = 'home'; G = null; UI.setup = null; UI.replay = null; $('rp').className = ''; $('rbar').className = '';
-  const solo = lsGet(SOLO_KEY, null);
-  showScreen(`<div class="home two"><div class="hl"><h1>台灣<br>十六張麻將</h1>
-  ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
-  <label class="nick">暱稱 <input id="nick" maxlength="10" value="${esc(lsGet(NICK_KEY, ''))}" placeholder="輸入暱稱"></label>
-  <div class="hbtns">
-    ${solo && solo.phase !== 'over' ? '<button class="big" data-act="resume">繼續上次單機牌局</button>' : ''}
-    <button class="big ${solo && solo.phase !== 'over' ? 'alt' : ''}" data-act="solo">單機遊戲（你 vs 三家電腦）</button>
-    ${Object.keys(UI.rec).length ? '<button class="big alt" data-act="replays">牌局重播</button>' : ''}
-  </div></div>
-  <div><h3>四人連線</h3>
-  <div class="hbtns"><button class="big" data-act="create" ${room ? '' : 'disabled'}>創建房間</button><button class="big alt" data-act="server" ${room ? '' : 'disabled'}>這台電腦當麻將主機</button>
-  <div class="joinrow"><input id="code" inputmode="numeric" maxlength="4" placeholder="輸入房號"><button class="big" data-act="join" ${room ? '' : 'disabled'}>加入房間</button></div></div>
+  const solo = lsGet(SOLO_KEY, null), canResume = solo && solo.phase !== 'over', hasRec = Object.keys(UI.rec).length > 0;
+  const deco = [[31, -14, 5, 30], [32, 8, 13, 40], [27, -6, 88, 62], [9, 12, 93, 78], [33, -18, 3, 80], [4, 10, 91, 18]].map(([k, r, x, y]) => `<div class="ldeco" style="left:${x}%;top:${y}%;transform:rotate(${r}deg)">${tileHTML(k)}</div>`).join('');
+  const nk = lsGet(NICK_KEY, ''), ch = [...(nk || '玩')].slice(-1)[0];
+  showScreen(`<div class="lobby">${deco}
+  <div class="ltop">
+    <div class="lbrand"><span class="lseal">麻</span><span>${window.claude ? 'Claude' : '線上'}麻將館</span></div>
+    <label class="lnick"><span class="lface">${esc(ch)}</span><span class="lnl">暱稱</span><input id="nick" maxlength="10" value="${esc(nk)}" placeholder="輸入暱稱"></label>
+  </div>
+  <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
+  ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
+  <div class="lcards">
+    <div class="lcard solo"><div class="lic">${tileHTML(0)}${tileHTML(9)}${tileHTML(18)}</div><h2>單機練習</h2><p>你 vs 三家電腦</p>
+      ${canResume ? '<div class="ljoin"><button class="lbtn gold" style="flex:1" data-act="resume">繼續上局</button><button class="lbtn ghost" data-act="solo">新局</button></div>' : '<button class="lbtn gold" data-act="solo">開始遊戲</button>'}</div>
+    <div class="lcard create"><div class="lic big">開</div><h2>創建房間</h2><p>開一桌，把房號傳給朋友</p>
+      <button class="lbtn gold" data-act="create" ${room ? '' : 'disabled'}>創建房間</button></div>
+    <div class="lcard join"><div class="lic big">入</div><h2>加入房間</h2><p>輸入朋友給你的房號</p>
+      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="4" placeholder="房號"><button class="lbtn gold" data-act="join" ${room ? '' : 'disabled'}>加入</button></div></div>
+  </div>
+  <div class="lbar">
+    <button class="lsm" data-act="help">玩法說明</button>
+    ${hasRec ? '<button class="lsm" data-act="replays">牌局重播</button>' : ''}
+    <button class="lsm" data-act="server" ${room ? '' : 'disabled'}>這台電腦當麻將主機</button>
+  </div>
   <div id="tables"></div>
-  <p class="sub" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p></div></div>`);
+  <p class="lnote" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p>
+  </div>`);
   updateTables();
 }
 function updateTables() {
@@ -1969,6 +2022,7 @@ function boot() {
     if (act === 'replays') return pickReplay();
     if (act === 'resume') { const s = lsGet(SOLO_KEY, null); if (s) { MODE = 'solo'; myKey = 'local'; G = unpack(s); busyUntil = 0; aiAt = 0; hideScreen(); render(); } return; }
     if (act === 'create') return showSetup('create');
+    if (act === 'help') return showModal(HELP(), ['知道了']);
     if (act === 'server') return showSetup('server');
     if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
     if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!/^\d{4}$/.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
