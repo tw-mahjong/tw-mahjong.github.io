@@ -1090,25 +1090,60 @@ function loadLiff() {
   if (window.liff) return Promise.resolve();
   return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
 }
+const isStandalone = () => { try { return !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches); } catch (e) { return false; } };
+const inLineApp = () => /\bLine\//i.test(navigator.userAgent);
+function lineSet(p) { LINE.uid = p.uid; LINE.name = cleanNick(p.name); LINE.pic = picOk(p.pic) ? p.pic : ''; LINE.ok = true; lsSet('mj_line', { uid: LINE.uid, name: LINE.name, pic: LINE.pic, t: now() }); }
 async function lineInit() {
   const hostOnly = /[?&]host=1\b/.test(location.search) || !!lsGet(SERVER_KEY, null);
   LINE.need = !window.claude && !!LIFF_ID && !hostOnly;
   if (!LINE.need) return true;
+  const saved = lsGet('mj_line', null), pair = new URLSearchParams(location.search).get('pair');
+  // 這支手機登入過：直接用記住的 LINE 身分（主畫面捷徑、重開都不用再登入）
+  if (saved && saved.uid && !pair && !inLineApp()) { lineSet(saved); return true; }
+  if (isStandalone() && !(saved && saved.uid)) return false;   // 主畫面捷徑：用配對登入
   try {
     await loadLiff(); await liff.init({ liffId: LIFF_ID });
-    if (!liff.isLoggedIn()) return false;
+    if (!liff.isLoggedIn()) { if (saved && saved.uid) { lineSet(saved); return true; } return false; }
     const p = await liff.getProfile();
-    LINE.uid = 'L' + p.userId; LINE.name = cleanNick(p.displayName); LINE.pic = picOk(p.pictureUrl) ? p.pictureUrl : ''; LINE.ok = true;
+    lineSet({ uid: 'L' + p.userId, name: p.displayName, pic: p.pictureUrl });
+    const pc = new URLSearchParams(location.search).get('pair') || pair;
+    if (pc && /^\d{6}$/.test(pc)) { await pairPublish(pc); UI.paired = true; }
     return true;
-  } catch (e) { console.warn(e); LINE.err = String(e && e.message || e); return false; }
+  } catch (e) { console.warn(e); if (saved && saved.uid) { lineSet(saved); return true; } LINE.err = String(e && e.message || e); return false; }
+}
+/* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過連線伺服器交給捷徑 */
+async function pairClient() { await loadMqtt(); return mqtt.connect(NET.urls[0], { clientId: 'twmj_p' + Math.random().toString(36).slice(2, 10), keepalive: 30, reconnectPeriod: 2000, connectTimeout: 8000, clean: true }); }
+async function pairPublish(code) {
+  try {
+    const c = await pairClient(); await new Promise((ok, no) => { c.on('connect', ok); setTimeout(no, 9000); });
+    await new Promise(r => { c.publish(NET.base + '/pair/' + code, JSON.stringify({ uid: LINE.uid, name: LINE.name, pic: LINE.pic, t: Date.now() }), { retain: true, qos: 1 }, () => r()); setTimeout(r, 2000); });
+    setTimeout(() => { try { c.end(); } catch (e) { } }, 1500);
+  } catch (e) { console.warn('pair', e); }
+}
+async function pairListen(code) {
+  const c = await pairClient(), topic = NET.base + '/pair/' + code;
+  c.on('connect', () => c.subscribe(topic, { qos: 1 }));
+  c.on('message', (t, b) => {
+    const str = b ? b.toString() : ''; if (!str) return;
+    try { const o = JSON.parse(str); if (o.uid && Date.now() - (o.t || 0) < 15 * 60e3) { c.publish(topic, '', { retain: true }); lineSet(o); lsSet('mj_pair', null); setTimeout(() => location.reload(), 300); } } catch (e) { }
+  });
+  UI.pairC = c;
 }
 function lineGate() {
   MODE = 'home';
+  const sa = isStandalone(), code = sa ? (lsGet('mj_pair', null) || {}).code : '';
   showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   <div class="lgate"><button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>
-  <p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>
+  ${sa ? `<p>${code ? '登入完成後回到這個畫面，會自動進入遊戲（只要做這一次）。' : '按下去會開一個登入頁，用 LINE 登入後回到這裡，就會自動進入遊戲（只要做這一次）。'}</p>` : `<p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>`}
   ${LINE.err ? `<p class="lerr">登入失敗：${esc(LINE.err)}，請再試一次。</p>` : ''}</div><div></div></div>`);
+  if (sa && code && !UI.pairC) pairListen(code);
+}
+function pairedScreen() {
+  showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
+  <div class="ltitle"><h1 style="font-size:64px">登入完成</h1></div>
+  <div class="lgate"><p style="font-size:22px">請回到手機主畫面的麻將遊戲，它會自動帶入你的 LINE 身分。</p>
+  <button class="lbtn gold" style="width:360px" data-act="pairstay">在這裡直接玩</button></div><div></div></div>`);
 }
 /* 斷線、換手機回來：房主在大廳放「誰在哪一桌」的暗號（只有本人認得出來） */
 const keyTag = (k, code) => { let h = 2166136261; for (const c of k + '|' + code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
@@ -2074,7 +2109,15 @@ function boot() {
     if (act === 'resume') { const s = lsGet(SOLO_KEY, null); if (s) { MODE = 'solo'; myKey = 'local'; G = unpack(s); busyUntil = 0; aiAt = 0; hideScreen(); render(); } return; }
     if (act === 'create') return showSetup('create');
     if (act === 'help') return showModal(HELP(), ['知道了']);
-    if (act === 'linelogin') { try { await loadLiff(); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); } catch (e) { LINE.err = String(e); lineGate(); } return; }
+    if (act === 'linelogin') {
+      if (isStandalone()) {   // 主畫面捷徑：開登入頁、等配對
+        let p = lsGet('mj_pair', null); if (!p || now() - p.t > 10 * 60e3) { const u = new Uint32Array(1); crypto.getRandomValues(u); p = { code: String(100000 + u[0] % 900000), t: now() }; lsSet('mj_pair', p); }
+        if (!UI.pairC) pairListen(p.code);
+        window.open(`https://liff.line.me/${LIFF_ID}?pair=${p.code}`, '_blank'); lineGate(); return;
+      }
+      try { await loadLiff(); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); } catch (e) { LINE.err = String(e); lineGate(); } return;
+    }
+    if (act === 'pairstay') { location.replace(location.pathname); return; }
     if (act === 'server') return showSetup('server');
     if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
     if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!/^\d{4}$/.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
@@ -2166,8 +2209,10 @@ function boot() {
     try { userCap = window.claude ? await claude.use('user') : null; } catch (e) { }
     if (userCap && !lsGet(NICK_KEY, '')) { try { const me = await userCap.me(); const n = me && me.name; if (n) { lsSet(NICK_KEY, cleanNick(n)); const el = $('nick'); if (el && !el.value) el.value = cleanNick(n); } } catch (e) { } }
     if (!(await lineInit())) { lineGate(); return; }
+    if (UI.paired) pairedScreen();
     try { room = window.claude ? await claude.use('room') : await netRoom('lobby'); } catch (e) { console.warn(e); room = null; }
     if (room) { room.onPeers(() => updateTables()); }
+    if (UI.paired) return;
     if (MODE === 'home' && !UI.replay) { const keep = $('nick') ? $('nick').value : ''; $('screen')._h = ''; showHome(); if (keep && $('nick')) $('nick').value = keep; }
     const saved = lsGet(ROOM_KEY, null);
     // 網址帶 ?host=1（開機自動啟動用）：第一次打開就自動設成麻將主機
