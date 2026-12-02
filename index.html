@@ -1799,7 +1799,6 @@ function showHome(msg = '') {
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
     ${hasRec ? '<button class="lsm" data-act="replays">牌局重播</button>' : ''}
-    <button class="lsm" data-act="server" ${room ? '' : 'disabled'}>這台電腦當麻將主機</button>
   </div>
   <div id="tables"></div>
   <p class="lnote" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p>
