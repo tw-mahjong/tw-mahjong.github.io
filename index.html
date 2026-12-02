@@ -1100,6 +1100,7 @@ function serverHousekeep() {
   if (back) { UI.overAt = 0; UI.srvSeen = now(); mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); }
 }
 function advertise() {
+  return;   // 房間不公開：只有知道房號的人才能進來
   if (!room || MODE !== 'host' || !G) return;
   const t = { code: G.code, host: G.server ? '麻將主機' : nameOf(0), n: G.seats.filter(s => s && s.type === 'human').length, phase: G.phase === 'lobby' ? 'wait' : 'play', rounds: G.cfg.rounds, base: G.cfg.base, per: G.cfg.per };
   const j = JSON.stringify(t); if (j === UI.adv) return; UI.adv = j;
@@ -1542,11 +1543,12 @@ function showHome(msg = '') {
   <div class="hbtns"><button class="big" data-act="create" ${room ? '' : 'disabled'}>創建房間</button><button class="big alt" data-act="server" ${room ? '' : 'disabled'}>這台電腦當麻將主機</button>
   <div class="joinrow"><input id="code" inputmode="numeric" maxlength="4" placeholder="輸入房號"><button class="big" data-act="join" ${room ? '' : 'disabled'}>加入房間</button></div></div>
   <div id="tables"></div>
-  <p class="sub" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號（或點上面的桌）就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p></div></div>`);
+  <p class="sub" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p></div></div>`);
   updateTables();
 }
 function updateTables() {
   const el = $('tables'); if (!el || MODE !== 'home') return;
+  setH(el, ''); return;   // 不列出別人的桌
   if (!room) { setH(el, ''); return; }
   const ts = room.peers().filter(p => !p.sameTab && p.presence && p.presence.table && /^\d{4}$/.test(p.presence.table.code)).map(p => p.presence.table);
   setH(el, ts.length ? `<p class="sub">正在開的桌：</p>` + ts.map(t => `<button class="tbl" data-act="jointbl" data-code="${esc(t.code)}"><b>${esc(t.code)}</b> ${esc(cleanNick(t.host))} 的桌　${+t.n || 0}人　${t.phase === 'wait' ? '等待中' : '遊戲中'}　底${+t.base || 0}/${+t.per || 0}</button>`).join('') : '');
