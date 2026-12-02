@@ -1891,6 +1891,8 @@ function boot() {
     if (room) { room.onPeers(() => updateTables()); }
     if (MODE === 'home' && !UI.replay) { const keep = $('nick') ? $('nick').value : ''; $('screen')._h = ''; showHome(); if (keep && $('nick')) $('nick').value = keep; }
     const saved = lsGet(ROOM_KEY, null);
+    // 網址帶 ?host=1（開機自動啟動用）：第一次打開就自動設成麻將主機
+    if (/[?&]host=1\b/.test(location.search) && !lsGet(SERVER_KEY, null)) lsSet(SERVER_KEY, { code: String(1000 + Math.floor(Math.random() * 9000)), cfg: { ...DEF_CFG, ...lsGet(CFG_KEY, {}), manual: false } });
     const srv = lsGet(SERVER_KEY, null);
     if (room && srv && srv.code && MODE === 'home') { UI.cfg = { ...DEF_CFG, ...srv.cfg }; enterRoom(srv.code, true, true); }
     else if (room && saved && now() - saved.t < 6 * 3600e3 && MODE === 'home') enterRoom(saved.code, false);
