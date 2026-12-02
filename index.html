@@ -801,7 +801,11 @@ function applyTurn(a) {
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
   if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 380; }
-  G.phase = 'claim'; mkWait('claim', seats, { k, from: cur, opts }); return 250;
+  // 先問能胡／碰／槓的人（能吃的也一起給），都不要了才問只能吃的下家
+  const hi = seats.filter(q => opts[q].win || opts[q].pong || opts[q].gang);
+  const lo = seats.filter(q => !hi.includes(q));
+  const chiLater = lo.length ? { q: lo[0], o: opts[lo[0]] } : null;
+  G.phase = 'claim'; mkWait('claim', hi, { k, from: cur, opts: Object.fromEntries(hi.map(q => [q, opts[q]])), chiLater }); return 250;
 }
 function completeJia(cur, k) {
   const pl = G.players[cur];
@@ -827,6 +831,9 @@ function applyClaim(w) {
   for (const q of order) { const a = w.ans[q]; if (a && (a.type === 'pong' || a.type === 'gang')) { pick = { ...a, p: q }; break; } }
   const n = (from + 1) % 4;
   if (!pick && w.ans[n] && w.ans[n].type === 'chi') pick = { ...w.ans[n], p: n };
+  if (!pick && w.chiLater) {   // 沒人胡碰槓：換能吃的下家決定
+    const c = w.chiLater; mkWait('claim', [c.q], { k, from, opts: { [c.q]: c.o }, chiLater: null, stage2: true }); G.wait.minAt = 0; return 150;
+  }
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
   const q = pick.p, pl = G.players[q];
   G.players[from].river.pop(); G.last = null; G.noClaim = false;
@@ -1908,7 +1915,7 @@ const HELP = () => {
      <p>5. 海底剩 4 張以內不能吃、碰、明槓，但可以暗槓或加槓。</p>
      <p>6. 上家打出的牌不能明槓。</p>
      <p>7. 過水：放過可以吃、碰的牌，要自己摸過牌後，才能再吃、碰同一張；放過胡牌也要摸牌後才能再胡。</p>
-     <p>8. 優先順序：胡 ＞ 碰、槓 ＞ 吃；同時有人胡，照打牌者的下家、對家、上家順序。</p>`,
+     <p>8. 優先順序：胡 ＞ 碰、槓 ＞ 吃；同時有人胡，照打牌者的下家、對家、上家順序。先問能胡、碰、槓的玩家，大家都不要了，只能吃的下家才會出現「吃」。</p>`,
     `<h4>胡牌計算</h4><p>每家付：底 ＋ 台 × 台數（這桌：底 ${c.base}、每台 ${c.per}${c.cap ? `、${c.cap} 台封頂` : ''}）。</p>
      <p>放槍由放槍的人付；自摸三家都付。莊家胡牌或莊家付錢時，加「莊家 1 台」與連莊台。</p>
      <p>報了眼牌的人，別人胡牌時再多付胡牌者 1 台。</p>
