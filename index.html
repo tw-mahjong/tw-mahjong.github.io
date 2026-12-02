@@ -1513,7 +1513,7 @@ function renderResult() {
     const subBtns = MODE === 'host' && offR.length ? offR.map(x => `<button class="rb small" data-sub="${x}">改由電腦幫 ${esc(nameOf(x))} 同意</button>`).join('') : '';
     bottom = subBtns + `<button class="rb green" data-act="home">返回大廳</button>${UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}`;
   }
-  setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局</div></div>`);
+  setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
   rp.className = 'open';
 }
 function showScreen(html) { const sc = $('screen'); setH(sc, html); sc.className = 'open'; }
