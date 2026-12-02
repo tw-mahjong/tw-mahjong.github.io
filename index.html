@@ -2170,8 +2170,9 @@ function fit() {
   const SW = Math.max(1280, w / s), SH = Math.max(H0, h / s);
   st.classList.toggle('compact', H0 < 720);
   st.style.setProperty('--sw', SW + 'px'); st.style.setProperty('--sh', SH + 'px');
-  const fw = SW + (il + ir) / s, bh = SH - 118;
-  st.style.setProperty('--il', il / s + 'px'); st.style.setProperty('--ir', ir / s + 'px');
+  // 橫向時牌桌留在瀏海安全範圍內（跟直向一樣），兩側留深色邊，不再延伸到瀏海底下
+  const fw = SW, bh = SH - 118;
+  st.style.setProperty('--il', '0px'); st.style.setProperty('--ir', '0px');
   st.style.setProperty('--fw', fw + 'px'); st.style.setProperty('--bh', bh + 'px'); UI.fw = fw; UI.bh = bh; UI.sw = SW;
   if (G && G.players && MODE !== 'home') setTimeout(render, 0);
   st.style.setProperty('--hw', Math.min(78, Math.floor((SW - (H0 < 720 ? 330 : 214)) / 17.7)) + 'px');
