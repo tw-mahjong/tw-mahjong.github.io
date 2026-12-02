@@ -1119,6 +1119,7 @@ const dec = s => [...(s || '')].map(c => c.charCodeAt(0) - 48);
 function pack(hideOrder = false) {
   const o = { ...G };
   o.wall = enc(hideOrder ? G.wall.slice().sort((a, b) => a - b) : G.wall);
+  if (hideOrder) delete o.code;   // 傳出去的狀態不帶房號
   o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
   if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]) };
   return o;
@@ -1234,17 +1235,36 @@ function pairedScreen() {
   <button class="lbtn gold" style="width:360px" data-act="pairstay">在這裡直接玩</button></div><div></div></div>`);
 }
 /* 斷線、換手機回來：房主在大廳放「誰在哪一桌」的暗號（只有本人認得出來） */
+const newCode = () => { const u = new Uint32Array(1); crypto.getRandomValues(u); return String(100000 + u[0] % 900000); };   // 6 位數房號，用加密等級亂數
+const CODE_RE = /^\d{6}$/;
+// 房號不直接當頻道名稱：先用 PBKDF2 雜湊，連線伺服器上只看得到亂碼，看不出房號
+const roomTagCache = {};
+async function roomTag(code) {
+  if (roomTagCache[code]) return roomTagCache[code];
+  let t;
+  try {
+    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('twmj16-room-v2'), iterations: 60000, hash: 'SHA-256' }, km, 128);
+    t = [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { t = 'f' + keyTag(code, 'room-a') + keyTag(code, 'room-b'); }
+  return roomTagCache[code] = t;
+}
+// 換手機接回牌局的提示：只有本人（知道自己的帳號）算得出是哪一桌，房號也經過加密
+const fnv = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const resumeId = k => fnv(k + '|rid1').toString(36) + fnv('rid2|' + k).toString(36);
+const codeMask = (code, k, dir) => [...code].map((d, i) => String((+d + dir * (fnv(k + '|rc|' + i) % 10) + 10) % 10)).join('');
 const keyTag = (k, code) => { let h = 2166136261; for (const c of k + '|' + code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 function advertiseSeats() {
   if (!room || MODE !== 'host' || !G || !G.code) return;
   const live = G.phase !== 'over' && G.phase !== 'lobby';
-  const tags = live ? G.seats.filter(x => x && x.type === 'human').map(x => keyTag(x.key, G.code)) : [];
-  const j = JSON.stringify(tags); if (j === UI.advSeats) return; UI.advSeats = j;
-  room.presence({ resume: tags.length ? { code: G.code, tags } : null }).catch(() => { });
+  const e = live ? G.seats.filter(x => x && x.type === 'human' && x.key).map(x => [resumeId(x.key), codeMask(G.code, x.key, 1)]) : [];
+  const j = JSON.stringify(e); if (j === UI.advSeats) return; UI.advSeats = j;
+  room.presence({ resume: e.length ? { v: 2, e } : null }).catch(() => { });
 }
 function findMyTable() {
   if (!room || !myKeyForResume()) return null;
-  for (const p of room.peers()) { const r = p.presence && p.presence.resume; if (!p.sameTab && r && /^\d{4}$/.test(r.code) && Array.isArray(r.tags) && r.tags.includes(keyTag(myKeyForResume(), r.code))) return r.code; }
+  const k = myKeyForResume(), id = resumeId(k);
+  for (const p of room.peers()) { const r = p.presence && p.presence.resume; if (p.sameTab || !r || r.v !== 2 || !Array.isArray(r.e)) continue; const hit = r.e.find(x => Array.isArray(x) && x[0] === id && /^\d{6}$/.test(x[1])); if (hit) return codeMask(hit[1], k, -1); }
   return null;
 }
 const myKeyForResume = () => LINE.uid || (window.claude ? '' : devId());
@@ -1259,7 +1279,7 @@ function loadMqtt() {
 }
 async function netRoom(name) {
   await loadMqtt();
-  const id = 'c' + Math.random().toString(36).slice(2, 10), by = devId(), pre = NET.base + '/' + name + '/', myT = pre + id;
+  const id = 'c' + Math.random().toString(36).slice(2, 10), by = name === 'lobby' ? 'h' + resumeId(devId() + '|lobby') : devId(), pre = NET.base + '/' + name + '/', myT = pre + id;
   let mine = {}, subs = [], fq = 0, hb = 0, closed = false;
   const peers = new Map();
   const list = () => [...peers.values(), { peer: id, by, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: mine, updatedAt: Date.now() }];
@@ -1373,10 +1393,10 @@ function onTablePeers() {
   const ps = troom.peers();
   const me = ps.find(p => p.sameTab); if (me) myKey = peerKey(me);
   let best = null;
-  for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && st.code === UI.code && (!best || st.seq > best.seq)) best = st; }
+  for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && (!st.code || st.code === UI.code) && (!best || st.seq > best.seq)) best = st; }
   if (best && (!G || best.seq > G.seq)) {
     if (MODE === 'host' && best.host !== myKey) MODE = 'client';
-    if (MODE === 'client') { try { G = unpack(best); } catch (e) { console.warn(e); } onNewState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
+    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; } catch (e) { console.warn(e); } onNewState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
   }
   // 主機電腦回來了：玩家手機把房主交還給主機
   if (MODE === 'host' && !UI.server && G && G.server && G.phase !== 'lobby') {
@@ -1397,7 +1417,7 @@ async function enterRoom(code, asHost, server = false) {
   UI.code = code; lsSet(ROOM_KEY, { code, t: now() });
   showScreen(`<div class="home"><h1>連線中…</h1><p>房號 ${esc(code)}</p></div>`);
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
-  try { troom = await room.join('mj-' + code); } catch (e) { showHome('無法加入房間，請再試一次。'); return; }
+  try { troom = await room.join('mj-' + await roomTag(code)); } catch (e) { showHome('無法加入房間，請再試一次。'); return; }
   troom.presence({ nick: myNick(), pic: LINE.pic || null, auto: false, srv: server || null }).catch(() => { });
   troom.onPeers(onTablePeers);
   for (let i = 0; i < 30 && !troom.peers().some(p => p.sameTab); i++) await new Promise(r => setTimeout(r, 100));
@@ -1946,7 +1966,7 @@ function showHome(msg = '') {
     <div class="lcard create"><div class="lic big">開</div><h2>創建房間</h2><p>開一桌，把房號傳給朋友</p>
       <button class="lbtn gold" data-act="create" ${room ? '' : 'disabled'}>創建房間</button></div>
     <div class="lcard join"><div class="lic big">入</div><h2>加入房間</h2><p>輸入朋友給你的房號</p>
-      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="4" placeholder="房號"><button class="lbtn gold" data-act="join" ${room ? '' : 'disabled'}>加入</button></div></div>
+      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 位數房號"><button class="lbtn gold" data-act="join" ${room ? '' : 'disabled'}>加入</button></div></div>
   </div>
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
@@ -1961,7 +1981,7 @@ function updateTables() {
   const el = $('tables'); if (!el || MODE !== 'home') return;
   setH(el, ''); return;   // 不列出別人的桌
   if (!room) { setH(el, ''); return; }
-  const ts = room.peers().filter(p => !p.sameTab && p.presence && p.presence.table && /^\d{4}$/.test(p.presence.table.code)).map(p => p.presence.table);
+  const ts = room.peers().filter(p => !p.sameTab && p.presence && p.presence.table && CODE_RE.test(p.presence.table.code)).map(p => p.presence.table);
   setH(el, ts.length ? `<p class="sub">正在開的桌：</p>` + ts.map(t => `<button class="tbl" data-act="jointbl" data-code="${esc(t.code)}"><b>${esc(t.code)}</b> ${esc(cleanNick(t.host))} 的桌　${+t.n || 0}人　${t.phase === 'wait' ? '等待中' : '遊戲中'}　底${+t.base || 0}/${+t.per || 0}</button>`).join('') : '');
 }
 function setupHTML() {
@@ -2336,7 +2356,7 @@ function boot() {
     }
     if (act === 'server') return showSetup('server');
     if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
-    if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!/^\d{4}$/.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
+    if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
     if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); return showHome(); }
     if (UI.setup) {
       const c = UI.cfg;
@@ -2344,7 +2364,7 @@ function boot() {
       if (act === 'per-' || act === 'per+') { const i = PERS.indexOf(c.per); c.per = PERS[Math.max(0, Math.min(PERS.length - 1, (i < 0 ? 2 : i) + (act === 'per+' ? 1 : -1)))]; }
       if (act === 'set') { c[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'south') c.cap = c.south ? 4 : 0; }
       if (act === 'tog') c[b.dataset.k] = !c[b.dataset.k];
-      if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); if (kind === 'server') { const old = lsGet(SERVER_KEY, null); const code = old && old.code || String(1000 + Math.floor(Math.random() * 9000)); lsSet(SERVER_KEY, { code, cfg: { ...c, manual: false } }); UI.cfg = { ...c, manual: false }; return enterRoom(code, true, true); } const code = String(1000 + Math.floor(Math.random() * 9000)); return enterRoom(code, true); }
+      if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); if (kind === 'server') { const old = lsGet(SERVER_KEY, null); const code = old && CODE_RE.test(old.code) ? old.code : newCode(); lsSet(SERVER_KEY, { code, cfg: { ...c, manual: false } }); UI.cfg = { ...c, manual: false }; return enterRoom(code, true, true); } const code = newCode(); return enterRoom(code, true); }
       return showScreen(setupHTML());
     }
     if (act === 'lready' && troom) { UI.lready = !UI.lready; UI.lid = G && G.lid; troom.presence({ ready: UI.lready && G ? G.lid : false }).catch(() => { }); $('screen')._h = ''; render(); return; }
@@ -2438,10 +2458,11 @@ async function afterLogin() {
     if (MODE === 'home' && !UI.replay) { const keep = $('nick') ? $('nick').value : ''; $('screen')._h = ''; showHome(); if (keep && $('nick')) $('nick').value = keep; }
     const saved = lsGet(ROOM_KEY, null);
     // 網址帶 ?host=1（開機自動啟動用）：第一次打開就自動設成麻將主機
-    if (/[?&]host=1\b/.test(location.search) && !lsGet(SERVER_KEY, null)) lsSet(SERVER_KEY, { code: String(1000 + Math.floor(Math.random() * 9000)), cfg: { ...DEF_CFG, ...lsGet(CFG_KEY, {}), manual: false } });
-    const srv = lsGet(SERVER_KEY, null);
+    if (/[?&]host=1\b/.test(location.search) && !lsGet(SERVER_KEY, null)) lsSet(SERVER_KEY, { code: newCode(), cfg: { ...DEF_CFG, ...lsGet(CFG_KEY, {}), manual: false } });
+    let srv = lsGet(SERVER_KEY, null);
+    if (srv && srv.code && !CODE_RE.test(srv.code)) { srv = { ...srv, code: newCode() }; lsSet(SERVER_KEY, srv); }   // 舊的 4 位數房號換成 6 位數
     if (room && srv && srv.code && MODE === 'home') { UI.cfg = { ...DEF_CFG, ...srv.cfg }; enterRoom(srv.code, true, true); }
-    else if (room && saved && now() - saved.t < 6 * 3600e3 && MODE === 'home') enterRoom(saved.code, false);
+    else if (room && saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') enterRoom(saved.code, false);
     else if (room && MODE === 'home') {   // 換了手機或瀏覽器：看看大廳裡有沒有我還沒打完的那一桌
       for (let i = 0; i < 25 && MODE === 'home'; i++) { const c = findMyTable(); if (c) { enterRoom(c, false); break; } await new Promise(r => setTimeout(r, 200)); }
     }
