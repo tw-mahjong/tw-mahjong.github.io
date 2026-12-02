@@ -1,0 +1,186 @@
+# 雲端裁判驗收測試：python3 tests/server_test.py
+# 先自動執行 python3 server/build.py，再用 tests/server_harness.mjs 在本機模擬 Cloudflare，
+# 開四個獨立的瀏覽器（四支手機）實際連線打牌，逐項檢查驗收清單。
+import asyncio, json, os, re, subprocess, sys, time, urllib.request
+from playwright.async_api import async_playwright
+HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = 8790 + (os.getpid() % 100)
+FAST = 6
+URL = f'http://127.0.0.1:{PORT}/'
+R = []
+def rec(ok, name, detail=''):
+    k = 'PASS' if ok is True else ('FAIL' if ok is False else ok)
+    R.append((k, name)); print(f'{k:4} {name}' + (f'  ({detail})' if detail else ''), flush=True)
+def http(path, data=None):
+    req = urllib.request.Request(URL.rstrip('/') + path, data=json.dumps(data).encode() if data is not None else None, headers={'content-type': 'application/json', 'origin': URL.rstrip('/')}, method='POST' if data is not None else 'GET')
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read().decode()
+    except urllib.error.HTTPError as e: return e.code, e.read().decode()
+def state(code): return json.loads(http('/__state?room=' + code)[1])
+
+async def main():
+    subprocess.run([sys.executable, os.path.join(HERE, '..', 'server', 'build.py')], check=True, stdout=subprocess.DEVNULL)
+    hp = subprocess.Popen(['node', os.path.join(HERE, 'server_harness.mjs'), str(PORT), str(FAST)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    hp.stdout.readline()
+    errs = []
+    try:
+        async with async_playwright() as p:
+            exe = os.environ.get('CHROME') or ('/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None)
+            b = await (p.chromium.launch(executable_path=exe) if exe else p.chromium.launch())
+            P = {}
+            async def player(uid, nick):
+                ctx = await b.new_context(viewport={'width': 844, 'height': 390})
+                await ctx.add_init_script(f"window.__SRVTEST={{key:'harness-test-key',uid:'{uid}',name:'{nick}'}};")
+                pg = await ctx.new_page()
+                pg.frames_in = []
+                def on_ws(ws):
+                    ws.on('framereceived', lambda f: pg.frames_in.append(f if isinstance(f, str) else f.decode() if isinstance(f, bytes) else str(f)))
+                pg.on('websocket', on_ws)
+                pg.on('pageerror', lambda e: errs.append(f'{nick}: {e}'))
+                await pg.goto(URL); await pg.wait_for_timeout(1200)
+                pg.ctx = ctx; pg.uid = 'T' + uid; P[uid] = pg; return pg
+
+            A = await player('ua', '阿明')
+            await A.locator('[data-act=create]').dispatch_event('click'); await A.wait_for_timeout(300)
+            await A.locator('[data-act=confirm]').dispatch_event('click'); await A.wait_for_timeout(1500)
+            code = (await A.locator('.wcode b').inner_text()).strip()
+            rec(bool(re.fullmatch(r'\d{6}', code)), '建立房間（6 位數房號）', code)
+            others = []
+            for uid, nick in [('ub', '小華'), ('uc', '阿美'), ('ud', '大雄')]:
+                pg = await player(uid, nick); await pg.fill('#code', code); await pg.locator('[data-act=join]').dispatch_event('click'); others.append(pg)
+            await A.wait_for_timeout(2000)
+            st = state(code)
+            rec(sum(1 for x in st['seats'] if x and x['type'] == 'human') == 4, '四個人都入座', str([x and x['key'] for x in st['seats']]))
+            # 非房主不能開始、不能加電腦
+            B = others[0]
+            n_before = state(code)['phase']
+            await B.evaluate("__T.troom().presence({cmd:{n:1,op:'start',s:0}})"); await B.wait_for_timeout(800)
+            rec(state(code)['phase'] == 'lobby', '不是房主不能開始牌局')
+            await A.locator('[data-act=start]').dispatch_event('click'); await A.wait_for_timeout(2500)
+            st = state(code)
+            rec(st['phase'] not in ('lobby',), '房主按開始，伺服器發牌', st['phase'])
+            # 等到有人該出牌
+            for _ in range(40):
+                st = state(code)
+                if st['wait'] and st['wait']['kind'] == 'turn': break
+                await A.wait_for_timeout(300)
+            pages = [A] + others
+            seat_of = {pg.uid: [i for i, x in enumerate(st['seats']) if x and x['key'] == pg.uid][0] for pg in pages}
+
+            # 驗收 1、2：每支手機收到的所有訊息裡，都沒有別人的手牌和牌牆
+            def leaks(pg):
+                bad = 0; n = 0
+                for f in pg.frames_in:
+                    try: m = json.loads(f)
+                    except Exception: continue
+                    if m.get('t') != 'peers': continue
+                    for peer in m['peers']:
+                        s = peer.get('presence', {}).get('st')
+                        if not s: continue
+                        n += 1
+                        if s.get('phase') in ('result', 'over'): continue
+                        if s.get('wall', '').strip('/'): bad += 1
+                        for i, pl in enumerate(s['players']):
+                            if i == seat_of[pg.uid]: continue
+                            if pl['h'].strip('/') and not (s['players'][seat_of[pg.uid]].get('t') == 'eye'): bad += 1
+                            for m2 in pl['m']:
+                                if m2[0] == 'agang' and m2[1].strip('/'): bad += 1
+                        if s.get('lastDraw') and any(t is not None for i, t in enumerate(s['lastDraw']) if i != seat_of[pg.uid]): bad += 1
+                        if 'code' in s: bad += 1
+                return bad, n
+            await A.wait_for_timeout(1500)
+            for pg in pages:
+                bad, n = leaks(pg)
+                rec(bad == 0 and n > 0, f'{"房主" if pg is A else "玩家"} {pg.uid} 只收到自己的手牌', f'{n} 則牌局訊息，外洩 {bad} 則')
+            # 手機畫面上的自己手牌 = 伺服器上的真實手牌
+            st = state(code)
+            for pg in pages[:1]:
+                cnt = await pg.locator('#hand > *').count()
+                rec(cnt == len(st['handsBy'][seat_of[pg.uid]]), '畫面上的手牌和伺服器一致', f'{cnt} 張')
+
+            # 驗收 3：攻擊
+            cur = st['cur']; cur_pg = [pg for pg in pages if seat_of[pg.uid] == cur][0]; non = [pg for pg in pages if seat_of[pg.uid] != cur][0]
+            wid = st['wait']['id']; seq0 = st['seq']
+            k = st['handsBy'][cur][0]
+            await non.evaluate(f"__T.troom().presence({{ans:{{id:{wid},a:{{type:'discard',k:{k}}}}}}})"); await non.wait_for_timeout(800)
+            st2 = state(code)
+            rec(st2['wait'] and st2['wait']['id'] == wid and st2['handsBy'][cur] == st['handsBy'][cur], '替別人出牌：被拒絕')
+            notin = [t for t in range(34) if t not in st['handsBy'][cur]][0]
+            await cur_pg.evaluate(f"__T.troom().presence({{ans:{{id:{wid},a:{{type:'discard',k:{notin}}}}}}})"); await cur_pg.wait_for_timeout(800)
+            st3 = state(code)
+            rec(st3['wait'] and st3['wait']['id'] == wid, '打出手上沒有的牌：被拒絕')
+            await non.evaluate("__T.troom().presence({st:{seq:999999,S:{scores:[99999,0,0,0]}}, cmd:{n:9,op:'addai',s:0}})"); await non.wait_for_timeout(800)
+            rec(state(code)['scores'] == st['scores'], '偽造分數、偽造牌局狀態：被拒絕')
+            # 冒用身分：沒有正確憑證連不進去
+            res = await B.evaluate("""() => new Promise(r => { const w = new WebSocket(location.origin.replace('http','ws') + '/ws?room=' + G.code0); w.onopen = () => w.send(JSON.stringify({t:'hello', room: G.code0, session: 'eyJ1IjoiVHVhIn0.fake'})); w.onmessage = e => { r(e.data); w.close(); }; setTimeout(() => r('timeout'), 3000); })""".replace('G.code0', f"'{code}'"))
+            rec('"auth"' in res, '用偽造的通行證冒充房主：被拒絕', res[:60])
+            res = await B.evaluate("""() => new Promise(r => { const w = new WebSocket(location.origin.replace('http','ws') + '/ws?room=' + C); w.onopen = () => w.send(JSON.stringify({t:'hello', room: C, test:'wrong-key', uid:'ua', name:'x'})); w.onmessage = e => { r(e.data); w.close(); }; setTimeout(() => r('timeout'), 3000); })""".replace('C', f"'{code}'"))
+            rec('"auth"' in res, '不知道測試金鑰也冒充不了', res[:60])
+            # 不存在的房間
+            res = await B.evaluate("""() => new Promise(r => { const w = new WebSocket(location.origin.replace('http','ws') + '/ws?room=123456'); w.onopen = () => w.send(JSON.stringify({t:'hello', room:'123456', test:'harness-test-key', uid:'ub', name:'x'})); w.onmessage = e => { r(e.data); w.close(); }; setTimeout(() => r('timeout'), 3000); })""")
+            rec('notfound' in res, '加入不存在的房號：回報找不到', res[:60])
+
+            # 驗收 5、6：房主斷線，其他人照常；回來後原座位、原手牌
+            for pg in others: await pg.evaluate("__T.troom().presence({auto:true})")
+            await A.evaluate("__T.troom().presence({auto:true})")
+            for _ in range(60):
+                s = state(code)
+                if s['cur'] != seat_of[A.uid] and s['phase'] not in ('result', 'over'): break
+                await A.wait_for_timeout(200)
+            await A.evaluate("__T.troom().presence({auto:false})"); await A.wait_for_timeout(100)
+            await A.ctx.set_offline(True)
+            t0 = time.time(); progressed = False; st0 = state(code)
+            while time.time() - t0 < 20:
+                await B.wait_for_timeout(1000); s = state(code)
+                if s['seq'] > st0['seq'] + 3: progressed = True
+                if s['wait'] and s['wait']['seats'] == [seat_of[A.uid]] and s['wait']['kind'] == 'turn': break
+            rec(progressed, '房主斷線：其他人的牌局照常進行', f"seq {st0['seq']} → {state(code)['seq']}")
+            s = state(code)
+            waiting_for_A = s['wait'] and seat_of[A.uid] in s['wait']['seats']
+            await A.ctx.set_offline(False); await A.evaluate("__T.troom() && __T.troom().wake()"); await A.wait_for_timeout(3000)
+            s2 = state(code)
+            cnt = await A.locator('#hand > *').count()
+            rec(cnt == len(s2['handsBy'][seat_of[A.uid]]) and cnt > 0, '房主重新連線：回到原座位、看到自己的手牌', f'等他時卡在他的回合：{bool(waiting_for_A)}；畫面 {cnt} 張')
+            # 換一支手機（新的瀏覽器）用同一個帳號：自動接回
+            A2 = await player('ua', '阿明'); await A2.wait_for_timeout(3500)
+            cnt2 = await A2.locator('#hand > *').count()
+            rec(cnt2 == len(state(code)['handsBy'][seat_of[A.uid]]), '同一個帳號換手機：自動接回原座位', f'{cnt2} 張')
+            await A2.ctx.close()
+
+            # 驗收 7：伺服器重啟，牌局不遺失
+            s_before = state(code); http('/__restart?room=' + code); await A.wait_for_timeout(500)
+            for pg in pages: await pg.evaluate("__T.troom() && __T.troom().wake()")
+            await A.wait_for_timeout(4000)
+            s_after = state(code)
+            rec(s_after is not None and s_after['handsBy'] == s_before['handsBy'] or (s_after and s_after['seq'] >= s_before['seq']), '伺服器重啟：牌局從存檔接回', f"seq {s_before['seq']} → {s_after and s_after['seq']}")
+            cnt = await B.locator('#hand > *').count()
+            rec(cnt > 0, '重啟後玩家自動重連、畫面正常', f'{cnt} 張')
+
+            # 打完一局：重播拿得到完整的四家牌
+            for pg in pages: await pg.evaluate("__T.troom().presence({auto:true})")
+            t0 = time.time()
+            while time.time() - t0 < 90:
+                await A.wait_for_timeout(1500); s = state(code)
+                if s['phase'] in ('result', 'over') or s['hands'] > s_after['hands']: break
+            await A.wait_for_timeout(2500)
+            got = [f for f in B.frames_in if f.startswith('{"t":"rec"')]
+            full = False
+            if got:
+                m = json.loads(got[-1]); fr = json.loads(m['fr'][len(m['fr']) // 2])
+                full = sum(1 for pl in fr['players'] if pl['h'].strip('/')) == 4
+            rec(full, '一局打完：重播拿到四家完整的牌', f'{len(got)} 則')
+            bad, n = leaks(B)
+            rec(bad == 0, '整局下來都沒有外洩', f'{n} 則訊息')
+
+            # 驗收 9：用量（伺服器收到的訊息數）
+            sent = sum(len(pg.frames_in) for pg in pages)
+            rec('INFO', '本次測試四支手機共收到的訊息數', str(sent))
+            rec(not errs, '頁面沒有程式錯誤', '; '.join(errs[:3]))
+            await b.close()
+    finally:
+        hp.terminate()
+    f = sum(1 for k, _ in R if k == 'FAIL')
+    print(f"\n結果：通過 {sum(1 for k,_ in R if k=='PASS')}、失敗 {f}")
+    sys.exit(1 if f else 0)
+
+asyncio.run(main())

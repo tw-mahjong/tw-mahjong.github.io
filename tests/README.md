@@ -5,6 +5,9 @@
 | 指令 | 內容 |
 |---|---|
 | `node tests/run_rules.js` | 規則（吃碰槓、過水、天聽地聽眼牌、天胡地胡、計分）＋北部／南部各 6 將電腦對打模擬＋吃碰順序 |
-| `python3 tests/online_test.py` | 兩人連線（本機假伺服器）：房號、隱藏房號、換裝置接回、防作弊檢查 |
+| `python3 tests/server_test.py` | 雲端裁判：本機模擬 Cloudflare，四個瀏覽器實際連線，檢查只收到自己的牌、攻擊、斷線重連、伺服器重啟、重播 |
+| `python3 tests/online_test.py` | 舊的公開連線伺服器版本（切換前保留） |
 
 結果標示：PASS 通過／FAIL 失敗（不能上線）／OPEN 已知問題，排在後續階段處理。
+
+需要：Node 22 以上、Python 3、playwright（`pip install playwright`）和 Chrome。
