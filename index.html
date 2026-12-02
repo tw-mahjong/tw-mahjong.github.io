@@ -526,7 +526,7 @@ function scoreHand(w, winTile, ctx) {
   const sw = seatWind(w), rw = roundWind(), tsumo = !!ctx.tsumo;
   const menqing = pl.melds.every(x => x.type === 'agang');
   const common = [];
-  for (const g of [0, 1]) {
+  for (const g of (southOn() ? [] : [0, 1])) {
     const fl = pl.flowers.filter(f => Math.floor((f - 34) / 4) === g);
     if (fl.length === 4) common.push(['花槓（' + (g ? '梅蘭竹菊' : '春夏秋冬') + '）', 2]);
     else if (fl.includes(34 + g * 4 + sw)) common.push(['花牌 ' + FLC[g * 4 + sw], 1]);
@@ -574,14 +574,19 @@ function scoreHand(w, winTile, ctx) {
     const anko = sets.filter(s => s.t === 'p' && !s.open).length;
     if (anko >= 5) it.push(['五暗坎', 8]); else if (anko === 4) it.push(['四暗坎', 5]); else if (anko === 3) it.push(['三暗坎', 2]);
     if (mc === 5 && menqing === false && pl.melds.every(x => x.type !== 'agang') && !tsumo) it.push(['全求', 2]);
-    else if (waits === 1) it.push(['獨聽', 1]);
+    else if (waits === 1 && !southOn()) it.push(['獨聽', 1]);
     consider([...common, ...it]);
   }
   if (mc === 0 && lilguOn() && isLilgu(c)) consider([...common, ['嚦咕嚦咕', 8]]);
-  return best || { items: common, total: sum(common) };
+  const out = best || { items: common, total: sum(common) };
+  if (southOn()) { out.items = out.items.map(([n, t]) => [n, SOUTH_TAI[n] ?? t]); out.total = sum(out.items); }
+  return out;
 }
 
 /* ---------- 牌局引擎（狀態機，房主電腦是唯一裁判） ---------- */
+function southOn() { return !!(G && G.cfg && G.cfg.south); }
+// 南部玩法台數（無花、獨聽不算、碰碰胡／混一色 2 台、清一色 4 台）
+const SOUTH_TAI = { '碰碰胡': 2, '混一色': 2, '清一色': 4, '字一色': 4, '槓上開花': 2, '小三元': 3, '大三元': 4, '小四喜': 4, '大四喜': 4, '五暗坎': 4, '四暗坎': 3 };
 function lilguOn() { return !G || !G.cfg || G.cfg.lilgu !== false; }
 const roundWind = () => Math.floor(G.S.moves / 4) % 4;
 const seatWind = p => (p - G.S.dealer + 4) % 4;
@@ -598,7 +603,7 @@ function newMatch(cfg, seats) {
 function startHand() {
   const wall = [];
   for (let k = 0; k < 34; k++) for (let j = 0; j < 4; j++) wall.push(k);
-  for (let f = 34; f < 42; f++) wall.push(f);
+  if (!southOn()) for (let f = 34; f < 42; f++) wall.push(f);   // 南部玩法不打花牌（136 張）
   shuffle(wall);
   Object.assign(G, { peiHua: null, dice: G.S.hands === 0 && G.dz ? G.dz.dice : [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6)), forbid: null, wall, players: emptyPlayers(), cur: G.S.dealer, last: null, noClaim: true, lastDraw: [null, null, null, null], drawn: null, result: null, ctx: {}, allow: true, fi: 0, wait: null });
   for (let r = 0; r < 16; r++) for (let i = 0; i < 4; i++) G.players[(G.S.dealer + i) % 4].hand.push(G.wall.shift());
@@ -827,9 +832,15 @@ function settle(w, payer, winTile, ctx) {
   const pays = [];
   for (const q of payers) {
     const extra = [];
-    if (w === G.S.dealer || q === G.S.dealer) { extra.push(['莊家', 1]); if (G.S.lian > 0) extra.push([`連${G.S.lian}拉${G.S.lian}`, 2 * G.S.lian]); }
-    let tai = res.total + extra.reduce((a, b) => a + b[1], 0), capped = false;
-    if (cfg.cap && tai > cfg.cap) { tai = cfg.cap; capped = true; }
+    if (w === G.S.dealer || q === G.S.dealer) { if (!cfg.south) extra.push(['莊家', 1]); if (G.S.lian > 0) extra.push([`連${G.S.lian}拉${G.S.lian}`, 2 * G.S.lian]); }
+    let tai, capped = false;
+    if (cfg.south) {   // 南部：牌型台數封頂，連莊拉莊另外加（莊家不算台）
+      tai = res.total; if (cfg.cap && tai > cfg.cap) { tai = cfg.cap; capped = true; }
+      tai += extra.reduce((a, b) => a + b[1], 0);
+    } else {
+      tai = res.total + extra.reduce((a, b) => a + b[1], 0);
+      if (cfg.cap && tai > cfg.cap) { tai = cfg.cap; capped = true; }
+    }
     const amt = cfg.base + tai * cfg.per;
     G.S.scores[q] -= amt; G.S.scores[w] += amt;
     pays.push({ q, tai, amt, extra, capped });
@@ -963,7 +974,7 @@ const UI = { sel: -1, setup: null, cfg: null, lastFx: 0, hostMissing: 0, adv: ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-const DEF_CFG = { base: 100, per: 20, rounds: 4, lilgu: true, eye: true, forceWin: false, cap: 0, manual: false };
+const DEF_CFG = { base: 100, per: 20, rounds: 4, lilgu: true, eye: true, forceWin: false, cap: 0, manual: false, south: 0 };
 const BASES = [10, 20, 30, 50, 100, 200, 300, 500, 1000], PERS = [5, 10, 20, 30, 50, 100, 200];
 const mySeat = () => G && G.seats ? G.seats.findIndex(s => s && s.key === myKey) : -1;
 const nameOf = s => G && G.seats && G.seats[s] ? G.seats[s].nick : '空位';
@@ -1286,7 +1297,7 @@ function avatarHTML(s, rep) {
     <div class="nm">${esc(nick)}</div><i class="sw">${W[seatWind(s)]}</i>
     ${dealer ? `<i class="zhuang">莊</i>` : ''}${isHost ? '<i class="hostb">房主</i>' : ''}
   </div><div class="scb ${G.S.scores[s] < 0 ? 'neg' : ''}">${G.S.scores[s] > 0 ? '+' : ''}${G.S.scores[s]}</div>
-  <div class="avt">${tag ? `<span class="tag ${off ? 'off' : ''}">${tag}</span>` : ''}${tingTag}</div>${dealer ? `<div class="lianb">${G.S.lian ? `連${G.S.lian}拉${G.S.lian}　<b>+${1 + 2 * G.S.lian}台</b>` : `莊家　<b>+1台</b>`}</div>` : ''}
+  <div class="avt">${tag ? `<span class="tag ${off ? 'off' : ''}">${tag}</span>` : ''}${tingTag}</div>${dealer ? (G.cfg.south ? (G.S.lian ? `<div class="lianb">連${G.S.lian}拉${G.S.lian}　<b>+${2 * G.S.lian}台</b></div>` : '') : `<div class="lianb">${G.S.lian ? `連${G.S.lian}拉${G.S.lian}　<b>+${1 + 2 * G.S.lian}台</b>` : `莊家　<b>+1台</b>`}</div>`) : ''}
   <div class="avf">${pl.flowers.map(f => tileHTML(f)).join('')}</div>`;
 }
 function edgeHTML(s, rep) {
@@ -1512,7 +1523,7 @@ function waitroomHTML() {
   const c = G.cfg;
   return `<div class="home two"><div><p class="sub">房號</p><div class="code">${esc(G.code)}</div>
   <p class="sub">${G.server ? '這是固定的麻將主機桌，主機電腦開著就能玩。打開這個頁面，輸入房號 ' + esc(G.code) + ' 就能加入。' : '把這個頁面分享給朋友，請他們打開後輸入房號 ' + esc(G.code) + ' 加入。'}</p>
-  <p class="sub">底 ${c.base}／每台 ${c.per}　${c.rounds}圈　${c.cap ? c.cap + '台滿' : '無限台'}${c.lilgu ? '　嚦咕嚦咕' : ''}${c.eye ? '　眼牌' : ''}${c.forceWin ? '　強制胡' : ''}${c.manual ? '　手動準備' : ''}</p></div>
+  <p class="sub">底 ${c.base}／每台 ${c.per}　${c.rounds}圈　${c.south ? '南部（無花）　' : ''}${c.cap ? c.cap + '台滿' : '無限台'}${c.lilgu ? '　嚦咕嚦咕' : ''}${c.eye ? '　眼牌' : ''}${c.forceWin ? '　強制胡' : ''}${c.manual ? '　手動準備' : ''}</p></div>
   <div><div class="wseats">${seats}</div>
   <div class="hbtns">${G.server && !host ? `<button class="big" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button><p class="sub">人到齊後大家都按「準備」就開始，空位補電腦。</p>` : host ? (G.cfg.manual && G.seats.some((x, j) => j > 0 && x && x.type === 'human' && !x.ready) ? '<button class="big" disabled>等待大家準備…</button>' : '<button class="big" data-act="start">開始遊戲</button>') + (G.server ? '<p class="sub">主機模式：坐下的玩家都按「準備」就會自動開始。</p>' : '<p class="sub">空位會自動補電腦。</p>') : (G.cfg.manual ? `<button class="big" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button>` : '') + '<p class="sub">等待房主開始…</p>'}${host && G.server ? '<button class="big alt" data-act="stopsrv">停止麻將主機</button>' : '<button class="big alt" data-act="home">離開房間</button>'}</div></div></div>`;
 }
@@ -1549,9 +1560,10 @@ function setupHTML() {
   <span class="lab">台數：</span><div class="step"><button data-act="per-">‹</button><b>${c.per}</b><button data-act="per+">›</button></div></div>
   <div class="srow"><span class="lab">圈數：</span>${radio('rounds', 1, '1圈')}${radio('rounds', 2, '2圈')}${radio('rounds', 4, '4圈')}</div>
   <div class="srow"><span class="lab">玩法：</span>${check('lilgu', '嚦咕嚦咕')}${check('eye', '眼牌功能')}${check('forceWin', '強制胡牌')}</div>
+  <div class="srow"><span class="lab">規則：</span>${radio('south', 0, '北部（有花）')}${radio('south', 1, '南部（無花）')}</div>
   <div class="srow"><span class="lab">封頂：</span>${radio('cap', 4, '4台滿')}${radio('cap', 8, '8台滿')}${radio('cap', 0, '無限台')}</div>
   <div class="sfoot">${kind !== 'create' ? '<span></span>' : check('manual', '手動準備開局')}<div><button class="sbtn alt" data-act="home">返回</button><button class="sbtn" data-act="confirm">確　定</button></div></div>
-  <p class="snote">4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : (kind === 'server' ? '麻將主機＝這台電腦只負責開桌、洗牌、發牌和計分，不入座；房號固定，電腦開著、這個頁面開著，朋友隨時可以進來打。玩家都按「準備」就自動開局；主機關掉時，正在打的牌局由玩家手機接手。' : '手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
+  <p class="snote">南部（無花）＝不打花牌（136 張），邊張、中洞、單吊不算台，莊家不算台；碰碰胡、混一色 2 台，清一色 4 台；封頂只限牌型台數，連莊拉莊另外加。4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : (kind === 'server' ? '麻將主機＝這台電腦只負責開桌、洗牌、發牌和計分，不入座；房號固定，電腦開著、這個頁面開著，朋友隨時可以進來打。玩家都按「準備」就自動開局；主機關掉時，正在打的牌局由玩家手機接手。' : '手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
 }
 function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...lsGet(CFG_KEY, {}) }; showScreen(setupHTML()); }
 function startSolo(cfg) {
@@ -1736,6 +1748,7 @@ const HELP = () => {
      <h4>天胡、地胡</h4><p>天胡：莊家配牌補完花就胡牌，16 台，不另計門清自摸。地胡：閒家第一次摸牌就自摸，或自己還沒打過牌就胡別人打出的牌，16 台，不另計天聽、門清（自摸仍加 1 台）。</p>
      <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；有七張花、別人有一張＝七搶一，都是 8 台。配牌補完花就已經湊齊的，要等輪到自己摸牌（手牌 17 張）才能胡，另加「配牌花胡」4 台。</p>
      <h4>胡牌牌型</h4><p>五組（順子 123 或刻子 111）＋一對眼睛。${c.lilgu ? '另有嚦咕嚦咕：七對加一組刻子。' : ''}</p>`,
+    c.south ? `<p class="sub">南部（無花）：牌型台數最多 ${c.cap || '無限'}${c.cap ? ' 台滿' : ''}，連莊拉莊另外加；莊家、花牌、獨聽不算台。</p><table>${[['自摸', 1], ['門清', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['海底撈月', 1], ['海底撈魚', 1], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['碰碰胡', 2], ['混一色', 2], ['槓上開花', 2], ['門清自摸', 3], ['小三元', 3], ['四暗坎', 3], ['清一色', 4], ['字一色', 4], ['大三元', 4], ['小四喜', 4], ['大四喜', 4], ['五暗坎', 4], ['地聽', 8], ['嚦咕嚦咕', 8], ['天聽', 16], ['天胡', 16], ['地胡', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>` :
     `<table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['花牌（自己位置的花）', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['花槓', 2], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['碰碰胡', 4], ['混一色', 4], ['小三元', 4], ['配牌花胡', 4], ['四暗坎', 5], ['地聽', 8], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['七搶一', 8], ['嚦咕嚦咕', 8], ['八仙過海', 8], ['天聽', 16], ['大四喜', 16], ['天胡', 16], ['地胡', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>`,
     `<h4>行牌禁制</h4>
      <p>1. 吃牌或碰牌之後，不能槓牌。</p>
@@ -1807,7 +1820,7 @@ function boot() {
       const c = UI.cfg;
       if (act === 'base-' || act === 'base+') { const i = BASES.indexOf(c.base); c.base = BASES[Math.max(0, Math.min(BASES.length - 1, (i < 0 ? 4 : i) + (act === 'base+' ? 1 : -1)))]; }
       if (act === 'per-' || act === 'per+') { const i = PERS.indexOf(c.per); c.per = PERS[Math.max(0, Math.min(PERS.length - 1, (i < 0 ? 2 : i) + (act === 'per+' ? 1 : -1)))]; }
-      if (act === 'set') c[b.dataset.k] = +b.dataset.v;
+      if (act === 'set') { c[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'south') c.cap = c.south ? 4 : 0; }
       if (act === 'tog') c[b.dataset.k] = !c[b.dataset.k];
       if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); if (kind === 'server') { const old = lsGet(SERVER_KEY, null); const code = old && old.code || String(1000 + Math.floor(Math.random() * 9000)); lsSet(SERVER_KEY, { code, cfg: { ...c, manual: false } }); UI.cfg = { ...c, manual: false }; return enterRoom(code, true, true); } const code = String(1000 + Math.floor(Math.random() * 9000)); return enterRoom(code, true); }
       return showScreen(setupHTML());
