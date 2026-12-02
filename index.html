@@ -1165,6 +1165,72 @@ const cleanNick = s => String(s || '').replace(/[\u0000-\u001f]/g, '').trim().sl
 function myNick() { if (LINE.name) return cleanNick(LINE.name); const el = document.getElementById('nick'); const v = el ? el.value : lsGet(NICK_KEY, ''); return cleanNick(v); }
 
 
+/* ---------- 雲端裁判（Cloudflare）：洗牌發牌都在伺服器，手機只收到自己看得到的牌 ---------- */
+const SRV_URL = 'https://mj.j601102001.workers.dev';
+const SRV_DEFAULT = false;   // 正式切換時改成 true；/beta/ 測試網址一律用雲端裁判
+const SRV = { on: false, http: '' };
+if (!HEADLESS) {
+  const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__SRVTEST;
+  SRV.on = !window.claude && (local || SRV_DEFAULT || /\/beta\//.test(location.pathname));
+  SRV.http = local ? location.origin : SRV_URL;
+}
+const BASE_PATH = HEADLESS ? '/' : location.pathname.replace(/[^/]*$/, '');
+const srvSession = () => lsGet('mj_tok', '');
+async function srvPost(path, body) {
+  const r = await fetch(SRV.http + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+// 用 LINE 的登入憑證向伺服器換一張我們自己的通行證（之後重開、主畫面捷徑都用它）
+async function srvLogin(idToken) {
+  const o = await srvPost('/auth', { idToken });
+  if (!o || !o.ok) throw new Error('伺服器驗證失敗');
+  lsSet('mj_tok', o.session); lineSet({ uid: o.uid, name: o.name, pic: o.pic });
+}
+// 跟 claude 的 room 一樣的用法：presence / peers / onPeers / leave
+function srvRoom(code, createCfg) {
+  let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0;
+  const fire = () => { if (fq) return; fq = setTimeout(() => { fq = 0; const a = api.peers(); subs.forEach(f => { try { f({ peers: a }); } catch (e) { console.warn(e); } }); }, 0); };
+  const sendRaw = o => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); return true; } catch (e) { } } return false; };
+  function open() {
+    if (closed) return;
+    clearTimeout(timer);
+    try { ws = new WebSocket(SRV.http.replace(/^http/, 'ws') + '/ws?room=' + code); } catch (e) { retry(); return; }
+    const me = ws;
+    ws.onopen = () => {
+      const t = window.__SRVTEST;
+      sendRaw({ t: 'hello', room: code, session: srvSession(), create: first && createCfg ? createCfg : undefined, ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
+    };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
+      else if (m.t === 'peers') { list = m.peers || []; fire(); }
+      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
+      else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
+    };
+    ws.onclose = () => { if (me !== ws) return; list = []; fire(); retry(); };
+    ws.onerror = () => { };
+  }
+  function retry() { if (closed) return; tries++; clearTimeout(timer); timer = setTimeout(open, Math.min(8000, 400 * tries)); }
+  const api = {
+    srv: true, ok: false, err: '', onErr: null,
+    presence: async p => { const d = {}; for (const k in p) { if (p[k] === null || p[k] === undefined) delete mine[k]; else mine[k] = p[k]; d[k] = p[k] === undefined ? null : p[k]; } sendRaw({ t: 'pres', p: d }); },
+    peers: () => [...list.map(x => ({ peer: x.by, by: x.by, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: x.presence || {} })), ...(key ? [{ peer: 'me', by: key, isMe: true, sameTab: true, kind: 'viewer', presence: mine }] : [])],
+    onPeers: f => { subs.push(f); fire(); return () => { subs = subs.filter(x => x !== f); }; },
+    join: async () => api,
+    leave: async () => { closed = true; clearTimeout(timer); try { ws && ws.close(); } catch (e) { } },
+    connected: () => !!ws && ws.readyState === 1,
+    wake: () => { if (!closed && (!ws || ws.readyState > 1)) { tries = 0; open(); } },   // 從背景切回來：馬上重連
+    getRec: k => sendRaw({ t: 'rec', k })
+  };
+  open();
+  return api;
+}
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G };   // 只有本機測試頁才有
+if (!HEADLESS) {
+  const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
+  document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
+}
+
 /* ---------- LINE 登入（LIFF）：不在 claude.ai 時強制用 LINE 帳號，換手機、換瀏覽器都能回到原本座位 ---------- */
 const LIFF_ID = '2012937827-5mfU2NHy';   // LINE Developers 後台的 LIFF ID
 const LINE = { need: false, ok: false, uid: '', name: '', pic: '', err: '' };
@@ -1178,24 +1244,26 @@ function lineSet(p) { LINE.uid = p.uid; LINE.name = cleanNick(p.name); LINE.pic 
 async function lineInit() {
   const hostOnly = /[?&]host=1\b/.test(location.search) || !!lsGet(SERVER_KEY, null);
   LINE.need = !window.claude && !!LIFF_ID && !hostOnly;
+  if (SRV.on && window.__SRVTEST) { const t = window.__SRVTEST; LINE.ok = true; LINE.uid = 'T' + t.uid; LINE.name = cleanNick(t.name); return true; }
   if (!LINE.need) return true;
   const saved = lsGet('mj_line', null), pair = new URLSearchParams(location.search).get('pair');
   // 這支手機登入過：直接用記住的 LINE 身分（主畫面捷徑、重開都不用再登入）
-  if (saved && saved.uid && !pair && !inLineApp()) { lineSet(saved); return true; }
-  if (isStandalone() && !(saved && saved.uid)) return false;   // 主畫面捷徑：用配對登入
+  if (saved && saved.uid && !pair && !inLineApp() && (!SRV.on || srvSession())) { lineSet(saved); return true; }
+  if (isStandalone() && !(saved && saved.uid && (!SRV.on || srvSession()))) return false;   // 主畫面捷徑：用配對登入
   try {
     await loadLiff(); await liff.init({ liffId: LIFF_ID });
-    if (!liff.isLoggedIn()) { if (saved && saved.uid) { lineSet(saved); return true; } return false; }
-    const p = await liff.getProfile();
-    lineSet({ uid: 'L' + p.userId, name: p.displayName, pic: p.pictureUrl });
+    if (!liff.isLoggedIn()) { if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } return false; }
+    if (SRV.on) { const idt = liff.getIDToken(); if (!idt) throw new Error('拿不到 LINE 登入憑證'); await srvLogin(idt); }
+    else { const p = await liff.getProfile(); lineSet({ uid: 'L' + p.userId, name: p.displayName, pic: p.pictureUrl }); }
     const pc = new URLSearchParams(location.search).get('pair') || pair;
     if (pc && /^\d{6}$/.test(pc)) { await pairPublish(pc); UI.paired = true; }
     return true;
-  } catch (e) { console.warn(e); if (saved && saved.uid) { lineSet(saved); return true; } LINE.err = String(e && e.message || e); return false; }
+  } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = String(e && e.message || e); return false; }
 }
 /* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過連線伺服器交給捷徑 */
 async function pairClient() { await loadMqtt(); return mqtt.connect(NET.urls[0], { clientId: 'twmj_p' + Math.random().toString(36).slice(2, 10), keepalive: 30, reconnectPeriod: 2000, connectTimeout: 8000, clean: true }); }
 async function pairPublish(code) {
+  if (SRV.on) { try { await fetch(SRV.http + '/pair?code=' + code, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: srvSession() }) }); } catch (e) { console.warn('pair', e); } return; }
   try {
     const c = await pairClient(); await new Promise((ok, no) => { c.on('connect', ok); setTimeout(no, 9000); });
     await new Promise(r => { c.publish(NET.base + '/pair/' + code, JSON.stringify({ uid: LINE.uid, name: LINE.name, pic: LINE.pic, t: Date.now() }), { retain: true, qos: 1 }, () => r()); setTimeout(r, 2000); });
@@ -1203,6 +1271,14 @@ async function pairPublish(code) {
   } catch (e) { console.warn('pair', e); }
 }
 async function pairListen(code) {
+  if (SRV.on) {
+    if (UI.pairC) return; let stop = false; UI.pairC = { end() { stop = true; } };
+    for (let i = 0; i < 400 && !stop && !LINE.ok; i++) {
+      try { const o = await (await fetch(SRV.http + '/pair?code=' + code)).json(); if (o && o.ok && o.session) { lsSet('mj_tok', o.session); lineSet({ uid: o.uid, name: o.name, pic: o.pic }); lsSet('mj_pair', null); UI.pairC = null; MODE = 'home'; showHome(); afterLogin(); return; } } catch (e) { }
+      await new Promise(r => setTimeout(r, 2500));
+    }
+    UI.pairC = null; return;
+  }
   const c = await pairClient(), topic = NET.base + '/pair/' + code;
   c.on('connect', () => c.subscribe(topic, { qos: 1 }));
   c.on('message', (t, b) => {
@@ -1224,7 +1300,7 @@ function lineGate() {
 if (!HEADLESS) document.addEventListener('visibilitychange', () => {
   if (document.hidden || !LINE.need || LINE.ok || UI.booted) return;
   const sv = lsGet('mj_line', null);
-  if (sv && sv.uid) { lineSet(sv); MODE = 'home'; showHome(); afterLogin(); return; }
+  if (sv && sv.uid && (!SRV.on || srvSession())) { lineSet(sv); MODE = 'home'; showHome(); afterLogin(); return; }
   const pc = isStandalone() && (lsGet('mj_pair', null) || {}).code;
   if (pc) { try { UI.pairC && UI.pairC.end(true); } catch (e) { } UI.pairC = null; pairListen(pc); }
 });
@@ -1396,7 +1472,7 @@ function onTablePeers() {
   for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && (!st.code || st.code === UI.code) && (!best || st.seq > best.seq)) best = st; }
   if (best && (!G || best.seq > G.seq)) {
     if (MODE === 'host' && best.host !== myKey) MODE = 'client';
-    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; } catch (e) { console.warn(e); } onNewState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
+    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
   }
   // 主機電腦回來了：玩家手機把房主交還給主機
   if (MODE === 'host' && !UI.server && G && G.server && G.phase !== 'lobby') {
@@ -1406,17 +1482,38 @@ function onTablePeers() {
   if (MODE === 'host' && G) { if (G.phase === 'lobby') lobbySeats(); else if (pullRemote()) commit(); }
   render();
 }
+// 一局打完：向伺服器要這一局的完整紀錄（四家的牌都打開），給重播用
+function srvAfterState() {
+  if (!G || !G.mid || !G.S) return;
+  if (G.phase === 'result' || G.phase === 'over') { const k = G.mid + '-' + G.S.hands; if (UI.recAsked !== k) { UI.recAsked = k; troom.getRec(k); } }
+}
+const isOwner = () => !!(troom && troom.srv && G && G.ownerNow && G.ownerNow === myKey);
 function onNewState() {
   if (G.phase === 'lobby' && G.lid !== UI.lid) { UI.lid = G.lid; UI.lready = false; if (troom) troom.presence({ ready: false }).catch(() => { }); }
   recordFrame(); histTouch();
   if (G.wait) for (const id in myAns) if (+id !== G.wait.id) delete myAns[id];
   if (!G.wait || !G.wait.seats.includes(mySeat())) UI.sel = -1;
 }
+async function enterSrvRoom(code, asHost) {
+  MODE = 'client'; UI.server = false;
+  if (troom) { try { await troom.leave(); } catch (e) { } }
+  troom = srvRoom(code, asHost ? { ...UI.cfg } : null);
+  troom.onErr = async e => {
+    if (e === 'exists' && asHost) { const c = newCode(); return enterRoom(c, true); }   // 房號剛好被用過：換一個
+    if (e === 'notfound') { await leaveRoom(); lsSet(ROOM_KEY, null); return showHome(`找不到房號 ${code} 的房間（可能打錯了，或房間已經結束）。`); }
+    if (e === 'auth') { await leaveRoom(); lsSet('mj_tok', null); LINE.ok = false; return lineGate(); }
+    if (e === 'code') { await leaveRoom(); return showHome('房號格式不對。'); }
+  };
+  troom.presence({ auto: false }).catch(() => { });
+  troom.onPeers(onTablePeers);
+  hideScreen(); render();
+}
 async function enterRoom(code, asHost, server = false) {
   if (!room) return;
   UI.code = code; lsSet(ROOM_KEY, { code, t: now() });
   showScreen(`<div class="home"><h1>連線中…</h1><p>房號 ${esc(code)}</p></div>`);
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
+  if (SRV.on) return enterSrvRoom(code, asHost);
   try { troom = await room.join('mj-' + await roomTag(code)); } catch (e) { showHome('無法加入房間，請再試一次。'); return; }
   troom.presence({ nick: myNick(), pic: LINE.pic || null, auto: false, srv: server || null }).catch(() => { });
   troom.onPeers(onTablePeers);
@@ -1461,7 +1558,7 @@ async function leaveRoom() {
   troom = null; UI.adv = '';
 }
 if (!HEADLESS) setInterval(() => {
-  if (MODE !== 'client' || !G || !troom) return;
+  if (MODE !== 'client' || !G || !troom || troom.srv) return;
   const keys = connectedKeys();
   if (keys.has(G.host)) { UI.hostMissing = 0; return; }
   if (!UI.hostMissing) { UI.hostMissing = now(); return; }
@@ -1573,7 +1670,7 @@ function avatarHTML(s, rep) {
   const off = MODE !== 'solo' && st.type === 'human' && !connectedKeys().has(st.key);
   const tag = st.type === 'ai' ? '電腦' : off ? '斷線中' : st.auto ? '托管' : '';
   const tingTag = pl.ting ? `<span class="tag tingt">${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
-  const isHost = (MODE === 'host' || MODE === 'client') && st.key && st.key === G.host;
+  const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
     <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
@@ -1919,11 +2016,11 @@ function renderResult() {
 function showScreen(html) { const sc = $('screen'); setH(sc, html); sc.className = 'open'; }
 function hideScreen() { $('screen').className = ''; }
 function waitroomHTML() {
-  const host = MODE === 'host', c = G.cfg;
+  const host = MODE === 'host' || isOwner(), c = G.cfg;
   const seatCard = (st, i) => {
     if (!st) return `<div class="wcard empty"><span class="wwind">${W[i]}</span><div class="wav emp">？</div><div class="winfo"><b>等待加入…</b><small>空位</small></div>${host && (i > 0 || G.server) ? `<button class="wbtn" data-act="addai" data-s="${i}">加電腦</button>` : ''}</div>`;
     const chs = [...(st.nick || '？')], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-    const me = st.key === myKey, isHost = st.key && st.key === G.host;
+    const me = st.key === myKey, isHost = st.key && (st.key === G.host || st.key === G.owner);
     const ready = (c.manual || G.server) && st.type === 'human' ? ((i === 0 && !G.server) || st.ready ? '<i class="wt ok">已準備</i>' : '<i class="wt">未準備</i>') : '';
     return `<div class="wcard ${me ? 'me' : ''}"><span class="wwind">${W[i]}</span>
       <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
@@ -1932,7 +2029,8 @@ function waitroomHTML() {
   };
   const humans = G.seats.filter(x => x && x.type === 'human').length;
   let main = '', note = '';
-  if (G.server && !host) { main = `<button class="lbtn gold wgo" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button>`; note = '人到齊後大家都按「準備」就開始，空位補電腦。'; }
+  if (isOwner()) { main = `<button class="lbtn gold wgo" data-act="start">開始遊戲</button>`; note = '空位會補電腦。其他人按「準備」也會在全員準備好時自動開始。'; }
+  else if (G.server && !host) { main = `<button class="lbtn gold wgo" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button>`; note = '人到齊後大家都按「準備」就開始，空位補電腦。'; }
   else if (host) {
     main = G.cfg.manual && G.seats.some((x, j) => j > 0 && x && x.type === 'human' && !x.ready) ? '<button class="lbtn gold wgo" disabled>等待大家準備…</button>' : '<button class="lbtn gold wgo" data-act="start">開始遊戲</button>';
     note = G.server ? '主機模式：坐下的玩家都按「準備」就會自動開始。' : '空位會自動補電腦。';
@@ -1940,7 +2038,7 @@ function waitroomHTML() {
   const rules = [`底 ${c.base}／台 ${c.per}`, `${c.rounds}圈`, c.south ? '南部（無花）' : '北部（有花）', c.cap ? c.cap + '台滿' : '無限台', c.lilgu ? '嚦咕嚦咕' : '', c.eye ? '眼牌' : '', c.forceWin ? '強制胡' : '', c.manual ? '手動準備' : ''].filter(Boolean).map(x => `<i>${x}</i>`).join('');
   return `<div class="lobby wroom">
   <div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>等待室</span></div>
-    ${host && G.server ? '<button class="lsm" data-act="stopsrv">停止麻將主機</button>' : '<button class="lsm" data-act="home">離開房間</button>'}</div>
+    ${MODE === 'host' && G.server ? '<button class="lsm" data-act="stopsrv">停止麻將主機</button>' : '<button class="lsm" data-act="home">離開房間</button>'}</div>
   <div class="wmain">
     <div class="wleft"><div class="wcode"><small>房號</small><b>${esc(G.code)}</b><button class="lbtn ghost wshare" data-act="sharecode">分享房號給朋友</button></div>
       <div class="wrules">${rules}</div><p class="wcount">已入座 <b>${humans}</b> 位玩家${G.seats.filter(x => x && x.type === 'ai').length ? `、${G.seats.filter(x => x && x.type === 'ai').length} 位電腦` : ''}</p></div>
@@ -2343,7 +2441,7 @@ function boot() {
       if (isStandalone()) {   // 主畫面捷徑：開登入頁、等配對
         let p = lsGet('mj_pair', null); if (!p || now() - p.t > 10 * 60e3) { const u = new Uint32Array(1); crypto.getRandomValues(u); p = { code: String(100000 + u[0] % 900000), t: now() }; lsSet('mj_pair', p); }
         if (!UI.pairC) pairListen(p.code);
-        window.open(`https://liff.line.me/${LIFF_ID}?pair=${p.code}`, '_blank'); lineGate(); return;
+        window.open(`https://liff.line.me/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}?pair=${p.code}`, '_blank'); lineGate(); return;
       }
       try { await loadLiff(); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); } catch (e) { LINE.err = String(e); lineGate(); } return;
     }
@@ -2368,6 +2466,7 @@ function boot() {
       return showScreen(setupHTML());
     }
     if (act === 'lready' && troom) { UI.lready = !UI.lready; UI.lid = G && G.lid; troom.presence({ ready: UI.lready && G ? G.lid : false }).catch(() => { }); $('screen')._h = ''; render(); return; }
+    if (isOwner() && G.phase === 'lobby' && (act === 'addai' || act === 'rm' || act === 'start')) { troom.presence({ cmd: { n: now() + Math.random(), op: act, s: +b.dataset.s || 0 } }).catch(() => { }); return; }
     if (MODE === 'host' && G && G.phase === 'lobby') {
       const i = +b.dataset.s;
       if (act === 'addai') { G.seats[i] = { type: 'ai', nick: AINAMES[i] }; commit(); }
@@ -2452,6 +2551,18 @@ async function afterLogin() {
   {
     if (UI.booted) return; UI.booted = true;
     if (UI.paired) pairedScreen();
+    if (SRV.on) {   // 雲端裁判：不用公開的連線伺服器，大廳也不廣播任何東西
+      room = { srv: true, peers: () => [], onPeers: () => () => { }, presence: async () => { } };
+      if (UI.paired) return;
+      if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
+      const saved = lsGet(ROOM_KEY, null);
+      if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
+      try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
+        const t = window.__SRVTEST, o = await srvPost('/mine', t ? { test: t.key, uid: t.uid } : { session: srvSession() });
+        if (o && o.ok && CODE_RE.test(o.code || '') && now() - o.t < 6 * 3600e3 && MODE === 'home') enterRoom(o.code, false);
+      } catch (e) { }
+      return;
+    }
     try { room = window.claude ? await claude.use('room') : await netRoom('lobby'); } catch (e) { console.warn(e); room = null; }
     if (room) { room.onPeers(() => updateTables()); }
     if (UI.paired) return;
@@ -2476,7 +2587,13 @@ if (!HEADLESS && !window.claude && /github\.io$/.test(location.hostname)) try {
     .forEach(([t, a]) => { const el = document.createElement(t); for (const k in a) el.setAttribute(k, a[k]); document.head.appendChild(el); });
 } catch (e) { }
 if (!HEADLESS) boot();
-else globalThis.__MJ = { get G() { return G; }, set G(v) { G = v; }, newMatch, stepPhase, resolveWait, aiAnswer, pack, unpack, canWin, tingOption, claimOpts, turnOptions, validAns, settle, setMode(m){MODE=m;} };
+else globalThis.__MJ = { get G() { return G; }, set G(v) { G = v; }, newMatch, stepPhase, resolveWait, aiAnswer, pack, unpack, canWin, tingOption, claimOpts, turnOptions, validAns, settle, setMode(m){MODE=m;},
+  // 雲端裁判用：伺服器每一桌各自保存一份執行環境，處理前換進來、處理完換出去
+  hostTick, pullRemote, lobbySeats, serverHousekeep, mkLobby, cleanNick, picOk, CODE_RE,
+  ctx: {
+    get() { return { G, MODE, myKey, troom, room, busyUntil, aiAt, SPEED, UI: { ...UI } }; },
+    set(c) { G = c.G; MODE = c.MODE; myKey = c.myKey; troom = c.troom; room = c.room; busyUntil = c.busyUntil; aiAt = c.aiAt; SPEED = c.SPEED || 1; for (const k of Object.keys(UI)) delete UI[k]; Object.assign(UI, c.UI || {}); }
+  } };
 }
 </script>
 </body>
