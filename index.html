@@ -1084,7 +1084,7 @@ function myNick() { if (LINE.name) return cleanNick(LINE.name); const el = docum
 
 
 /* ---------- LINE 登入（LIFF）：不在 claude.ai 時強制用 LINE 帳號，換手機、換瀏覽器都能回到原本座位 ---------- */
-const LIFF_ID = '';   // LINE Developers 後台的 LIFF ID
+const LIFF_ID = '2012937827-5mfU2NHy';   // LINE Developers 後台的 LIFF ID
 const LINE = { need: false, ok: false, uid: '', name: '', pic: '', err: '' };
 function loadLiff() {
   if (window.liff) return Promise.resolve();
