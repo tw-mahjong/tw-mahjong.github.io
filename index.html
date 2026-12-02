@@ -213,7 +213,10 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .rrow{min-height:104px;padding:6px 0;border-bottom:1px solid rgba(246,210,122,.2)}
 .rrow.winner{background:linear-gradient(90deg,rgba(255,200,90,.14),transparent 70%)}
 .rrow.mine .rname b{color:#ffe38a}
-.rrow.over,.rhead.over{grid-template-columns:56px 96px 1fr 0 160px}
+.rrow.over,.rhead.over{grid-template-columns:56px 96px 1fr auto 160px}
+.rstat{display:flex;gap:10px;margin-right:22px}.rstat div{min-width:78px;text-align:center;background:rgba(0,0,0,.35);border:1px solid rgba(232,201,138,.35);border-radius:10px;padding:4px 6px 6px}
+.rstat small{display:block;color:#f3d58e;font-size:15px;font-weight:700;letter-spacing:2px}.rstat b{display:block;color:#fff;font-size:30px;line-height:1.1;font-weight:900}
+.rstat .z b{color:#7df0a6}.rstat .f b{color:#ff8a80}.rstat .zero b{color:rgba(255,255,255,.35)}
 .rbadge{writing-mode:vertical-rl;justify-self:center;font:900 24px/1 "Noto Serif TC",serif;padding:10px 6px;border-radius:8px;color:#fff;background:linear-gradient(#ff8a3d,#d9480f);box-shadow:0 0 0 2px #ffd08a,0 0 14px rgba(255,140,60,.7);text-shadow:0 2px 0 rgba(0,0,0,.35)}
 .rbadge.fang{background:linear-gradient(#b77cff,#6b2fd0);box-shadow:0 0 0 2px #e4c8ff,0 0 14px rgba(170,110,255,.7)}
 .rav{position:relative;width:86px;height:86px}
@@ -593,7 +596,7 @@ const seatWind = p => (p - G.S.dealer + 4) % 4;
 const emptyPlayers = () => [0, 1, 2, 3].map(() => ({ hand: [], melds: [], flowers: [], river: [], draws: 0, passWin: false, passClaim: [], ting: null }));
 
 function newMatch(cfg, seats) {
-  G = { v: 2, seq: (G && G.seq || 0) + 1, host: myKey, code: G && G.code || '', server: !!(G && G.server), cfg, seats, S: { scores: [0, 0, 0, 0], dealer: 0, lian: 0, moves: 0, hands: 0 },
+  G = { v: 2, seq: (G && G.seq || 0) + 1, host: myKey, code: G && G.code || '', server: !!(G && G.server), cfg, seats, S: { scores: [0, 0, 0, 0], dealer: 0, lian: 0, moves: 0, hands: 0, st: [0, 1, 2, 3].map(() => [0, 0, 0]) },
     phase: 'deal', mid: Math.random().toString(36).slice(2, 8), wid: G && G.wid || 0, fxn: G && G.fxn || 0, fx: null, wait: null, result: null, players: emptyPlayers(), wall: [], cur: 0, last: null,
     noClaim: true, lastDraw: [null, null, null, null], drawn: null, ctx: {}, allow: true, fi: 0 };
   // 定莊：東座（第一個座位）擲三顆骰子，從東座起逆時針數到的位子坐莊
@@ -852,6 +855,9 @@ function settle(w, payer, winTile, ctx) {
     if (p0) { p0.extra.push(['眼牌', 1]); if (!(cfg.cap && p0.tai >= cfg.cap)) { p0.tai++; p0.amt += cfg.per; G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; } }
     else { pays.push({ q, tai: 1, amt: cfg.per, extra: [['眼牌', 1]], capped: false, eyeOnly: true }); G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; }
   }
+  // 統計：[自摸, 胡牌, 放槍]
+  if (!G.S.st) G.S.st = [0, 1, 2, 3].map(() => [0, 0, 0]);
+  if (payer === null) G.S.st[w][0]++; else { G.S.st[w][1]++; if (!ctx.special) G.S.st[payer][2]++; }
   G.result = { w, payer, winTile, res, pays, special: !!ctx.special, stay: w === G.S.dealer, hand: pl.hand.slice(), melds: pl.melds, flowers: pl.flowers };
   G.wait = null; G.cur = -1; G.phase = 'result';
   fx(w, ctx.special ? res.items[0][0] : payer === null ? '自摸' : '胡', payer !== null && !ctx.special ? nameOf(payer) + ' 放槍' : '');
@@ -1451,7 +1457,7 @@ function renderResult() {
   if (G.phase === 'over') {
     const rank = [0, 1, 2, 3].sort((a, b) => G.S.scores[b] - G.S.scores[a]);
     title = G.cfg.rounds === 4 ? '一將結束' : G.cfg.rounds + '圈結束'; en = 'GAME OVER'; tone = rank[0] === me ? 'win' : 'neu';
-    rowsHTML = `<div class="rhead over"><span>名次</span><span style="grid-column:span 2">玩家</span><span></span><span>總分</span></div>` + rank.map((s, i) => `<div class="rrow over"><div class="rbadge ${i === 0 ? 'hu' : ''}">${i === 0 ? '冠軍' : '第' + (i + 1)}</div><div class="rav">${faceHTML(s)}${s === G.S.dealer ? '<i class="rz">莊</i>' : ''}${hostTag(s)}</div><div class="rname"><b>${esc(nameOf(s))}</b><small>${sub(s)}${s === me ? '　（你）' : ''}</small></div><div></div><div class="rnum big ${cls(G.S.scores[s])}">${sign(G.S.scores[s])}</div></div>`).join('');
+    rowsHTML = `<div class="rhead over"><span>名次</span><span style="grid-column:span 2">玩家</span><span></span><span>總分</span></div>` + rank.map((s, i) => `<div class="rrow over"><div class="rbadge ${i === 0 ? 'hu' : ''}">${i === 0 ? '冠軍' : '第' + (i + 1)}</div><div class="rav">${faceHTML(s)}${s === G.S.dealer ? '<i class="rz">莊</i>' : ''}${hostTag(s)}</div><div class="rname"><b>${esc(nameOf(s))}</b><small>${sub(s)}${s === me ? '　（你）' : ''}</small></div><div class="rstat">${(() => { const t = (G.S.st && G.S.st[s]) || [0, 0, 0]; return [['z', '自摸', t[0]], ['h', '胡牌', t[1]], ['f', '放槍', t[2]]].map(([c, n, v]) => `<div class="${c} ${v ? '' : 'zero'}"><small>${n}</small><b>${v}</b></div>`).join(''); })()}</div><div class="rnum big ${cls(G.S.scores[s])}">${sign(G.S.scores[s])}</div></div>`).join('');
     bottom = `<button class="rb green" data-act="home">返回大廳</button><button class="rb orange" data-act="replays">重　播</button>${MODE !== 'client' ? '<button class="rb gold" data-act="again">再來一將</button>' : G.server ? (UI.again === G.mid ? '<span class="rwait">等其他玩家按「再來一將」…</span>' : '<button class="rb gold" data-act="again">再來一將</button>') : '<span class="rwait">等房主開新的一將</span>'}`;
   } else {
     const r = G.result, w = G.wait;
