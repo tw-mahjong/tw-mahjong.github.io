@@ -1125,7 +1125,7 @@ async function pairListen(code) {
   c.on('connect', () => c.subscribe(topic, { qos: 1 }));
   c.on('message', (t, b) => {
     const str = b ? b.toString() : ''; if (!str) return;
-    try { const o = JSON.parse(str); if (o.uid && Date.now() - (o.t || 0) < 15 * 60e3) { c.publish(topic, '', { retain: true }); lineSet(o); lsSet('mj_pair', null); setTimeout(() => location.reload(), 300); } } catch (e) { }
+    try { const o = JSON.parse(str); if (o.uid && Date.now() - (o.t || 0) < 15 * 60e3 && !LINE.ok) { c.publish(topic, '', { retain: true }); lineSet(o); lsSet('mj_pair', null); setTimeout(() => { try { c.end(); } catch (e) { } UI.pairC = null; }, 500); MODE = 'home'; showHome(); afterLogin(); } } catch (e) { }
   });
   UI.pairC = c;
 }
@@ -1135,10 +1135,17 @@ function lineGate() {
   showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   <div class="lgate"><button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>
-  ${sa ? `<p>${code ? '登入完成後回到這個畫面，會自動進入遊戲（只要做這一次）。' : '按下去會開一個登入頁，用 LINE 登入後回到這裡，就會自動進入遊戲（只要做這一次）。'}</p>` : `<p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>`}
+  ${sa ? `<p>${code ? `登入完成後回到這個畫面，會自動進入遊戲（只要做這一次）。<br>沒反應的話：在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>` : '按下去會開一個登入頁，用 LINE 登入後回到這裡，就會自動進入遊戲（只要做這一次）。'}</p>` : `<p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>`}
   ${LINE.err ? `<p class="lerr">登入失敗：${esc(LINE.err)}，請再試一次。</p>` : ''}</div><div></div></div>`);
   if (sa && code && !UI.pairC) pairListen(code);
 }
+if (!HEADLESS) document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !LINE.need || LINE.ok || UI.booted) return;
+  const sv = lsGet('mj_line', null);
+  if (sv && sv.uid) { lineSet(sv); MODE = 'home'; showHome(); afterLogin(); return; }
+  const pc = isStandalone() && (lsGet('mj_pair', null) || {}).code;
+  if (pc) { try { UI.pairC && UI.pairC.end(true); } catch (e) { } UI.pairC = null; pairListen(pc); }
+});
 function pairedScreen() {
   showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
   <div class="ltitle"><h1 style="font-size:64px">登入完成</h1></div>
@@ -1819,7 +1826,7 @@ function showHome(msg = '') {
   showScreen(`<div class="lobby">${deco}
   <div class="ltop">
     <div class="lbrand"><span class="lseal">麻</span><span>${window.claude ? 'Claude' : '線上'}麻將館</span></div>
-    ${LINE.ok ? `<div class="lnick"><span class="lface">${picOk(LINE.pic) ? `<img class="pic" src="${esc(LINE.pic)}" alt="" referrerpolicy="no-referrer">` : esc(ch)}</span><b class="lname">${esc(nk)}</b><i class="lline">LINE</i></div>` : `<label class="lnick"><span class="lface">${esc(ch)}</span><span class="lnl">暱稱</span><input id="nick" maxlength="10" value="${esc(nk)}" placeholder="輸入暱稱"></label>`}
+    ${LINE.ok ? `<div class="lnick" data-act="pairmenu"><span class="lface">${picOk(LINE.pic) ? `<img class="pic" src="${esc(LINE.pic)}" alt="" referrerpolicy="no-referrer">` : esc(ch)}</span><b class="lname">${esc(nk)}</b><i class="lline">LINE</i></div>` : `<label class="lnick"><span class="lface">${esc(ch)}</span><span class="lnl">暱稱</span><input id="nick" maxlength="10" value="${esc(nk)}" placeholder="輸入暱稱"></label>`}
   </div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
@@ -2118,6 +2125,12 @@ function boot() {
       try { await loadLiff(); if (!liff.isLoggedIn()) liff.login({ redirectUri: location.href }); else location.reload(); } catch (e) { LINE.err = String(e); lineGate(); } return;
     }
     if (act === 'pairstay') { location.replace(location.pathname); return; }
+    if (act === 'pairmenu') {
+      const i = await showModal(`<h2>連結主畫面捷徑</h2><p class="sub">手機主畫面的麻將捷徑如果登入不了，在這裡輸入捷徑上顯示的 6 位數配對碼。</p><input id="pairin" inputmode="numeric" maxlength="6" style="font-size:28px;text-align:center;letter-spacing:.3em;width:100%;padding:10px;border-radius:12px;border:2px solid #0a3a26">`, ['取消', '連結']);
+      const v = (document.getElementById('pairin') || {}).value || UI.pairVal || '';
+      if (i === 1 && /^\d{6}$/.test(v)) { await pairPublish(v); toastShow(-1, '已送出', '回到主畫面的麻將遊戲看看'); }
+      return;
+    }
     if (act === 'server') return showSetup('server');
     if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
     if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!/^\d{4}$/.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
@@ -2209,6 +2222,12 @@ function boot() {
     try { userCap = window.claude ? await claude.use('user') : null; } catch (e) { }
     if (userCap && !lsGet(NICK_KEY, '')) { try { const me = await userCap.me(); const n = me && me.name; if (n) { lsSet(NICK_KEY, cleanNick(n)); const el = $('nick'); if (el && !el.value) el.value = cleanNick(n); } } catch (e) { } }
     if (!(await lineInit())) { lineGate(); return; }
+    await afterLogin();
+  })();
+}
+async function afterLogin() {
+  {
+    if (UI.booted) return; UI.booted = true;
     if (UI.paired) pairedScreen();
     try { room = window.claude ? await claude.use('room') : await netRoom('lobby'); } catch (e) { console.warn(e); room = null; }
     if (room) { room.onPeers(() => updateTables()); }
@@ -2223,9 +2242,10 @@ function boot() {
     else if (room && MODE === 'home') {   // 換了手機或瀏覽器：看看大廳裡有沒有我還沒打完的那一桌
       for (let i = 0; i < 25 && MODE === 'home'; i++) { const c = findMyTable(); if (c) { enterRoom(c, false); break; } await new Promise(r => setTimeout(r, 200)); }
     }
-  })();
+  }
 }
 
+if (!HEADLESS) { addEventListener('error', e => { try { const sc = document.getElementById('screen'); if (sc && !sc.className.includes('open')) { sc.className = 'open'; sc.innerHTML = `<div style="color:#fff;padding:30px;font-size:18px">載入時發生問題，請關掉重開。<br><small>${String(e.message || e).replace(/</g, '&lt;')}</small></div>`; } } catch (x) { } }); }
 if (!HEADLESS) boot();
 else globalThis.__MJ = { get G() { return G; }, set G(v) { G = v; }, newMatch, stepPhase, resolveWait, aiAnswer, pack, unpack, canWin, tingOption, claimOpts, turnOptions, validAns, settle, setMode(m){MODE=m;} };
 }
