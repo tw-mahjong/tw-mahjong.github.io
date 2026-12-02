@@ -184,6 +184,11 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .card .mh{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;--w:34px;margin:10px 0 12px}
 .card table{width:100%;border-collapse:collapse;font-size:17px}
 .card td{padding:5px 2px;border-bottom:1px solid #e6dcc2}
+.card .stwrap{max-height:300px;overflow:auto;margin-top:6px;border-radius:10px;border:1px solid #e6dcc2}
+.card .stab{font-size:14px}.card .stab td{padding:5px 6px;vertical-align:middle}.card .stab small{color:#8a7a5a;font-size:12px}
+.card .stab .sth td{position:sticky;top:0;background:#3f220e;color:#ffe9a8;font-weight:700;font-size:13px;line-height:1.2;z-index:1}
+.card .stab .stt td{background:#fff3cf;font-weight:800;font-size:16px}.card .stab .stc td{background:#faf1db;font-size:13px;color:#5a4a2a}
+.card .stab .stl{white-space:nowrap;font-size:13px}.card .stab .str{font-size:13px}
 .card td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .card .tot td{font-weight:900;font-size:19px;border-bottom:2px solid #c8b98f}
 .card .pos{color:#1d7a35;font-weight:700}.card .neg{color:#c62828;font-weight:700}
@@ -999,6 +1004,7 @@ function settle(w, payer, winTile, ctx) {
     if (p0) { p0.extra.push(['眼牌', 1]); if (!(cfg.cap && p0.tai >= cfg.cap)) { p0.tai++; p0.amt += cfg.per; G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; } }
     else { pays.push({ q, tai: 1, amt: cfg.per, extra: [['眼牌', 1]], capped: false, eyeOnly: true }); G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; }
   }
+  histAdd({ w, p: payer === null ? -1 : payer, t: Math.max(0, ...pays.map(x => x.tai)), x: [0, 1, 2, 3].map(q => q === w ? pays.reduce((a, b) => a + b.amt, 0) : -(pays.filter(b => b.q === q).reduce((a, b) => a + b.amt, 0))), sp: ctx.special ? res.items[0][0] : '' });
   // 統計：[自摸, 胡牌, 放槍]
   if (!G.S.st) G.S.st = [0, 1, 2, 3].map(() => [0, 0, 0]);
   if (payer === null) G.S.st[w][0]++; else { G.S.st[w][1]++; if (!ctx.special) G.S.st[payer][2]++; }
@@ -1007,7 +1013,13 @@ function settle(w, payer, winTile, ctx) {
   fx(w, ctx.special ? res.items[0][0] : payer === null ? '自摸' : '胡', payer !== null && !ctx.special ? nameOf(payer) + ' 放槍' : '');
   readyWait(); return 1600;
 }
+function histAdd(e) {
+  if (!G.S.hist) G.S.hist = [];
+  G.S.hist.push({ n: G.S.hands + 1, rw: roundWind(), d: G.S.dealer, l: G.S.lian, ...e });
+  if (G.S.hist.length > 80) G.S.hist.shift();
+}
 function endDraw() {
+  histAdd({ w: -1, p: -1, t: 0, x: [0, 0, 0, 0] });
   G.result = { draw: true, stay: true }; G.wait = null; G.cur = -1; G.phase = 'result';
   fx(-1, '流局'); readyWait(); return 1200;
 }
@@ -1668,8 +1680,17 @@ function toastShow(seat, text, sub = '') {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 1300);
 }
 function scoreTable() {
-  const rows = [0, 1, 2, 3].map(p => `<tr><td>${W[seatWind(p)]}　${esc(nameOf(p))}${p === G.S.dealer ? '（莊）' : ''}</td><td class="n ${G.S.scores[p] >= 0 ? 'pos' : 'neg'}">${G.S.scores[p] > 0 ? '+' : ''}${G.S.scores[p]}</td></tr>`).join('');
-  return `<h3>目前分數</h3><table>${rows}</table>`;
+  const sg = v => (v > 0 ? '+' : '') + v, cl = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+  const st = G.S.st || [0, 1, 2, 3].map(() => [0, 0, 0]), hist = G.S.hist || [];
+  const sn = p => esc([...nameOf(p)].slice(0, 4).join(''));
+  const head = `<tr class="sth"><td>局</td><td>結果</td>${[0, 1, 2, 3].map(p => `<td class="n">${W[seatWind(p)]}<br>${sn(p)}</td>`).join('')}</tr>`;
+  const rows = hist.slice().reverse().map(h => {
+    const res = h.w < 0 ? '流局' : h.sp ? `${sn(h.w)} ${h.sp}` : h.p < 0 ? `${sn(h.w)} 自摸 ${h.t}台` : `${sn(h.w)} 胡 ${h.t}台<br><small>${sn(h.p)} 放槍</small>`;
+    return `<tr><td class="stl">${W[h.rw]}風 #${h.n}<br><small>${sn(h.d)}莊${h.l ? ' 連' + h.l : ''}</small></td><td class="str">${res}</td>${h.x.map(v => `<td class="n ${cl(v)}">${v ? sg(v) : '—'}</td>`).join('')}</tr>`;
+  }).join('');
+  const tot = `<tr class="stt"><td colspan="2">合計</td>${[0, 1, 2, 3].map(p => `<td class="n ${cl(G.S.scores[p])}">${sg(G.S.scores[p])}</td>`).join('')}</tr>`;
+  const cnt = `<tr class="stc"><td colspan="2">自摸 / 胡 / 放槍</td>${[0, 1, 2, 3].map(p => `<td class="n">${st[p][0]} / ${st[p][1]} / ${st[p][2]}</td>`).join('')}</tr>`;
+  return `<h3>本將小計</h3><div class="stwrap"><table class="stab">${head}${tot}${cnt}${rows || '<tr><td colspan="6" class="stl">還沒有打完的局</td></tr>'}</table></div>`;
 }
 const picOk = u => typeof u === 'string' && /^https:\/\/[a-z0-9.-]*line-scdn\.net\//.test(u);
 function faceHTML(s) {
@@ -1856,7 +1877,7 @@ function renderResult() {
     const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
