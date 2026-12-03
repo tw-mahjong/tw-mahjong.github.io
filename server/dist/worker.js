@@ -726,7 +726,7 @@ async function lineInit() {
     const pc = new URLSearchParams(location.search).get('pair') || pair;
     if (pc && /^\d{6}$/.test(pc)) { await pairPublish(pc); UI.paired = true; }
     return true;
-  } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = String(e && e.message || e); return false; }
+  } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = e && e.message ? String(e.message) : '連不上 LINE，請確認網路後重新整理'; return false; }
 }
 /* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過連線伺服器交給捷徑 */
 async function pairClient() { await loadMqtt(); return mqtt.connect(NET.urls[0], { clientId: 'twmj_p' + Math.random().toString(36).slice(2, 10), keepalive: 30, reconnectPeriod: 2000, connectTimeout: 8000, clean: true }); }
@@ -757,11 +757,22 @@ async function pairListen(code) {
 }
 function lineGate() {
   MODE = 'home';
-  const sa = isStandalone(), code = sa ? (lsGet('mj_pair', null) || {}).code : '';
+  const sa = isStandalone();
+  const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  let code = '';
+  if (sa) { let p = lsGet('mj_pair', null); if (!p || now() - p.t > 10 * 60e3) { p = { code: newCode(), t: now() }; lsSet('mj_pair', p); } code = p.code; }
+  // 手機：直接用 LINE App 開（LINE 會自動帶入帳號）；主畫面捷徑多帶一個配對碼，登入後自動回到捷徑
+  const liffUrl = `https://liff.line.me/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}` + (sa ? `?pair=${code}` : '');
+  const main = sa || mob
+    ? `<a class="lbtn line" href="${liffUrl}"${sa ? ' target="_blank" rel="noopener"' : ''}><b>LINE</b> 用 LINE 開啟登入</a>`
+    : `<button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>`;
+  const note = sa ? `按上面的按鈕會打開 LINE，在 LINE 裡登入後回到這個捷徑，就會自動進入遊戲（只要做這一次）。<br>沒反應的話：直接在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>`
+    : mob ? '按上面的按鈕會打開 LINE App，LINE 會自動帶入你的帳號，直接在 LINE 裡玩。'
+    : '用 LINE 帳號進遊戲。電腦上的 LINE 登入頁可以選「QR code 登入」，用手機 LINE 掃描就好。';
+  const alt = mob && !sa ? '<a class="lalt" data-act="linelogin">改在這個瀏覽器登入（要輸入 LINE 的 Email 和密碼）</a>' : '';
   showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
-  <div class="lgate"><button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>
-  ${sa ? `<p>${code ? `登入完成後回到這個畫面，會自動進入遊戲（只要做這一次）。<br>沒反應的話：在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>` : '按下去會開一個登入頁，用 LINE 登入後回到這裡，就會自動進入遊戲（只要做這一次）。'}</p>` : `<p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>`}
+  <div class="lgate">${main}<p>${note}</p>${alt}
   ${LINE.err ? `<p class="lerr">登入失敗：${esc(LINE.err)}，請再試一次。</p>` : ''}</div><div></div></div>`);
   if (sa && code && !UI.pairC) pairListen(code);
 }
