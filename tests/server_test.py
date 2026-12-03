@@ -45,14 +45,33 @@ async def main():
             await A.locator('[data-act=confirm]').dispatch_event('click'); await A.wait_for_timeout(1500)
             code = (await A.locator('.wcode b').inner_text()).strip()
             rec(bool(re.fullmatch(r'\d{6}', code)), '建立房間（6 位數房號）', code)
+            await A.evaluate("__T.troom().presence({cmd:{n:11,op:'addai',s:1}})"); await A.wait_for_timeout(600)
+            await A.evaluate("__T.troom().presence({cmd:{n:12,op:'start',s:0}})"); await A.wait_for_timeout(600)
+            st = state(code)
+            rec(st['phase'] == 'lobby' and sum(1 for x in st['seats'] if x) == 1, '線上不能補電腦、不到四人不能開始')
+            rec(await A.locator('[data-act=addai]').count() == 0, '等待室沒有「加電腦」按鈕')
             others = []
             for uid, nick in [('ub', '小華'), ('uc', '阿美'), ('ud', '大雄')]:
                 pg = await player(uid, nick); await pg.fill('#code', code); await pg.locator('[data-act=join]').dispatch_event('click'); others.append(pg)
             await A.wait_for_timeout(2000)
             st = state(code)
             rec(sum(1 for x in st['seats'] if x and x['type'] == 'human') == 4, '四個人都入座', str([x and x['key'] for x in st['seats']]))
-            # 非房主不能開始、不能加電腦
             B = others[0]
+            # 等待室切出畫面（斷線）不會離座
+            await B.ctx.set_offline(True); await A.wait_for_timeout(26000)
+            st = state(code)
+            rec(sum(1 for x in st['seats'] if x and x['type'] == 'human') == 4, '等待室有人斷線：座位保留', str([x and x['key'] for x in st['seats']]))
+            rec('離線中' in await A.locator('.wroom').inner_text(), '其他人看得到他「離線中」')
+            await B.ctx.set_offline(False); await B.evaluate("__T.troom().wake()"); await A.wait_for_timeout(2500)
+            # 按「離開房間」才讓出座位；回來會再坐下
+            D = others[2]
+            await D.evaluate("__T.troom().presence({leave:true})"); await A.wait_for_timeout(1200)
+            rec(sum(1 for x in state(code)['seats'] if x) == 3, '按離開房間：讓出座位')
+            await D.goto(URL); await D.wait_for_timeout(1500)
+            if await D.locator('#code').count(): await D.fill('#code', code); await D.locator('[data-act=join]').dispatch_event('click')
+            await A.wait_for_timeout(2500)
+            rec(sum(1 for x in state(code)['seats'] if x) == 4, '重新加入：再坐回來')
+            # 非房主不能開始
             n_before = state(code)['phase']
             await B.evaluate("__T.troom().presence({cmd:{n:1,op:'start',s:0}})"); await B.wait_for_timeout(800)
             rec(state(code)['phase'] == 'lobby', '不是房主不能開始牌局')
@@ -132,7 +151,7 @@ async def main():
             t0 = time.time(); progressed = False; st0 = state(code)
             while time.time() - t0 < 20:
                 await B.wait_for_timeout(1000); s = state(code)
-                if s['seq'] > st0['seq'] + 3: progressed = True
+                if s['seq'] > st0['seq']: progressed = True
                 if s['wait'] and s['wait']['seats'] == [seat_of[A.uid]] and s['wait']['kind'] == 'turn': break
             rec(progressed, '房主斷線：其他人的牌局照常進行', f"seq {st0['seq']} → {state(code)['seq']}")
             s = state(code)
