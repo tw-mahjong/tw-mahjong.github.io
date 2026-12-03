@@ -491,6 +491,14 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #r3dmk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #r3dmk .ma{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px}
 #stage:not(.r3d) #r3dmk{display:none}
+/* 莊家：紅底金邊圓章（同鬥陣，一眼就看到） */
+.zhuang,.rz{width:40px!important;height:40px!important;border-radius:50%!important;display:flex!important;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 40% 32%,#ff6a4d 0%,#e3231a 45%,#a50d0a 100%)!important;box-shadow:0 0 0 2.5px #ffd76a,0 0 0 4px #7a3a00,0 3px 8px rgba(0,0,0,.6),0 0 12px rgba(255,60,30,.55)!important;
+  font:900 26px/1 "Noto Serif TC",serif!important;color:#fff3c4!important;-webkit-text-stroke:0!important;text-shadow:0 1px 0 #7a0800,0 0 4px rgba(120,0,0,.8)!important;transform:none!important;z-index:5}
+.zhuang{left:-16px!important;top:-16px!important}
+.rz{right:-14px!important;top:-14px!important;width:34px!important;height:34px!important;font-size:22px!important}
+.lianb{background:linear-gradient(180deg,#f2412f,#b3140e)!important;color:#fff3c4!important;border:1.5px solid #ffd76a!important;box-shadow:0 2px 6px rgba(0,0,0,.5)!important;text-shadow:0 1px 0 #6a0500!important}
+.lianb b{color:#ffe45c!important}
 #myMelds .meld.kong{position:relative}
 #myMelds .meld.kong .t:nth-child(4){position:absolute;left:calc(var(--w) + 2px);top:calc(var(--w)*-.34);z-index:2}
 #r3dmk{filter:drop-shadow(0 7px 4px rgba(0,0,0,.45))}
@@ -2845,7 +2853,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203222405';
+const BUILD_ID = '20261203223422';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
