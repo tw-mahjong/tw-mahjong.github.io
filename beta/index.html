@@ -1771,22 +1771,8 @@ function tileFace(k) {
 }
 const FACES2 = Array.from({ length: 42 }, (_, k) => tileFace(k));
 function buildFaces() {
-  if (document.getElementById('mjFaces')) return;
-  const box = document.createElement('div'); box.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
-  box.innerHTML = `<svg id="mjFaces" width="0" height="0"><defs>
-    <linearGradient id="mjgRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a4a"/><stop offset=".55" stop-color="#d4141c"/><stop offset="1" stop-color="#8e0710"/></linearGradient>
-    <linearGradient id="mjgGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fd17a"/><stop offset=".55" stop-color="#0f9446"/><stop offset="1" stop-color="#065a2a"/></linearGradient>
-    <linearGradient id="mjgBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c8df0"/><stop offset=".55" stop-color="#1b4fb8"/><stop offset="1" stop-color="#0c2a70"/></linearGradient>
-    <linearGradient id="mjgInk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4a6a"/><stop offset=".6" stop-color="#14203a"/><stop offset="1" stop-color="#05070f"/></linearGradient>
-    <radialGradient id="mjrRed" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ff9a8a"/><stop offset=".45" stop-color="#e12a2a"/><stop offset="1" stop-color="#7d0a0e"/></radialGradient>
-    <radialGradient id="mjrGreen" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#9ff0be"/><stop offset=".45" stop-color="#14a454"/><stop offset="1" stop-color="#05592a"/></radialGradient>
-    <radialGradient id="mjrBlue" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#a9c8ff"/><stop offset=".45" stop-color="#2560d0"/><stop offset="1" stop-color="#0b2a6e"/></radialGradient>
-    <linearGradient id="mjgStickG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0a6a33"/><stop offset=".35" stop-color="#5fe39a"/><stop offset=".6" stop-color="#18a856"/><stop offset="1" stop-color="#075a2b"/></linearGradient>
-    <linearGradient id="mjgStickR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a0a10"/><stop offset=".35" stop-color="#ff8a7a"/><stop offset=".6" stop-color="#da2228"/><stop offset="1" stop-color="#7a070c"/></linearGradient>
-    <linearGradient id="mjgStickB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b2a6e"/><stop offset=".35" stop-color="#8fb4ff"/><stop offset=".6" stop-color="#2560d0"/><stop offset="1" stop-color="#0a2462"/></linearGradient>
-    <filter id="mjfDrop" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.1" flood-color="#5a3a10" flood-opacity=".35"/></filter>
-  ${FACES2.map((f, k) => `<symbol id="tf${k}" viewBox="0 0 100 136">${f}</symbol>`).join('')}</defs></svg>`;
-  document.body.appendChild(box);
+  let st = document.getElementById('faceCSS'); if (!st) { st = document.createElement('style'); st.id = 'faceCSS'; document.head.appendChild(st); }
+  st.textContent = PHOTO_FACES.map((u, k) => `.t.k${k}:not(.back)::after{background-image:url("${u}"),linear-gradient(165deg,#fffef8 0%,#fbf4df 45%,#f1e4bf 100%)!important;background-blend-mode:multiply,normal}`).join('\n');
 }
 
 /* ---------- 畫面 ---------- */
@@ -1797,7 +1783,7 @@ const AINAMES = ['阿強', '阿明', '阿美', '阿華'];
 const SEATCOL = ['#c0392b', '#2471a3', '#7d3c98', '#b9770e'];
 function tileHTML(k, cls = '') {
   if (k === -1) return `<div class="t back ${cls}"></div>`;
-  return `<div class="t k${k} ${cls}" title="${tname(k)}"><svg class="tf" viewBox="0 0 100 136"><use href="#tf${k}"/></svg></div>`;
+  return `<div class="t k${k} ${cls}" title="${tname(k)}"></div>`;
 }
 const meldHTML = (md, show) => `<div class="meld">${md.tiles.map(t => tileHTML(md.type === 'agang' && !show ? -1 : t)).join('')}</div>`;
 const secs = dl => dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : 0;
