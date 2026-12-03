@@ -100,6 +100,7 @@ function viewFor(base, seat) {
 }
 
 /* ---------- 一桌 ---------- */
+const RESET_AT = 1796298415796;   // 這個時間點之前的牌桌全部清除（2026-12-03 清除所有牌局）
 export class Room {
   constructor(state, env) {
     this.state = state; this.env = env;
@@ -113,6 +114,8 @@ export class Room {
   }
   async load() {
     const s = await this.state.storage.get('st');
+    // 清除牌局：RESET_AT 之前存下的牌桌一律清空（重新部署後生效）
+    if (s && !(s.sv >= RESET_AT)) { await this.state.storage.delete('st'); return; }
     if (s && s.g) {
       this.owner = s.owner || ''; this.code = s.code || '';
       this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
@@ -156,7 +159,7 @@ export class Room {
     }
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
-      const m = await this.state.storage.get('mine'); return json({ ok: !!m, code: m && m.code, t: m && m.t });
+      let m = await this.state.storage.get('mine'); if (m && !(m.t >= RESET_AT)) m = null; return json({ ok: !!m, code: m && m.code, t: m && m.t });
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     if (!allowOrigin(this.env, req)) return new Response('forbidden', { status: 403 });
@@ -292,7 +295,7 @@ export class Room {
     const g = JSON.stringify(this.run(() => M.pack()));
     const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
     if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
+    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
   }
   broadcast() {
     const G = this.c.G;
