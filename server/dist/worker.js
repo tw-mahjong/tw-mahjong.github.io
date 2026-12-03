@@ -635,7 +635,7 @@ function myNick() { if (LINE.name) return cleanNick(LINE.name); const el = docum
 
 /* ---------- 雲端裁判（Cloudflare）：洗牌發牌都在伺服器，手機只收到自己看得到的牌 ---------- */
 const SRV_URL = 'https://mj.j601102001.workers.dev';
-const SRV_DEFAULT = false;   // 正式切換時改成 true；/beta/ 測試網址一律用雲端裁判
+const SRV_DEFAULT = true;    // 正式網址使用雲端裁判（改回 false 就回到舊的公開連線方式）
 const SRV = { on: false, http: '' };
 if (!HEADLESS) {
   const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__SRVTEST;
