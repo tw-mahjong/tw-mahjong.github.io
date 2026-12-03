@@ -2000,7 +2000,7 @@ function render() {
 }
 // 開局抓牌動畫（只在畫面上，規則和伺服器不受影響）
 // 抓牌：從莊家開始照順序一家抓四張，輪四圈（16 張），最後補齊；抓完翻牌、理牌
-const DEAL = { step: 230, jump: 3750, flip: 4050, sort: 4450, end: 5050 };
+const DEAL = { step: 170, jump: 2800, flip: 3050, sort: 3400, end: 3900 };
 function dealGot(s, el) {   // 第 el 毫秒時，s 這家已經抓到幾張
   if (el < 0) return 0; if (el >= DEAL.jump) return 99;
   const o = (s - G.S.dealer + 4) % 4, g = Math.min(15, Math.floor(el / DEAL.step));
@@ -2845,7 +2845,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203222038';
+const BUILD_ID = '20261203222405';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3308,7 +3308,7 @@ const R3D = (() => {
         else {
           // 抓牌中：剛抓進來的四張從桌子中央那邊落下來
           let lift = 0, dz = 0;
-          if (UI.deal) { const t = (now() - UI.deal.t0 - dealGrabAt(s, i)) / 260; if (t >= 0 && t < 1) { lift = (1 - t) ** 2 * 1.6; dz = -((1 - t) ** 2) * 2.2; dealBusy = true; } }
+          if (UI.deal) { const t = (now() - UI.deal.t0 - dealGrabAt(s, i)) / 220; if (t >= 0 && t < 1) { lift = (1 - t) ** 2 * 1.6; dz = -((1 - t) ** 2) * 2.2; dealBusy = true; } }
           const [wx, wz] = W2(lx, ZH[r] + dz); push(tileM(wx, HY * hs + lift, wz, ry, 0, hs), -1);
         }
       }
