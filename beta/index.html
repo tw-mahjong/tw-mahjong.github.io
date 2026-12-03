@@ -909,8 +909,10 @@ function mkWait(kind, seats, extra = {}) {
   if (MODE === 'host' && (kind === 'claim' || kind === 'rob')) G.wait.minAt = t + CLAIM_WINDOW;
   // 出牌、吃碰槓胡都不計時：時間到也不會幫玩家決定，一律等玩家自己按
   aiAt = t + ({ turn: 750, claim: 500, rob: 400, ready: 200 }[kind]) / SPEED;
-  if (G.cfg.forceWin) {
+  // 強制胡：房間開了「強制胡牌」，或這個人已經報了眼牌 → 能自摸就自摸、能胡就胡，不能放棄
+  {
     for (const s of seats) {
+      if (!(G.cfg.forceWin || (G.players[s] && G.players[s].ting === 'eye'))) continue;
       if (kind === 'turn' && extra.opts.some(o => o.type === 'tsumo')) G.wait.ans[s] = { type: 'tsumo' };
       if ((kind === 'claim' || kind === 'rob') && extra.opts[s] && extra.opts[s].win) G.wait.ans[s] = { type: 'win' };
     }
