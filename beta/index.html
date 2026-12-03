@@ -492,9 +492,9 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #r3dmk .ma{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px}
 #stage:not(.r3d) #r3dmk{display:none}
 .card:has(.poolw){width:1080px;max-width:calc(100% - 20px)}
-.pduns{display:flex;flex-wrap:wrap;gap:6px 5px;margin-top:10px;--w:34px}
-.pdun{display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:7px;background:rgba(0,0,0,.06)}
-.pdun.iron{background:rgba(198,40,40,.12);box-shadow:inset 0 0 0 2px #d32f2f}
+.pwall{display:flex;flex-wrap:wrap;gap:8px 3px;margin-top:10px;--w:38px}
+.pw{padding:2px;border-radius:6px}
+.pw.iron{background:rgba(198,40,40,.12);box-shadow:inset 0 0 0 2px #d32f2f}
 .ironl{color:#c62828;font-weight:900}
 #diceRoll{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:40;pointer-events:none;display:none;flex-direction:column;align-items:center;gap:10px}
 #diceRoll.on{display:flex}
@@ -2870,14 +2870,12 @@ function poolHTML() {
   if (end) { vis = new Array(34).fill(0); G.players.forEach(pl => { pl.river.forEach(t => vis[t]++); pl.melds.forEach(m => m.tiles.forEach(t => { if (t >= 0 && t < 34) vis[t]++; })); pl.hand.forEach(t => { if (t >= 0 && t < 34) vis[t]++; }); }); }
   const cell = k => `<div class="pc">${tileHTML(k)}<b class="${4 - vis[k] === 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
   const rows = [[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="prow">${Array.from({ length: b - a }, (_, i) => cell(a + i)).join('')}</div>`).join('');
-  // 一局結束：直接攤開牌牆裡剩下的每一墩（上下兩張一墩，照摸牌順序；最後八墩是鐵八墩）
+  // 一局結束：照摸牌順序一張一張排出牌牆裡剩下的牌（最後 16 張是鐵八墩）
   const wl = G.wall || [];
   if (end && wl.length && wl.every(t => t >= 0)) {
-    const n = wl.length, iron = Math.min(n, LEAVE), stacks = [];
-    for (let i = 0; i < n; i += 2) stacks.push(wl.slice(i, i + 2));
-    const ironFrom = Math.ceil((n - iron) / 2);
-    const st = stacks.map((pr, i) => `<div class="pdun${i >= ironFrom ? ' iron' : ''}">${pr.map(t => tileHTML(t)).join('')}</div>`).join('');
-    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張（${Math.ceil(n / 2)} 墩），照摸牌順序排；<span class="ironl">紅框</span>是最後的鐵八墩。</p><div class="pduns">${st}</div></div>`;
+    const n = wl.length, ironFrom = Math.max(0, n - LEAVE);
+    const tl = wl.map((t, i) => `<div class="pw${i >= ironFrom ? ' iron' : ''}">${tileHTML(t)}</div>`).join('');
+    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張，照摸牌順序排（下一張會摸到的在最前面）；<span class="ironl">紅框</span>是最後的鐵八墩。</p><div class="pwall">${tl}</div></div>`;
   }
   return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
@@ -2903,7 +2901,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203225755';
+const BUILD_ID = '20261203230529';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
