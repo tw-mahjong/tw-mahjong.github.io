@@ -431,9 +431,9 @@ function applyClaim(w) {
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
   const q = pick.p, pl = G.players[q];
   G.players[from].river.pop(); G.last = null; G.noClaim = false;
-  if (pick.type === 'pong') { pl.hand = removeOne(removeOne(pl.hand, k), k); pl.melds.push({ type: 'pong', tiles: [k, k, k], from }); }
-  else if (pick.type === 'gang') { for (let i = 0; i < 3; i++) pl.hand = removeOne(pl.hand, k); pl.melds.push({ type: 'mgang', tiles: [k, k, k, k], from }); }
-  else { const arr = [pick.s0, pick.s0 + 1, pick.s0 + 2]; arr.filter(x => x !== k).forEach(x => pl.hand = removeOne(pl.hand, x)); pl.melds.push({ type: 'chi', tiles: arr, from }); }
+  if (pick.type === 'pong') { pl.hand = removeOne(removeOne(pl.hand, k), k); pl.melds.push({ type: 'pong', tiles: [k, k, k], from, ck: k }); }
+  else if (pick.type === 'gang') { for (let i = 0; i < 3; i++) pl.hand = removeOne(pl.hand, k); pl.melds.push({ type: 'mgang', tiles: [k, k, k, k], from, ck: k }); }
+  else { const arr = [pick.s0, pick.s0 + 1, pick.s0 + 2]; arr.filter(x => x !== k).forEach(x => pl.hand = removeOne(pl.hand, x)); pl.melds.push({ type: 'chi', tiles: arr, from, ck: k }); }
   fx(q, { pong: '碰', gang: '槓', chi: '吃' }[pick.type]);
   G.cur = q;
   if (pick.type === 'gang') { G.ctx = { back: true, lingshang: false, noTsumo: true }; G.phase = 'draw'; }   // 碰槓（明槓）補牌後不能自摸
@@ -596,15 +596,15 @@ function pack(hideOrder = false) {
   const o = { ...G };
   o.wall = enc(hideOrder ? G.wall.slice().sort((a, b) => a - b) : G.wall);
   if (hideOrder) delete o.code;   // 傳出去的狀態不帶房號
-  o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
-  if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]) };
+  o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
+  if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]) };
   return o;
 }
 function unpack(o) {
   const g = { ...o };
   g.wall = dec(o.wall);
-  g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2] })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
-  if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2] })) };
+  g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
+  if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })) };
   return g;
 }
 function commit() {
@@ -1216,7 +1216,17 @@ function tileHTML(k, cls = '') {
   if (k === -1) return `<div class="t back ${cls}"></div>`;
   return `<div class="t k${k} ${cls}" title="${tname(k)}"></div>`;
 }
-const meldHTML = (md, show) => `<div class="meld">${md.tiles.map(t => tileHTML(md.type === 'agang' && !show ? -1 : t)).join('')}</div>`;
+// 吃碰槓被拿的那張：吃＝吃進來的牌，碰／明槓＝中間那張
+function claimIdx(md) {
+  if (md.type === 'agang' || md.from == null || md.from < 0) return -1;
+  if (md.type === 'chi' && md.ck != null) { const i = md.tiles.indexOf(md.ck); if (i >= 0) return i; }
+  return 1;
+}
+// owner：這組牌是誰的；箭頭指向「被吃／被碰的那一家」（以 owner 坐在下方的方向來看：0下 1右 2上 3左）
+const meldHTML = (md, show, owner) => {
+  const ci = owner == null ? -1 : claimIdx(md), dir = ci >= 0 ? (md.from - owner + 4) % 4 : 0;
+  return `<div class="meld">${md.tiles.map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
+};
 const secs = dl => dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : 0;
 function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.players[s].hand, f = w.forbid.filter(x => h.includes(x)); return h.some(x => !f.includes(x)) ? f : []; }
 function myWait() { const w = G.wait, s = mySeat(); return w && s >= 0 && w.seats.includes(s) && !w.ans[s] && !myAns[w.id] ? w : null; }
@@ -1227,6 +1237,14 @@ function visibleFor(s) {
   const add = t => { if (t >= 0 && t < 34) c[t]++; };
   G.players.forEach((pl, i) => { pl.river.forEach(add); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s && !eye) return; m.tiles.forEach(add); }); if (i === s || eye) pl.hand.forEach(add); });
   return c;
+}
+function tingHints(s) {   // 每一種手牌：打掉它之後聽哪些牌、總共還剩幾張
+  const pl = G.players[s], mc = pl.melds.length, vis = visibleFor(s), out = new Map();
+  for (const k of new Set(pl.hand)) {
+    const w = waitsOf(removeOne(pl.hand, k), mc); if (!w.length) continue;
+    out.set(k, w.reduce((a, t) => a + Math.max(0, 4 - vis[t]), 0));
+  }
+  return out;
 }
 function waitsHTML(hand, mc, s) {
   const w = waitsOf(hand, mc); if (!w.length) return '';
@@ -1260,8 +1278,8 @@ function avatarHTML(s, rep) {
 function edgeHTML(s, rep) {
   const pl = G.players[s];
   const me0 = mySeat(); const show = rep || G.phase === 'result' || (me0 >= 0 && G.players[me0].ting === 'eye');
-  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.map(() => tileHTML(-1)).join('');
-  return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show)).join('')}<div class="eh">${hand}</div></div>`;
+  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.slice(0, dealVisible(pl.hand.length)).map(() => tileHTML(-1)).join('');
+  return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show, s)).join('')}<div class="eh">${hand}</div></div>`;
 }
 /* 海底固定在一個框內：張數多了就自動縮小牌，絕不超出框（不會碰到別人的手牌） */
 function riverFit(n, side) {
@@ -1307,6 +1325,32 @@ function render() {
     list.forEach((x, i) => { if (!i) toastShow(x.seat, x.text, x.sub); else setTimeout(() => { try { toastShow(x.seat, x.text, x.sub); } catch (e) { } }, i * 850); });
   }
 }
+// 開局抓牌動畫（只在畫面上，規則和伺服器不受影響）
+const DEAL = { grp: 340, jump: 1500, flip: 1780, sort: 2150, end: 2700 };
+function dealVisible(n) {   // 動畫進行中，n 張手牌現在要露出幾張
+  const d = UI.deal; if (!d) return n;
+  const el = now() - d.t0; if (el >= DEAL.jump) return n;
+  return Math.min(n, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+}
+function dealAnim(me, rep, list) {
+  if (HEADLESS || rep || me < 0 || !G || !G.S) { return null; }
+  const key = `${G.mid}-${G.S.hands}-${G.S.lian || 0}-${G.S.moves}`;
+  if (UI.dealKey !== key && G.players[me].hand.length >= 16) {
+    UI.dealKey = key;
+    const fresh = G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
+    UI.deal = fresh ? { t0: now(), lastV: 0 } : null;
+    if (UI.deal && (MODE === 'solo' || MODE === 'host')) busyUntil = Math.max(busyUntil, now() + DEAL.end);
+  }
+  const d = UI.deal; if (!d) return null;
+  const el = now() - d.t0;
+  if (el >= DEAL.end) { UI.deal = null; return null; }
+  if (!d.perm || d.perm.length !== list.length) { d.perm = list.map((_, i) => i); for (let i = d.perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d.perm[i], d.perm[j]] = [d.perm[j], d.perm[i]]; } }
+  d.vis = el >= DEAL.jump ? list.length : Math.min(list.length, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+  const fl = el >= DEAL.flip; if (fl && !d.flipped) d.flipNow = true; d.flipped = fl;
+  if (el >= DEAL.sort && !d.sorted) { d.sorted = true; d.sortNow = true; }
+  if (!UI.dealT) UI.dealT = setTimeout(() => { UI.dealT = 0; try { render(); } catch (e) { } }, 60);
+  return d;
+}
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
   const roundNo = Math.min(G.cfg.rounds, Math.floor(G.S.moves / 4) + 1);
@@ -1329,25 +1373,41 @@ function drawTable(rep) {
   const me = s0 >= 0 ? s0 : (rep ? view : -1);
   const w = rep ? null : myWait(), turn = w && w.kind === 'turn';
   const list = handView(me);
-  const meldsHTML = me >= 0 ? G.players[me].melds.map(md => meldHTML(md, true)).join('') : '';
+  const meldsHTML = me >= 0 ? G.players[me].melds.map(md => meldHTML(md, true, me)).join('') : '';
   setH($('myMelds'), meldsHTML);
   $('hand').className = turn ? 'turn' : '';
   $('handRow').classList.toggle('hasmeld', !!meldsHTML);
   const fb = turn ? forbidFor(w, s0) : [];
-  setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid' : '')).replace('<div class="t', `<div data-i="${i}" class="t`)).join(''));
+  const D = dealAnim(me, rep, list);
+  if (D && !D.sorted) {
+    // 抓牌中：四張四張抓進來（先蓋著、順序亂），抓完翻牌，接著整理成手牌
+    if (D.vis > D.lastV) { try { clack(.7, 1.15); } catch (e) { } }
+    const html = D.perm.slice(0, D.vis).map((i, j) => tileHTML(D.flipped ? list[i].k : -1, (j >= D.lastV ? 'dealin ' : '') + (D.flipNow ? 'flipin' : '')).replace('<div class="t', `<div data-did="${i}" class="t`)).join('');
+    D.lastV = D.vis; D.flipNow = false;
+    setH($('hand'), html);
+  } else {
+    const old = D && D.sortNow ? new Map([...document.querySelectorAll('#hand [data-did]')].map(e => [e.dataset.did, e.getBoundingClientRect()])) : null;
+    // 聽牌提示：輪到自己出牌時，打出哪幾張就會聽牌，牌上標「聽」和能胡的總張數
+    const tingMap = (!rep && turn && s0 >= 0 && !G.players[s0].ting) ? tingHints(s0) : null;
+    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}"></i></div>`); } return h; }).join(''));
+    if (old) {   // 整理手牌：每張牌從抓進來的位置滑到排好的位置
+      D.sortNow = false; try { clack(.5, 1.4); } catch (e) { }
+      for (const el of document.querySelectorAll('#hand [data-i]')) {
+        const r0 = old.get(el.dataset.i); if (!r0) continue; const r1 = el.getBoundingClientRect();
+        const dx = r0.left - r1.left, dy = r0.top - r1.top; if (!dx && !dy) continue;
+        try { el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: `translate(${dx * .1}px,${dy - 14}px)`, offset: .6 }, { transform: 'translate(0,0)' }], { duration: 430, easing: 'cubic-bezier(.3,.7,.3,1)' }); } catch (e) { }
+      }
+    }
+  }
   // 提示列
   let hint = '';
   if (!rep && s0 >= 0) {
     const pl = G.players[s0], mc = pl.melds.length;
-    if (pl.ting) { const wh = waitsHTML(pl.hand.length % 3 === 1 ? pl.hand : removeOne(pl.hand, G.lastDraw[s0]), mc, s0); hint = `已報${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}，自動摸打 ${wh}`; }
-    else
-    if (turn && UI.sel >= 0 && list[UI.sel]) {
-      const k = list[UI.sel].k, rest = removeOne(pl.hand, k), wh = waitsHTML(rest, mc, s0);
-      hint = wh ? `打${tname(k)}聽 ${wh}` : `打${tname(k)}後還差 ${shanten(counts(rest), 5 - mc)} 步`;
-    } else if (pl.hand.length % 3 === 1) { const wh = waitsHTML(pl.hand, mc, s0); if (wh) hint = `聽牌 ${wh}`; }
+    // 只顯示牌（聽哪幾張、各剩幾張），不寫字
+    if (pl.ting) hint = waitsHTML(pl.hand.length % 3 === 1 ? pl.hand : removeOne(pl.hand, G.lastDraw[s0]), mc, s0);
+    else if (turn && UI.sel >= 0 && list[UI.sel]) hint = waitsHTML(removeOne(pl.hand, list[UI.sel].k), mc, s0);
+    else if (pl.hand.length % 3 === 1) hint = waitsHTML(pl.hand, mc, s0);
   }
-  if (!rep && turn && fb.length && !hint.startsWith('打')) hint = `吃牌後不能打 ${fb.map(tname).join('、')}　` + hint;
-  if (!rep && turn && !hint) hint = '點一下選牌，再點一次打出';
   setH($('hint'), hint);
   // 動作鍵
   let a = '';
@@ -1370,6 +1430,7 @@ function drawTable(rep) {
       a += `<button class="ab pass" data-c="pass">棄</button>`;
     } else if (G.wait && G.wait.id && myAns[G.wait.id]) a = `<span class="amsg">已送出，等待其他玩家…</span>`;
   }
+  if (UI.deal) { a = ''; hint = ''; setH($('hint'), ''); }
   setH($('actions'), a);
   const offs = rep ? [] : offSeats(G.wait);
   const pb = $('pauseBar');
@@ -1693,17 +1754,53 @@ function startSolo(cfg) {
 
 /* ---------- 聲音：牌聲用 WebAudio 合成，喊牌用語音 ---------- */
 const SND = { on: true, ctx: null, voice: null, lastRiver: -1, lastDrawn: '', lastTurn: 0, lastTick: -1, lastRes: '' };
-try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = +(localStorage.getItem('mj2_rate') || 1); SND.callTiles = localStorage.getItem('mj2_call') !== '0'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
+try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = 1; SND.callTiles = true; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
 const SPEAK_NUM = '一二三四五六七八九', SPEAK_HON = ['東風', '南風', '西風', '北風', '紅中', '青發', '白板'];
 const speakTile = k => k < 27 ? SPEAK_NUM[k % 9] + '萬筒條'[Math.floor(k / 9)] : SPEAK_HON[k - 27] || '';
 function audioUnlock() {
   try { if (!SND.ctx) SND.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => { }); } catch (e) { }
+  try { if (SND.gender === 'm') maleLoad(); } catch (e) { }
   if (window.speechSynthesis && !SND.spoke) { SND.spoke = true; pickVoice(); try { const u = new SpeechSynthesisUtterance('開始'); u.lang = 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.volume = 0.01; speechSynthesis.speak(u); } catch (e) { } }
 }
 function zhVoices() {
-  try { return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /Chinese|Mandarin|國語|中文|普通話|Mei-Jia|Meijia|Ting-Ting|Sin-ji/i.test(v.name)); } catch (e) { return []; }
+  // 同一個聲音常被列好幾次（不同來源、本機／網路版），名字相同的只留一個
+  try { const seen = new Set(); return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /Chinese|Mandarin|國語|中文|普通話|Mei-Jia|Meijia|Ting-Ting|Sin-ji/i.test(v.name)).filter(v => { const k = v.name.replace(/\s*\(.*?\)\s*/g, '').trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); } catch (e) { return []; }
 }
 function voiceScore(v) { let sc = 0; if (/TW|Taiwan|Mei-Jia|Meijia|臺灣|台灣/i.test(v.lang + v.name)) sc += 10; if (/Premium|Enhanced|加強|高品質|Neural|Natural|Online/i.test(v.name)) sc += 20; if (/HK/i.test(v.lang)) sc -= 3; return sc; }
+// 男聲：手機裡有中文男聲就用（例如 Windows 的 Zhiwei、Edge 的 Yunxi），沒有就把女聲壓低音調模擬
+function maleVoice() {
+  try { const zh = zhVoices(); return zh.find(v => /Zhiwei|Yunxi|Yunjian|Yunyang|Yunhao|Yunjhe|YunJhe|Kangkang|Li-?mu|Lim(?:u)?\b|Yu-?shu|cmn-tw-x-ctd|cmn-cn-x-ccd|cmn-cn-x-ssa|\bmale|男/i.test(v.name) && !/female|女/i.test(v.name)) || null; } catch (e) { return null; }
+}
+// 台語：手機沒有內建台語語音，用國語念「台語發音的諧音」模擬
+const TW_WORD = { '碰': '碰', '吃': '甲', '槓': '空', '胡了': '猴啊', '自摸': '組蹦', '補花': '補灰', '流局': '老局', '天聽': '天聽', '地聽': '地聽', '眼牌': '眼拜', '擲骰定莊': '摔骰仔', '八仙過海': '杯仙過海', '七搶一': '妻搶依', '聲音開啟': '聲音開啊',
+  '東風': '當紅', '南風': '藍紅', '西風': '獅紅', '北風': '爸紅', '紅中': '昂中', '青發': '青花', '白板': '杯扮' };
+const TW_NUM = { '一': '依', '二': '利', '三': '散', '四': '係', '五': '溝', '六': '辣', '七': '妻', '八': '杯', '九': '狗' }, TW_SUIT = { '萬': '慢', '筒': '糖', '條': '條' };
+function toTW(t) {
+  return t.split(/([，,、 ])/).map(w => {
+    if (TW_WORD[w]) return TW_WORD[w];
+    const mm = /^([一二三四五六七八九])([萬筒條])$/.exec(w); if (mm) return TW_NUM[mm[1]] + TW_SUIT[mm[2]];
+    const lm = /^連(.+)拉(.+)$/.exec(w); if (lm) return '連' + lm[1] + '拉' + lm[2];
+    return w;
+  }).join('');
+}
+// 男聲：開源語音模型 Kokoro（zm_yunjian 男聲）事先念好的錄音，放在網站 /voice/male.wav，一個檔案裡依序是下面這些句子
+const MALE_T = ["碰", "吃", "槓", "胡了", "自摸", "補花", "流局", "天聽", "地聽", "眼牌", "擲骰定莊", "八仙過海", "七搶一", "聲音開啟", "連一拉一", "連二拉二", "連三拉三", "連四拉四", "連五拉五", "連六拉六", "連七拉七", "連八拉八", "連九拉九", "連十拉十", "一萬", "二萬", "三萬", "四萬", "五萬", "六萬", "七萬", "八萬", "九萬", "一筒", "二筒", "三筒", "四筒", "五筒", "六筒", "七筒", "八筒", "九筒", "一條", "二條", "三條", "四條", "五條", "六條", "七條", "八條", "九條", "東風", "南風", "西風", "北風", "紅中", "青發", "白板"];
+const MALE_OFF = [[0, 0.309], [0.339, 0.43], [0.798, 0.315], [1.143, 0.436], [1.609, 0.531], [2.171, 0.481], [2.682, 0.535], [3.247, 0.58], [3.857, 0.52], [4.407, 0.521], [4.958, 0.988], [5.975, 0.962], [6.968, 0.795], [7.793, 0.988], [8.811, 0.81], [9.651, 0.774], [10.455, 0.973], [11.458, 0.956], [12.444, 0.803], [13.277, 0.91], [14.217, 0.977], [15.224, 0.848], [16.102, 0.97], [17.102, 0.846], [17.979, 0.491], [18.5, 0.551], [19.081, 0.562], [19.673, 0.513], [20.216, 0.491], [20.736, 0.549], [21.316, 0.518], [21.863, 0.479], [22.372, 0.538], [22.94, 0.514], [23.484, 0.589], [24.103, 0.63], [24.763, 0.603], [25.396, 0.521], [25.947, 0.644], [26.621, 0.594], [27.245, 0.542], [27.817, 0.614], [28.461, 0.542], [29.033, 0.583], [29.646, 0.658], [30.334, 0.602], [30.966, 0.539], [31.534, 0.644], [32.209, 0.601], [32.84, 0.535], [33.404, 0.61], [34.044, 0.496], [34.571, 0.54], [35.141, 0.514], [35.685, 0.476], [36.191, 0.553], [36.774, 0.513], [37.316, 0.555]];
+const MALE = { buf: null, loading: false, srcs: [] };
+function maleLoad() {
+  const c = SND.ctx; if (MALE.buf || MALE.loading || !c) return;
+  MALE.loading = true;
+  fetch('/voice/male.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { MALE.buf = buf; }).catch(() => { }).finally(() => { MALE.loading = false; });
+}
+function sayMale(t) {
+  const c = actx(), B = MALE.buf; if (!c || !B) return false;
+  const idx = t.split(/[，,、]/).map(s => s.trim()).filter(Boolean).map(p => MALE_T.indexOf(p));
+  if (!idx.length || idx.some(i => i < 0)) return false;
+  for (const s of MALE.srcs) try { s.stop(); } catch (e) { }
+  MALE.srcs = []; let at = c.currentTime + .02;
+  for (const i of idx) { const [o, d] = MALE_OFF[i]; const s = c.createBufferSource(); s.buffer = B; const g = c.createGain(); g.gain.value = 1.15; s.connect(g); g.connect(c.destination); s.start(at, o, d); MALE.srcs.push(s); at += d + .06; }
+  return true;
+}
 function pickVoice() {
   try {
     const all = speechSynthesis.getVoices(); SND.nVoices = all.length;
@@ -1716,9 +1813,12 @@ const actx = () => SND.on && !UI.server && SND.ctx && SND.ctx.state === 'running
 function say(t) {
   if (!SND.on || UI.server || !window.speechSynthesis) return;
   if (t === SND.lastT && Date.now() - SND.lastAt < 1200) return; SND.lastT = t; SND.lastAt = Date.now(); t = t.split('\u200b')[0];
+  const male = SND.gender === 'm';
+  if (male) { maleLoad(); if (sayMale(t)) return; }
+  const mv = male ? maleVoice() : null;
   try {
     if (!SND.voice) pickVoice();
-    const go = () => { try { const u = new SpeechSynthesisUtterance(t); u.lang = SND.voice ? SND.voice.lang : 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.rate = SND.rate || 1; u.pitch = 1; u.volume = 1; speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { } };
+    const go = () => { try { const u = new SpeechSynthesisUtterance(t); const vv = mv || SND.voice; u.lang = vv ? vv.lang : 'zh-TW'; if (vv) u.voice = vv; u.rate = (SND.rate || 1) * (male && !mv ? .95 : 1); u.pitch = male && !mv ? .5 : 1; u.volume = 1; speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { } };
     if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(go, 60); } else go();
   } catch (e) { }
 }
@@ -1807,21 +1907,42 @@ function tickSound() {
 async function voiceSettings() {
   SND.on = true; try { localStorage.setItem('mj2_snd', '1'); } catch (e) { }
   audioUnlock(); pickVoice();
-  while (true) {
-    const list = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
-    const cur = SND.voice ? SND.voice.name : '';
-    const rates = [[0.85, '慢'], [1, '正常'], [1.2, '快']];
-    const rateName = (rates.find(r => r[0] === SND.rate) || rates[1])[1];
-    const btns = list.map(v => `${v.name === cur ? '✓ ' : ''}${v.name}（${v.lang}）`);
-    const extra = [`念打出的牌：${SND.callTiles ? '開' : '關'}`, `說話速度：${rateName}`, '完成'];
-    const info = !window.speechSynthesis ? '<p>這個瀏覽器不支援語音。</p>' : list.length ? '<p class="sub">點一個聲音就會試聽並換成它。名字有「加強」「Premium」「Enhanced」的音質比較好。</p>' : `<p>這台裝置找不到中文語音（共有 ${SND.nVoices || 0} 種語音）。</p>`;
-    const i = await showModal(`<h2>語音設定</h2>${info}<p class="sub">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」，下載「美佳（加強版）」或其他聲音，回來這裡就能選。</p>`, [...btns, ...extra], true);
-    if (i < list.length) { SND.voice = list[i]; try { localStorage.setItem('mj2_voice', list[i].name); } catch (e) { } SND.lastT = ''; say('三萬，紅中，碰，自摸'); continue; }
-    const k = i - list.length;
-    if (k === 0) { SND.callTiles = !SND.callTiles; try { localStorage.setItem('mj2_call', SND.callTiles ? '1' : '0'); } catch (e) { } if (SND.callTiles) { SND.lastT = ''; say('九萬'); } continue; }
-    if (k === 1) { const idx = rates.findIndex(r => r[0] === SND.rate); SND.rate = rates[((idx < 0 ? 1 : idx) + 1) % 3][0]; try { localStorage.setItem('mj2_rate', String(SND.rate)); } catch (e) { } SND.lastT = ''; say('二條，東風'); continue; }
-    return;
-  }
+  const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+  const demo = () => { SND.lastT = ''; say('三萬，紅中，碰，自摸'); };
+  return new Promise(done => {
+    const draw = () => {
+      const seg = (key, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-set="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const tog = (key, on) => `<button type="button" class="tog ${on ? 'on' : ''}" data-set="${key}"><i></i></button>`;
+      const list = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a)), cur = SND.voice ? SND.voice.name : '';
+      const mv = maleVoice();
+      $('card').innerHTML = `<div class="setp">
+        <h2>聲音設定</h2>
+        <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
+        <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
+        <p class="note">${SND.gender === 'm' ? (MALE.buf ? '男生聲音：開源語音模型 Kokoro 的中文男聲。' : '男生聲音載入中…（第一次要下載約 1MB）') : ''}</p>
+        <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
+          <div class="vlist">${list.map((v, i) => `<button type="button" data-set="voice" data-v="${i}" class="${v.name === cur ? 'on' : ''}">${esc(v.name)}<small>${esc(v.lang)}</small></button>`).join('') || '<p class="note">這台裝置找不到中文語音。</p>'}</div>
+          <p class="note">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載加強版聲音，回來這裡選它。</p>
+        </details>
+        <div class="btns"><button type="button" class="alt" data-set="test">試聽</button><button type="button" data-set="done">完成</button></div>
+      </div>`;
+      $('card').__list = list;
+    };
+    draw(); $('modal').className = 'open';
+    $('card').onclick = e => {
+      const b = e.target.closest('[data-set]'); if (!b) return;
+      const k = b.dataset.set, v = b.dataset.v;
+      if (k === 'done') { $('modal').className = ''; $('card').onclick = null; done(); return; }
+      if (k === 'test') { demo(); return; }
+      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } } }
+      if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
+      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (v === 'm') { maleLoad(); const t0 = Date.now(); const wait = () => { if (MALE.buf) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
+      if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
+      if (k === 'rate') { SND.rate = +v; save('mj2_rate', v); SND.lastT = ''; say('二條，東風'); }
+      if (k === 'voice') { const vv = $('card').__list[+v]; if (vv) { SND.voice = vv; save('mj2_voice', vv.name); demo(); } }
+      const open = $('card').querySelector('details[open]'); draw(); if (open) { const d = $('card').querySelector('details'); if (d) d.open = true; }
+    };
+  });
 }
 
 /* ---------- 牌局重播 ---------- */
@@ -2004,7 +2125,7 @@ const HELP = () => {
 };
 function showModal(html, buttons, list = false) {
   return new Promise(res => {
-    $('card').innerHTML = html + `<div class="btns ${list ? 'list' : ''}">${buttons.map((b, i) => `<button type="button" data-m="${i}" class="${i < buttons.length - 1 ? 'alt' : ''}">${b}</button>`).join('')}</div>`;
+    $('card').innerHTML = html + `<div class="btns ${list === 'grid' ? 'grid' : list ? 'list' : ''}">${buttons.map((b, i) => `<button type="button" data-m="${i}" class="${i < buttons.length - 1 ? 'alt' : ''}">${b}</button>`).join('')}</div>`;
     $('modal').className = 'open';
     $('card').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('modal').className = ''; $('card').onclick = null; res(+b.dataset.m); };
   });
@@ -2130,7 +2251,7 @@ function boot() {
   });
   $('rbar').addEventListener('input', e => { const R = UI.replay; if (!R || e.target.id !== 'rslide') return; R.i = +e.target.value; R.playing = false; clearTimeout(UI.rt); render(); });
   $('hand').addEventListener('click', e => {
-    if (UI.replay) return;
+    if (UI.replay || UI.deal) return;
     const el = e.target.closest('[data-i]'); const w = myWait(); if (!el || !w || w.kind !== 'turn') return;
     const i = +el.dataset.i, list = handView(mySeat());
     if (forbidFor(w, mySeat()).includes(list[i].k)) { toastShow(-1, '不能打這張', '吃牌後不能打出吃進的牌'); return; }
@@ -2156,7 +2277,7 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['牌局紀錄／重播', SND.on ? '關閉聲音' : '開啟聲音', '語音設定', online ? '離開房間' : '回大廳', '繼續'], true);
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男女聲・速度</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
@@ -2227,7 +2348,18 @@ const R3D = (() => {
   let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
   let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
-  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null;
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null;
+  // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
+  function drawMarks() {
+    if (!mkBox) { mkBox = document.createElement('div'); mkBox.id = 'r3dmk'; cv.parentNode.appendChild(mkBox); }
+    const w = cv.clientWidth, h = cv.clientHeight; let html = '';
+    for (const m of marks) {
+      const o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) o[r] = VP[r] * m.x + VP[4 + r] * m.y + VP[8 + r] * m.z + VP[12 + r];
+      const x = (o[0] / o[3] * .5 + .5) * w, y = (.5 - o[1] / o[3] * .5) * h;
+      html += `<i class="ma d${m.d}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px"></i>`;
+    }
+    if (mkBox._h !== html) { mkBox._h = html; mkBox.innerHTML = html; }
+  }
   const st = { prevLen: [0, 0, 0, 0], anim: [], hold: false, holdLen: -1, last: null, cmpKey: '', dl: 0 };
   const api = { on: false };
 
@@ -2416,7 +2548,7 @@ const R3D = (() => {
   const ZH = [8.6, 12.6, 8.9, 12.6];      // 各家手牌離中心的距離
   const C = 1.85, RS = .97, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
   function layout(view, rep) {
-    const out = []; let myLast = null; needHL = false;
+    const out = []; let myLast = null; needHL = false; marks = [];
     const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
     const push = (M, face, hl, yo) => { out.push(M, face, hl ? 1 : 0, yo || 0, 0); };
     for (let r = 0; r < 4; r++) {
@@ -2441,13 +2573,15 @@ const R3D = (() => {
       // 手牌 + 吃碰槓
       const show = rep || G.phase === 'result' || G.phase === 'over' || eyeT;
       const hs = .98, sp = hs * 1.02, ms = r === 2 ? 1 : 1.12, msp = ms * 1.02;
-      const n = pl.hand.length, mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
+      const n = show ? pl.hand.length : dealVisible(pl.hand.length), mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
       const total = n * sp + (pl.melds.length ? .5 + mw : 0);
       // 吃碰槓：排在該家手牌前面（靠桌子中央那一排），整排看得清楚、不會被頭像擋住
       const shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
       const mz = show ? ZH[r] - 2 * HY * hs - .25 - HY * ms : ZH[r] - HZ * hs - .22 - HY * ms;
       let mx = -mw / 2 + shift + .175;
       for (const md of pl.melds) {
+        const ci = claimIdx(md);
+        if (ci >= 0) { const [ax, az] = W2(mx + (ci + .5) * msp, mz - HY * ms * .42); marks.push({ x: ax, y: HZ * ms * 2.05, z: az, d: (md.from - view + 4) % 4 }); }
         md.tiles.forEach((t, j) => {
           const hide = md.type === 'agang' && !show;
           const [wx, wz] = W2(mx + (j + .5) * msp, mz);
@@ -2516,6 +2650,7 @@ const R3D = (() => {
     gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(U('uMode'), 0); gl.uniform3f(U('uHalf'), HX, HY, HZ); gl.uniform1f(U('uSplit'), SPLIT);
     gl.bindVertexArray(tileGeo.main.vao); if (nInst) gl.drawElementsInstanced(gl.TRIANGLES, tileGeo.main.n, gl.UNSIGNED_SHORT, 0, nInst);
     gl.bindVertexArray(null);
+    try { drawMarks(); } catch (e) { }
     loop();
   }
   let lastFrame = 0;
