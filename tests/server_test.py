@@ -111,7 +111,8 @@ async def main():
             for pg in pages:
                 bad, n = leaks(pg)
                 rec(bad == 0 and n > 0, f'{"房主" if pg is A else "玩家"} {pg.uid} 只收到自己的手牌', f'{n} 則牌局訊息，外洩 {bad} 則')
-            # 手機畫面上的自己手牌 = 伺服器上的真實手牌
+            # 手機畫面上的自己手牌 = 伺服器上的真實手牌（等抓牌動畫播完）
+            await A.wait_for_timeout(5500)
             st = state(code)
             for pg in pages[:1]:
                 cnt = await pg.locator('#hand > *').count()
