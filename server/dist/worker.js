@@ -701,7 +701,7 @@ function srvRoom(code, createCfg) {
   open();
   return api;
 }
-if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G };   // 只有本機測試頁才有
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI };   // 只有本機測試頁才有
 if (!HEADLESS) {
   const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
@@ -1220,12 +1220,12 @@ function tileHTML(k, cls = '') {
 function claimIdx(md) {
   if (md.type === 'agang' || md.from == null || md.from < 0) return -1;
   if (md.type === 'chi' && md.ck != null) { const i = md.tiles.indexOf(md.ck); if (i >= 0) return i; }
-  return 1;
+  return md.tiles.length === 4 ? 3 : 1;   // 槓：箭頭標在疊在上面的那張
 }
 // owner：這組牌是誰的；箭頭指向「被吃／被碰的那一家」（以 owner 坐在下方的方向來看：0下 1右 2上 3左）
 const meldHTML = (md, show, owner) => {
   const ci = owner == null ? -1 : claimIdx(md), dir = ci >= 0 ? (md.from - owner + 4) % 4 : 0;
-  return `<div class="meld">${md.tiles.map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
+  return `<div class="meld${md.tiles.length === 4 ? ' kong' : ''}">${md.tiles.map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
 };
 const secs = dl => dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : 0;
 function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.players[s].hand, f = w.forbid.filter(x => h.includes(x)); return h.some(x => !f.includes(x)) ? f : []; }
@@ -1278,7 +1278,7 @@ function avatarHTML(s, rep) {
 function edgeHTML(s, rep) {
   const pl = G.players[s];
   const me0 = mySeat(); const show = rep || G.phase === 'result' || (me0 >= 0 && G.players[me0].ting === 'eye');
-  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.slice(0, dealVisible(pl.hand.length)).map(() => tileHTML(-1)).join('');
+  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.slice(0, dealVisible(pl.hand.length, s)).map(() => tileHTML(-1)).join('');
   return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show, s)).join('')}<div class="eh">${hand}</div></div>`;
 }
 /* 海底固定在一個框內：張數多了就自動縮小牌，絕不超出框（不會碰到別人的手牌） */
@@ -1314,9 +1314,9 @@ function render() {
     drawReplayBar(); $('rp').className = ''; return;
   }
   $('rbar').className = '';
-  if (G.phase === 'lobby') { showScreen(waitroomHTML()); return; }
+  if (G.phase === 'lobby') { UI.primed = true; showScreen(waitroomHTML()); return; }
   hideScreen();
-  drawTable(false);
+  drawTable(false); UI.primed = true;
   try { sfxState(); } catch (e) { }
   try { flyCheck(); } catch (e) { }
   renderResult();
@@ -1326,26 +1326,37 @@ function render() {
   }
 }
 // 開局抓牌動畫（只在畫面上，規則和伺服器不受影響）
-const DEAL = { grp: 340, jump: 1500, flip: 1780, sort: 2150, end: 2700 };
-function dealVisible(n) {   // 動畫進行中，n 張手牌現在要露出幾張
+// 抓牌：從莊家開始照順序一家抓四張，輪四圈（16 張），最後補齊；抓完翻牌、理牌
+const DEAL = { step: 230, jump: 3750, flip: 4050, sort: 4450, end: 5050 };
+function dealGot(s, el) {   // 第 el 毫秒時，s 這家已經抓到幾張
+  if (el < 0) return 0; if (el >= DEAL.jump) return 99;
+  const o = (s - G.S.dealer + 4) % 4, g = Math.min(15, Math.floor(el / DEAL.step));
+  return g < o ? 0 : Math.min(16, 4 * (Math.floor((g - o) / 4) + 1));
+}
+function dealGrabAt(s, i) {   // s 這家第 i 張牌是在第幾毫秒抓進來的
+  return (4 * Math.floor(i / 4) + (s - G.S.dealer + 4) % 4) * DEAL.step;
+}
+function dealVisible(n, s) {   // 動畫進行中，n 張手牌現在要露出幾張
   const d = UI.deal; if (!d) return n;
-  const el = now() - d.t0; if (el >= DEAL.jump) return n;
-  return Math.min(n, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+  return Math.min(n, dealGot(s, now() - d.t0));
 }
 function dealAnim(me, rep, list) {
   if (HEADLESS || rep || me < 0 || !G || !G.S) { return null; }
   const key = `${G.mid}-${G.S.hands}-${G.S.lian || 0}-${G.S.moves}`;
   if (UI.dealKey !== key && G.players[me].hand.length >= 16) {
     UI.dealKey = key;
-    const fresh = G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
-    UI.deal = fresh ? { t0: now(), lastV: 0 } : null;
-    if (UI.deal && (MODE === 'solo' || MODE === 'host')) busyUntil = Math.max(busyUntil, now() + DEAL.end);
+    // 重新整理／重新連線進來看到的牌局不重播抓牌（只有在這個畫面上看著開局的才播）
+    const fresh = (UI.primed || MODE === 'solo' || MODE === 'host') && G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
+    // 第一局有「擲骰定莊」字幕，等字幕播完再開始抓牌，才看得清楚
+    const dz = G.fx && G.fx.text === '擲骰定莊' ? Math.min(1700, Math.max(0, 1700 - (now() - G.fx.t))) : 0;   // 手機和伺服器時鐘可能不準，最多等 1.7 秒
+    UI.deal = fresh ? { t0: now() + dz, lastV: 0 } : null;
+    if (UI.deal && (MODE === 'solo' || MODE === 'host')) busyUntil = Math.max(busyUntil, now() + dz + DEAL.end);
   }
   const d = UI.deal; if (!d) return null;
   const el = now() - d.t0;
   if (el >= DEAL.end) { UI.deal = null; return null; }
   if (!d.perm || d.perm.length !== list.length) { d.perm = list.map((_, i) => i); for (let i = d.perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d.perm[i], d.perm[j]] = [d.perm[j], d.perm[i]]; } }
-  d.vis = el >= DEAL.jump ? list.length : Math.min(list.length, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+  d.vis = Math.min(list.length, dealGot(me, el));
   const fl = el >= DEAL.flip; if (fl && !d.flipped) d.flipNow = true; d.flipped = fl;
   if (el >= DEAL.sort && !d.sorted) { d.sorted = true; d.sortNow = true; }
   if (!UI.dealT) UI.dealT = setTimeout(() => { UI.dealT = 0; try { render(); } catch (e) { } }, 60);
@@ -2348,7 +2359,7 @@ const R3D = (() => {
   let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
   let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
-  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null, cone = null;
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null, cone = null, dealBusy = false;
   // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
   function drawMarks() {
     if (!mkBox) { mkBox = document.createElement('div'); mkBox.id = 'r3dmk'; cv.parentNode.appendChild(mkBox); }
@@ -2553,7 +2564,7 @@ const R3D = (() => {
   const ZH = [8.6, 12.6, 8.9, 12.6];      // 各家手牌離中心的距離
   const C = 1.85, RS = .97, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
   function layout(view, rep) {
-    const out = []; let myLast = null; needHL = false; marks = []; cone = null;
+    const out = []; let myLast = null; needHL = false; marks = []; cone = null; dealBusy = !!UI.deal;
     const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
     const push = (M, face, hl, yo) => { out.push(M, face, hl ? 1 : 0, yo || 0, 0); };
     for (let r = 0; r < 4; r++) {
@@ -2564,18 +2575,19 @@ const R3D = (() => {
       if (len > st.prevLen[s]) st.anim.push({ s, i: len - 1, t0: performance.now(), big: !(r === 0 && st.hold) });
       st.prevLen[s] = len;
       const cw = RS * 1.03, ch = RS * 1.34;
-      const cols = len > COLS * 4 ? COLS + 2 : COLS;
+      // 學鬥陣：每家的海底排在自己正前方，一排 10 張、從自己的左手邊排起，第一排靠自己，往桌子中央一排一排疊
+      const cols = len <= 20 ? 10 : Math.max(12, Math.ceil(len / 3)), D0 = [3.95, 8.55, 5.2, 8.55][r];
       for (let i = 0; i < len; i++) {
         const col = i % cols, row = Math.floor(i / cols);
-        const [wx, wz] = W2(-C + (col + .5) * cw, C + .3 + (row + .5) * ch);
+        const [wx, wz] = W2(-cols * cw / 2 + (col + .5) * cw, D0 - row * ch);
         const isLast = G.last && G.last.p === s && i === len - 1;
         if (r === 0 && isLast && st.hold) { myLast = [wx, wz]; continue; }
         let yo = 0; for (const a of st.anim) if (a.s === s && a.i === i) { const t = Math.min(1, (performance.now() - a.t0) / 300); yo = t < .7 ? (1 - t / .7) ** 2 * (a.big ? 2.2 : .9) : Math.sin((t - .7) / .3 * Math.PI) * .12; }
         if (isLast) {
           needHL = true; if (r === 0) myLast = [wx, wz];
-          // 黃色錐體：浮在這張牌靠打牌那家的一側（下一排的空位，不會壓到別的牌），尖端從那家指向他剛打出的這張
-          const lx = -C + (col + .5) * cw, lz = C + .3 + (row + .5) * ch;
-          const [tx, tz] = W2(lx, lz + ch * .5 + .04), [bx, bz] = W2(lx, lz + ch * .5 + 1.15);
+          // 黃色錐體（同鬥陣）：浮在這張牌靠桌子中央那一側（下一排還沒放牌的空位），尖端指著這張牌、也就是指向打出它的那一家
+          const lx = -cols * cw / 2 + (col + .5) * cw, lz = D0 - row * ch;
+          const [tx, tz] = W2(lx, lz - ch * .5 - .04), [bx, bz] = W2(lx, lz - ch * .5 - 1.15);
           cone = { tip: [tx, .45, tz], base: [bx, .45, bz] };
         }
         push(tileM(wx, HZ * RS, wz, ry, -Math.PI / 2, RS), rv[i], isLast, yo);
@@ -2584,7 +2596,7 @@ const R3D = (() => {
       // 手牌 + 吃碰槓
       const show = rep || G.phase === 'result' || G.phase === 'over' || eyeT;
       const hs = .98, sp = hs * 1.02, ms = r === 2 ? 1 : 1.12, msp = ms * 1.02;
-      const n = show ? pl.hand.length : dealVisible(pl.hand.length), mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
+      const n = show ? pl.hand.length : dealVisible(pl.hand.length, s), mw = pl.melds.reduce((a, m) => a + Math.min(3, m.tiles.length) * msp + .35, 0);
       const total = n * sp + (pl.melds.length ? .5 + mw : 0);
       // 吃碰槓：排在該家手牌前面（靠桌子中央那一排），整排看得清楚、不會被頭像擋住
       const shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
@@ -2592,19 +2604,25 @@ const R3D = (() => {
       let mx = -mw / 2 + shift + .175;
       for (const md of pl.melds) {
         const ci = claimIdx(md);
-        if (ci >= 0) { const [ax, az] = W2(mx + (ci + .5) * msp, mz - HY * ms * .42); marks.push({ x: ax, y: HZ * ms * 2.05, z: az, d: (md.from - view + 4) % 4 }); }
+        // 槓：三張排底下、第四張疊在中間那張上面（同鬥陣）
+        if (ci >= 0) { const top = ci === 3, [ax, az] = W2(mx + ((top ? 1 : ci) + .5) * msp, mz - HY * ms * .42); marks.push({ x: ax, y: HZ * ms * (top ? 4.05 : 2.05), z: az, d: (md.from - view + 4) % 4 }); }
         md.tiles.forEach((t, j) => {
-          const hide = md.type === 'agang' && !show;
-          const [wx, wz] = W2(mx + (j + .5) * msp, mz);
-          push(tileM(wx, HZ * ms, wz, ry, hide ? Math.PI / 2 : -Math.PI / 2, ms), hide ? -1 : t);
+          const hide = md.type === 'agang' && !show, up = j === 3;
+          const [wx, wz] = W2(mx + ((up ? 1 : j) + .5) * msp, mz);
+          push(tileM(wx, HZ * ms * (up ? 3.02 : 1), wz, ry, hide ? Math.PI / 2 : -Math.PI / 2, ms), hide ? -1 : t);
         });
-        mx += md.tiles.length * msp + .35;
+        mx += Math.min(3, md.tiles.length) * msp + .35;
       }
       const x0 = -n * sp / 2 + shift;
       for (let i = 0; i < n; i++) {
         const lx = x0 + (i + .5) * sp;
         if (show) { const [wx, wz] = W2(lx, ZH[r] - HY * hs); push(tileM(wx, HZ * hs, wz, ry, -Math.PI / 2, hs), pl.hand[i]); }
-        else { const [wx, wz] = W2(lx, ZH[r]); push(tileM(wx, HY * hs, wz, ry, 0, hs), -1); }
+        else {
+          // 抓牌中：剛抓進來的四張從桌子中央那邊落下來
+          let lift = 0, dz = 0;
+          if (UI.deal) { const t = (now() - UI.deal.t0 - dealGrabAt(s, i)) / 260; if (t >= 0 && t < 1) { lift = (1 - t) ** 2 * 1.6; dz = -((1 - t) ** 2) * 2.2; dealBusy = true; } }
+          const [wx, wz] = W2(lx, ZH[r] + dz); push(tileM(wx, HY * hs + lift, wz, ry, 0, hs), -1);
+        }
       }
     }
     st.anim = st.anim.filter(a => performance.now() - a.t0 < 320);
@@ -2667,9 +2685,9 @@ const R3D = (() => {
   let lastFrame = 0;
   function loop() {
     if (raf) return;
-    const busy = st.anim.length || needHL || st.dl;
+    const busy = st.anim.length || needHL || st.dl || dealBusy;
     if (!busy) return;
-    raf = requestAnimationFrame(t => { raf = 0; if (st.anim.length || t - lastFrame > 45) { lastFrame = t; draw(); } else loop(); });
+    raf = requestAnimationFrame(t => { raf = 0; if (st.anim.length || dealBusy || t - lastFrame > 45) { lastFrame = t; draw(); } else loop(); });
   }
 
   api.init = init;
