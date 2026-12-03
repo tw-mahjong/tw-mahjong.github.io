@@ -423,6 +423,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #board #edge1 .eh .t.back,#board #edge3 .eh .t.back{--H:calc(var(--w)*1.3);width:var(--w)!important;height:calc(var(--w)*.8)!important;border-radius:1px;margin:0 0 0 0;background:linear-gradient(180deg,#36c071 0,#2bb064 42%,#fbfaf3 42%,#ebe8da 100%)!important;box-shadow:inset 1px 0 0 rgba(0,0,0,.18)!important;transform:translateZ(var(--H));transform-style:preserve-3d}
 #board #edge1 .eh .t.back::before,#board #edge3 .eh .t.back::before{content:"";position:absolute;left:0;top:0;width:100%;height:var(--H);background:linear-gradient(180deg,#25a45b 0,#1a8a49 70%,#11683a 100%);box-shadow:inset 1px 0 0 rgba(0,0,0,.28);transform-origin:50% 0;transform:rotateX(-90deg);animation:none}
 #board #edge1 .eh .t.back::after,#board #edge3 .eh .t.back::after{display:none}
+#r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
+#stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 @media (prefers-reduced-motion:reduce){.rvi .t.last,#hand .t.drawn::before,#felt.shake{animation:none}}
 
 /* 立體牌桌：桌面往後傾（每個人都從自己的位子看）；桌上的牌一律往畫面下方長出厚度，別家的手牌往上立起來 */
@@ -1896,6 +1898,7 @@ function drawTable(rep) {
   setH($('compass'), compassHTML(view, rep));
   setH($('wmark'), `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
   $('lefttiles').textContent = `剩牌:${Math.max(0, G.wall.length - LEAVE)}`;
+  if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
   const me = s0 >= 0 ? s0 : (rep ? view : -1);
   const w = rep ? null : myWait(), turn = w && w.kind === 'turn';
@@ -2320,16 +2323,17 @@ function flyCheck() {
   const F = UI.fly; if (!F) return;
   if (now() - F.t > 3000) { UI.fly = null; return; }
   const me = mySeat(); if (me < 0 || !G.last || G.last.p !== me) return;
-  const tgt = document.querySelector('#river0 .rvi .t.last'); if (!tgt || !tgt.classList.contains('k' + F.k)) return;
+  let tgt = null, to = null;
+  if (R3D.on) { const rv = G.players[me].river; if (rv[rv.length - 1] !== F.k) return; to = R3D.myLastRect(); if (!to) return; tgt = { style: {} }; }
+  else { tgt = document.querySelector('#river0 .rvi .t.last'); if (!tgt || !tgt.classList.contains('k' + F.k)) return; to = tgt.getBoundingClientRect(); }
   UI.fly = null;
-  const to = tgt.getBoundingClientRect();
   tgt.style.visibility = 'hidden'; tgt.style.animation = 'none';
   const box = document.createElement('div'); box.innerHTML = tileHTML(F.k); const el = box.firstChild;
   el.classList.add('flyt'); el.style.setProperty('--w', F.r.width + 'px'); el.style.left = F.r.left + 'px'; el.style.top = F.r.top + 'px';
   document.body.appendChild(el);
   const dx = to.left + to.width / 2 - (F.r.left + F.r.width / 2), dy = to.top + to.height / 2 - (F.r.top + F.r.height / 2), sc = Math.max(.3, to.width / F.r.width);
   const land = () => {
-    el.remove(); tgt.style.visibility = ''; tgt.style.animation = '';
+    el.remove(); tgt.style.visibility = ''; tgt.style.animation = ''; if (R3D.on) R3D.hold(false);
     clack(1.1, 1); slamThump();
     const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
   };
@@ -2605,7 +2609,7 @@ function fit() {
 }
 
 function boot() {
-  buildFaces(); fit(); addEventListener('resize', fit);
+  buildFaces(); try { if (!/[?&]flat\b/.test(location.search)) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
   addEventListener('pointerdown', audioUnlock, true); addEventListener('keydown', audioUnlock, true); setTimeout(fit, 300);
   const de = document.documentElement, fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
   if (fsOK) { $('bFull').hidden = false; $('bFull').onclick = () => { try { const on = document.fullscreenElement || document.webkitFullscreenElement; if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de); if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { }); } } catch (e) { } }; }
@@ -2778,6 +2782,331 @@ if (!HEADLESS && !window.claude && /github\.io$/.test(location.hostname)) try {
   [['link', { rel: 'manifest', href: 'manifest.webmanifest' }], ['link', { rel: 'apple-touch-icon', href: 'data:image/png;base64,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' }], ['meta', { name: 'theme-color', content: '#0e4842' }], ['meta', { name: 'apple-mobile-web-app-title', content: '麻將' }]]
     .forEach(([t, a]) => { const el = document.createElement(t); for (const k in a) el.setAttribute(k, a[k]); document.head.appendChild(el); });
 } catch (e) { }
+/* ---------- 3D 牌桌（WebGL2 自繪）：立體圓角牌、光影、陰影 ---------- */
+const R3D = (() => {
+  const HX = .5, HY = .66, HZ = .39, RAD = .1, SPLIT = -HZ + 2 * HZ * .42;
+  const ATC = 8, ATR = 6;
+  let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
+  let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
+  let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null;
+  const st = { prevLen: [0, 0, 0, 0], anim: [], hold: false, holdLen: -1, last: null, cmpKey: '', dl: 0 };
+  const api = { on: false };
+
+  // ---- 矩陣 ----
+  const m4 = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
+  function mul(a, b) { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+  function persp(fov, asp, n, f) { const t = 1 / Math.tan(fov / 2), m = new Float32Array(16); m[0] = t / asp; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = 2 * f * n / (n - f); return m; }
+  function ortho(l, r, b, t, n, f) { const m = m4(); m[0] = 2 / (r - l); m[5] = 2 / (t - b); m[10] = -2 / (f - n); m[12] = -(r + l) / (r - l); m[13] = -(t + b) / (t - b); m[14] = -(f + n) / (f - n); return m; }
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  function lookAt(e, c, u) { const z = norm(sub(e, c)), x = norm(cross(u, z)), y = cross(z, x), m = m4(); m[0] = x[0]; m[4] = x[1]; m[8] = x[2]; m[1] = y[0]; m[5] = y[1]; m[9] = y[2]; m[2] = z[0]; m[6] = z[1]; m[10] = z[2]; m[12] = -dot(x, e); m[13] = -dot(y, e); m[14] = -dot(z, e); return m; }
+  // 牌的模型矩陣：位置 + 繞Y轉(座位) + 繞X轉(躺/立) + 縮放
+  function tileM(x, y, z, ry, rx, s) {
+    const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
+    // R = Ry * Rx
+    const m = new Float32Array(16);
+    m[0] = cy * s; m[1] = 0; m[2] = -sy * s;
+    m[4] = sy * sx * s; m[5] = cx * s; m[6] = cy * sx * s;
+    m[8] = sy * cx * s; m[9] = -sx * s; m[10] = cy * cx * s;
+    m[12] = x; m[13] = y; m[14] = z; m[15] = 1; return m;
+  }
+
+  // ---- 圓角方塊幾何 ----
+  function rbox(hx, hy, hz, r, k) {
+    const ax = h => { const a = []; for (let i = k; i >= 1; i--) a.push(-(h - r) - r * Math.sin(i / k * Math.PI / 2)); a.push(-(h - r), h - r); for (let i = 1; i <= k; i++) a.push((h - r) + r * Math.sin(i / k * Math.PI / 2)); return a; };
+    const H = [hx, hy, hz], pos = [], nor = [], idx = [];
+    const faces = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]]; // u軸,v軸,法線軸,符號
+    for (const [u, v, w, sg] of faces) {
+      const U = ax(H[u]), V = ax(H[v]), base = pos.length / 3;
+      for (const vv of V) for (const uu of U) {
+        const p = [0, 0, 0]; p[u] = uu; p[v] = vv; p[w] = sg * H[w];
+        const inn = p.map((c, i) => Math.max(-(H[i] - r), Math.min(H[i] - r, c)));
+        let n = sub(p, inn); const l = Math.hypot(...n);
+        if (l < 1e-6) { n = [0, 0, 0]; n[w] = sg; } else n = n.map(c => c / l);
+        pos.push(inn[0] + n[0] * r, inn[1] + n[1] * r, inn[2] + n[2] * r); nor.push(...n);
+      }
+      const nu = U.length;
+      for (let j = 0; j < V.length - 1; j++) for (let i = 0; i < nu - 1; i++) { const a = base + j * nu + i; idx.push(a, a + 1, a + nu + 1, a, a + nu + 1, a + nu); }
+    }
+    return { pos: new Float32Array(pos), nor: new Float32Array(nor), idx: new Uint16Array(idx) };
+  }
+
+  // ---- 著色器 ----
+  const VS = `#version 300 es
+  in vec3 aPos; in vec3 aNor; in vec4 aM0; in vec4 aM1; in vec4 aM2; in vec4 aM3; in vec4 aX;
+  uniform mat4 uVP; uniform mat4 uLVP;
+  out vec3 vW; out vec3 vN; out vec3 vL; out vec4 vX; out vec4 vLS;
+  void main(){ mat4 M=mat4(aM0,aM1,aM2,aM3); vec4 w=M*vec4(aPos,1.); w.y+=aX.z; vW=w.xyz; vN=normalize(mat3(M)*aNor); vL=aPos; vX=aX; vLS=uLVP*w; gl_Position=uVP*w; }`;
+  const FS = `#version 300 es
+  precision highp float;
+  in vec3 vW; in vec3 vN; in vec3 vL; in vec4 vX; in vec4 vLS;
+  uniform sampler2D uTex; uniform highp sampler2D uSh; uniform vec3 uHalf; uniform float uSplit; uniform int uMode; uniform float uTime; uniform vec3 uLd; uniform vec3 uEye;
+  out vec4 o;
+  float shadow(){ vec3 p=vLS.xyz/vLS.w*.5+.5; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) return 0.; float s=0.; vec2 ts=1./vec2(textureSize(uSh,0));
+    for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){ float d=texture(uSh,p.xy+vec2(i,j)*ts).r; s+= (p.z-.0015>d)?1.:0.; } return s/9.; }
+  void main(){
+    vec3 N=normalize(vN); vec3 base; float sp=.3; float shin=50.;
+    if(uMode==0){
+      base = vL.z>uSplit ? vec3(.975,.965,.93) : vec3(.10,.58,.31);
+      if(vL.z<=uSplit){ sp=.22; shin=36.; }
+      float fx=uHalf.x*.9, fy=uHalf.y*.92;
+      if(vX.x>=0. && vL.z>uHalf.z-.03 && abs(vL.x)<fx && abs(vL.y)<fy){
+        vec2 uv=vec2(vL.x/fx*.5+.5, .5-vL.y/fy*.5); float c=mod(vX.x,8.), r=floor(vX.x/8.);
+        vec3 t=texture(uTex,(vec2(c,r)+uv)/vec2(8.,6.)).rgb; base*=t;
+      }
+    } else {
+      base=vec3(.20,.22,.22); sp=.25;
+      if(vL.z>uHalf.z-.03 && abs(vL.x)<uHalf.x*.94 && abs(vL.y)<uHalf.y*.94){ vec2 uv=vec2(vL.x/(uHalf.x*.94)*.5+.5,.5-vL.y/(uHalf.y*.94)*.5); base=texture(uTex,uv).rgb; }
+    }
+    vec3 L=normalize(uLd), V=normalize(uEye-vW), Hh=normalize(L+V);
+    float lit=1.-.6*shadow();
+    float dif=max(dot(N,L),0.);
+    float amb=mix(.5,.72,N.y*.5+.5);
+    float spc=pow(max(dot(N,Hh),0.),shin)*sp;
+    vec3 col=base*(amb+dif*.55*lit)+spc*lit;
+    if(vX.y>.5){ float pl=.5+.5*sin(uTime*5.);
+      bool edge=vL.z>uHalf.z-.03 && (abs(vL.x)>uHalf.x-.07||abs(vL.y)>uHalf.y-.07);
+      col = edge ? mix(col, mix(vec3(.9,.1,.08),vec3(1.,.75,.15),pl), .85) : col; }
+    o=vec4(col,1.);
+  }`;
+  const SVS = `#version 300 es
+  in vec3 aPos; in vec4 aM0; in vec4 aM1; in vec4 aM2; in vec4 aM3; in vec4 aX; uniform mat4 uLVP;
+  void main(){ mat4 M=mat4(aM0,aM1,aM2,aM3); vec4 w=M*vec4(aPos,1.); w.y+=aX.z; gl_Position=uLVP*w; }`;
+  const SFS = `#version 300 es
+  precision mediump float; out vec4 o; void main(){ o=vec4(1.); }`;
+  const GVS = `#version 300 es
+  in vec3 aPos; uniform mat4 uVP; uniform mat4 uLVP; out vec4 vLS; void main(){ vec4 w=vec4(aPos,1.); vLS=uLVP*w; gl_Position=uVP*w; }`;
+  const GFS = `#version 300 es
+  precision highp float; in vec4 vLS; uniform highp sampler2D uSh; out vec4 o;
+  void main(){ vec3 p=vLS.xyz/vLS.w*.5+.5; float s=0.; vec2 ts=1./vec2(textureSize(uSh,0));
+    if(p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.) for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ float d=texture(uSh,p.xy+vec2(i,j)*ts*1.5).r; s+=(p.z-.002>d)?1.:0.; }
+    float a=.42*s/25.; o=vec4(0.,0.,0.,a); }`;
+
+  function compile(vs, fs) {
+    const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p;
+  }
+  function geoVAO(g, p) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const b = (data, loc, n) => { if (loc < 0) return; const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0); };
+    b(g.pos, gl.getAttribLocation(p, 'aPos'), 3); b(g.nor, gl.getAttribLocation(p, 'aNor'), 3);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.idx, gl.STATIC_DRAW);
+    return { vao, n: g.idx.length };
+  }
+  function bindInst(p, buf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    ['aM0', 'aM1', 'aM2', 'aM3', 'aX'].forEach((nm, i) => { const l = gl.getAttribLocation(p, nm); if (l < 0) return; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 80, i * 16); gl.vertexAttribDivisor(l, 1); });
+  }
+
+  function init() {
+    try {
+      const felt = document.getElementById('felt'); if (!felt) return false;
+      cv = document.createElement('canvas'); cv.id = 'r3d';
+      gl = cv.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+      if (!gl) return false;
+      prog = compile(VS, FS); sprog = compile(SVS, SFS); gprog = compile(GVS, GFS);
+      const tg = rbox(HX, HY, HZ, RAD, 4), cg = rbox(1.6, 1.6, .26, .18, 4);
+      tileGeo = { main: geoVAO(tg, prog), sh: geoVAO(tg, sprog) }; cmpGeo = { main: geoVAO(cg, prog), sh: geoVAO(cg, sprog) };
+      instBuf = gl.createBuffer(); cmpInst = gl.createBuffer();
+      for (const g of [tileGeo.main, tileGeo.sh]) { gl.bindVertexArray(g.vao); bindInst(g === tileGeo.main ? prog : sprog, instBuf); }
+      for (const g of [cmpGeo.main, cmpGeo.sh]) { gl.bindVertexArray(g.vao); bindInst(g === cmpGeo.main ? prog : sprog, cmpInst); }
+      // 地面（只畫陰影）
+      const gv = gl.createVertexArray(); gl.bindVertexArray(gv); const gb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gb);
+      const S = 40; gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-S, 0, -S, S, 0, -S, S, 0, S, -S, 0, -S, S, 0, S, -S, 0, S]), gl.STATIC_DRAW);
+      const gl0 = gl.getAttribLocation(gprog, 'aPos'); gl.enableVertexAttribArray(gl0); gl.vertexAttribPointer(gl0, 3, gl.FLOAT, false, 0, 0); groundBuf = gv;
+      // 陰影貼圖
+      shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // 牌面貼圖集
+      atlasTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      buildAtlas();
+      cmpCanvas = document.createElement('canvas'); cmpCanvas.width = cmpCanvas.height = 512; cmpTex = gl.createTexture();
+      felt.appendChild(cv);
+      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); api.on = false; document.getElementById('stage').classList.remove('r3d'); });
+      api.on = true; document.getElementById('stage').classList.add('r3d');
+      return true;
+    } catch (e) { try { console.warn('3D off', e); } catch (_) { } api.on = false; if (cv) cv.remove(); return false; }
+  }
+  function buildAtlas() {
+    const c = document.createElement('canvas'); c.width = 144 * ATC; c.height = 192 * ATR; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    let left = PHOTO_FACES.length;
+    PHOTO_FACES.forEach((u, k) => { const im = new Image(); im.onload = im.onerror = () => { try { x.drawImage(im, (k % ATC) * 144, Math.floor(k / ATC) * 192, 144, 192); } catch (e) { } if (--left === 0) upload(); }; im.src = u; });
+    function upload() {
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      draw();
+    }
+  }
+
+  // ---- 羅盤貼圖 ----
+  function drawCompass(view, rep) {
+    const left = Math.max(0, G.wall.length - LEAVE);
+    const dl = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? G.wait.dl : 0;
+    const secsLeft = dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : -1;
+    const key = [view, G.cur, left, secsLeft, G.S && G.S.moves].join('|'); if (key === st.cmpKey) return; st.cmpKey = key; st.dl = dl;
+    const x = cmpCanvas.getContext('2d'), S = 512;
+    x.clearRect(0, 0, S, S);
+    const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#3b4241'); g.addColorStop(1, '#1f2423'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    const cols = ['#3a7bd5', '#c0392b', '#2f9e55', '#e0b020'];
+    // 四邊色條 + 目前輪到的那一邊亮金色三角
+    for (let r = 0; r < 4; r++) {
+      const s = (view + r) % 4; x.save(); x.translate(S / 2, S / 2); x.rotate(-r * Math.PI / 2);
+      x.fillStyle = cols[s]; x.fillRect(-S / 2, S / 2 - 16, S, 16);
+      if (G.cur === s) { const gg = x.createLinearGradient(0, 40, 0, S / 2); gg.addColorStop(0, 'rgba(255,210,60,.15)'); gg.addColorStop(1, 'rgba(255,200,40,.95)'); x.fillStyle = gg; x.beginPath(); x.moveTo(-S / 2 + 16, S / 2 - 16); x.lineTo(S / 2 - 16, S / 2 - 16); x.lineTo(0, 30); x.closePath(); x.fill(); }
+      x.fillStyle = G.cur === s ? '#3a2400' : '#e8ecea'; x.font = '900 70px "Noto Serif TC",serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(W[seatWind(s)], 0, S / 2 - 70); x.restore();
+    }
+    x.beginPath(); x.arc(S / 2, S / 2, 92, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 92); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
+    x.lineWidth = 5; x.strokeStyle = '#7e8686'; x.stroke();
+    x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#f2f5f4'; x.font = 'bold 84px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 6);
+    x.font = 'bold 26px sans-serif'; x.fillStyle = '#b9c4c2'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 52);
+    gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cmpCanvas);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
+
+  // ---- 版面 ----
+  const ZH = [8.6, 12.4, 8.0, 12.4];      // 各家手牌離中心的距離
+  const C = 1.8, RS = .86, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
+  function layout(view, rep) {
+    const out = []; let myLast = null; needHL = false;
+    const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
+    const push = (M, face, hl, yo) => { out.push(M, face, hl ? 1 : 0, yo || 0, 0); };
+    for (let r = 0; r < 4; r++) {
+      const s = (view + r) % 4, pl = G.players[s], ry = r * Math.PI / 2, c = Math.cos(ry), sn = Math.sin(ry);
+      const W2 = (lx, lz) => [lx * c + lz * sn, -lx * sn + lz * c];
+      // 海底
+      const rv = pl.river; const len = rv.length;
+      if (len > st.prevLen[s]) st.anim.push({ s, i: len - 1, t0: performance.now(), big: !(r === 0 && st.hold) });
+      st.prevLen[s] = len;
+      const cw = RS * 1.03, ch = RS * 1.34;
+      const cols = len > COLS * 4 ? COLS + 2 : COLS;
+      for (let i = 0; i < len; i++) {
+        const col = i % cols, row = Math.floor(i / cols);
+        const [wx, wz] = W2(-C + (col + .5) * cw, C + .3 + (row + .5) * ch);
+        const isLast = G.last && G.last.p === s && i === len - 1;
+        if (r === 0 && isLast && st.hold) { myLast = [wx, wz]; continue; }
+        let yo = 0; for (const a of st.anim) if (a.s === s && a.i === i) { const t = Math.min(1, (performance.now() - a.t0) / 300); yo = t < .7 ? (1 - t / .7) ** 2 * (a.big ? 2.2 : .9) : Math.sin((t - .7) / .3 * Math.PI) * .12; }
+        if (isLast) { needHL = true; if (r === 0) myLast = [wx, wz]; }
+        push(tileM(wx, HZ * RS, wz, ry, -Math.PI / 2, RS), rv[i], isLast, yo);
+      }
+      if (r === 0) continue;   // 自己的手牌和吃碰在下方畫面上
+      // 手牌 + 吃碰槓
+      const show = rep || G.phase === 'result' || G.phase === 'over' || eyeT;
+      const hs = .98, sp = hs * 1.02, ms = .86, msp = ms * 1.02;
+      const n = pl.hand.length, mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
+      const total = n * sp + (pl.melds.length ? .5 + mw : 0);
+      // 吃碰槓放在主人左手邊（離自己的手牌遠一點），左右兩家整排往桌子遠端挪一點
+      // 左右兩家：吃碰槓一律放在桌子遠端那頭，不會壓到自己的手牌
+      const meldFirst = r === 3, shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
+      let mx = meldFirst ? -total / 2 + shift : -total / 2 + shift + n * sp + .5;
+      for (const md of pl.melds) {
+        md.tiles.forEach((t, j) => {
+          const hide = md.type === 'agang' && !show;
+          const [wx, wz] = W2(mx + (j + .5) * msp, ZH[r] - HY * ms + .1);
+          push(tileM(wx, HZ * ms, wz, ry, hide ? Math.PI / 2 : -Math.PI / 2, ms), hide ? -1 : t);
+        });
+        mx += md.tiles.length * msp + .35;
+      }
+      const x0 = meldFirst ? mx + (pl.melds.length ? .15 : 0) : -total / 2 + shift;
+      for (let i = 0; i < n; i++) {
+        const lx = x0 + (i + .5) * sp;
+        if (show) { const [wx, wz] = W2(lx, ZH[r] - HY * hs); push(tileM(wx, HZ * hs, wz, ry, -Math.PI / 2, hs), pl.hand[i]); }
+        else { const [wx, wz] = W2(lx, ZH[r]); push(tileM(wx, HY * hs, wz, ry, 0, hs), -1); }
+      }
+    }
+    st.anim = st.anim.filter(a => performance.now() - a.t0 < 320);
+    const N = out.length / 5; const buf = new Float32Array(N * 20);
+    for (let i = 0; i < N; i++) { buf.set(out[i * 5], i * 20); buf[i * 20 + 16] = out[i * 5 + 1]; buf[i * 20 + 17] = out[i * 5 + 2]; buf[i * 20 + 18] = out[i * 5 + 3]; buf[i * 20 + 19] = 0; }
+    inst = buf; nInst = N; lastMyRect = myLast;
+  }
+
+  // ---- 鏡頭 ----
+  function camera(w, h) {
+    const asp = w / h;
+    eye = [0, 26, 19.5];
+    const P = persp(31 * Math.PI / 180, asp, 1, 80), V = lookAt(eye, [0, 0, 1.2], [0, 1, 0]);
+    VP = mul(P, V);
+    const ld = norm([-.45, 1, .55]), lp = [ld[0] * 30, ld[1] * 30, ld[2] * 30];
+    LVP = mul(ortho(-17, 17, -17, 17, 1, 70), lookAt(lp, [0, 0, 0], [0, 1, 0]));
+    return ld;
+  }
+  function size() {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(cv.clientWidth * dpr * (r.width / (cv.clientWidth || 1)))), h = Math.max(1, Math.round(cv.clientHeight * dpr * (r.height / (cv.clientHeight || 1))));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  }
+
+  let curView = 0, curRep = false;
+  function draw() {
+    if (!api.on || !G || !G.players) return;
+    size(); layout(curView, curRep); drawCompass(curView, curRep);
+    const w = cv.width, h = cv.height; const ld = camera(cv.clientWidth, cv.clientHeight);
+    gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, inst, gl.DYNAMIC_DRAW);
+    const cm = tileM(0, .26, 0, 0, -Math.PI / 2, 1); cmpData.set(cm, 0); cmpData[16] = -1; cmpData[17] = 0; cmpData[18] = 0; cmpData[19] = 0;
+    gl.bindBuffer(gl.ARRAY_BUFFER, cmpInst); gl.bufferData(gl.ARRAY_BUFFER, cmpData, gl.DYNAMIC_DRAW);
+    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    // 1) 陰影
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(sprog); gl.uniformMatrix4fv(gl.getUniformLocation(sprog, 'uLVP'), false, LVP);
+    gl.bindVertexArray(tileGeo.sh.vao); if (nInst) gl.drawElementsInstanced(gl.TRIANGLES, tileGeo.sh.n, gl.UNSIGNED_SHORT, 0, nInst);
+    gl.bindVertexArray(cmpGeo.sh.vao); gl.drawElementsInstanced(gl.TRIANGLES, cmpGeo.sh.n, gl.UNSIGNED_SHORT, 0, 1);
+    // 2) 畫面
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    // 地面陰影
+    gl.useProgram(gprog); gl.uniformMatrix4fv(gl.getUniformLocation(gprog, 'uVP'), false, VP); gl.uniformMatrix4fv(gl.getUniformLocation(gprog, 'uLVP'), false, LVP); gl.uniform1i(gl.getUniformLocation(gprog, 'uSh'), 1);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.bindVertexArray(groundBuf); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.useProgram(prog);
+    const U = n => gl.getUniformLocation(prog, n);
+    gl.uniformMatrix4fv(U('uVP'), false, VP); gl.uniformMatrix4fv(U('uLVP'), false, LVP); gl.uniform1i(U('uSh'), 1); gl.uniform1i(U('uTex'), 0);
+    gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform1f(U('uTime'), performance.now() / 1000);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.uniform1i(U('uMode'), 1); gl.uniform3f(U('uHalf'), 1.6, 1.6, .26); gl.uniform1f(U('uSplit'), -9);
+    gl.bindVertexArray(cmpGeo.main.vao); gl.drawElementsInstanced(gl.TRIANGLES, cmpGeo.main.n, gl.UNSIGNED_SHORT, 0, 1);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(U('uMode'), 0); gl.uniform3f(U('uHalf'), HX, HY, HZ); gl.uniform1f(U('uSplit'), SPLIT);
+    gl.bindVertexArray(tileGeo.main.vao); if (nInst) gl.drawElementsInstanced(gl.TRIANGLES, tileGeo.main.n, gl.UNSIGNED_SHORT, 0, nInst);
+    gl.bindVertexArray(null);
+    loop();
+  }
+  let lastFrame = 0;
+  function loop() {
+    if (raf) return;
+    const busy = st.anim.length || needHL || st.dl;
+    if (!busy) return;
+    raf = requestAnimationFrame(t => { raf = 0; if (st.anim.length || t - lastFrame > 45) { lastFrame = t; draw(); } else loop(); });
+  }
+
+  api.init = init;
+  api.update = (view, rep) => { if (!api.on) return; curView = view; curRep = rep; draw(); };
+  // 自己剛打出的那張在螢幕上的位置（給出牌飛行動畫）
+  api.myLastRect = () => {
+    if (!api.on || !lastMyRect || !VP) return null;
+    const p = [lastMyRect[0], .4, lastMyRect[1], 1], o = [0, 0, 0, 0];
+    for (let r = 0; r < 4; r++) o[r] = VP[r] * p[0] + VP[4 + r] * p[1] + VP[8 + r] * p[2] + VP[12 + r];
+    const nx = o[0] / o[3], ny = o[1] / o[3], b = cv.getBoundingClientRect();
+    const cx = b.left + (nx * .5 + .5) * b.width, cy = b.top + (.5 - ny * .5) * b.height;
+    const q = [p[0] + RS, p[1], p[2], 1], o2 = [0, 0, 0, 0];
+    for (let r = 0; r < 4; r++) o2[r] = VP[r] * q[0] + VP[4 + r] * q[1] + VP[8 + r] * q[2] + VP[12 + r];
+    const wpx = Math.abs((o2[0] / o2[3] - nx) * .5 * b.width);
+    return { left: cx - wpx / 2, top: cy - wpx * .66, width: wpx, height: wpx * 1.32 };
+  };
+  api.setHold = on => { st.hold = on; };
+  api.hold = on => { st.hold = on; if (!on) { for (const a of st.anim) if (a.s === mySeat()) a.t0 = performance.now(); } draw(); };
+  return api;
+})();
+
 if (!HEADLESS) boot();
 else globalThis.__MJ = { get G() { return G; }, set G(v) { G = v; }, newMatch, stepPhase, resolveWait, aiAnswer, pack, unpack, canWin, tingOption, claimOpts, turnOptions, validAns, settle, setMode(m){MODE=m;},
   // 雲端裁判用：伺服器每一桌各自保存一份執行環境，處理前換進來、處理完換出去
