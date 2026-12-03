@@ -1893,7 +1893,7 @@ function compassHTML(view, rep) {
   const pos = ['cb', 'cr', 'ct', 'cl'];   // 不能用 t：t 是牌的樣式名稱
   let h = '';
   for (let r = 0; r < 4; r++) { const s = (view + r) % 4; h += `<div class="wd ${pos[r]} ${G.cur === s ? 'on' : ''}"><span>${W[seatWind(s)]}</span></div>`; }
-  const left = Math.max(0, G.wall.length - LEAVE);
+  const left = G.wall.length;
   const center = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? `<b data-dl="${G.wait.dl}"></b><small>剩 ${left}</small>` : `<b class="sm">${left}</b><small>剩牌</small>`;
   return `${h}<div class="cc">${center}</div>`;
 }
@@ -1933,7 +1933,7 @@ function drawTable(rep) {
   }
   setH($('compass'), compassHTML(view, rep));
   setH($('wmark'), `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
-  $('lefttiles').textContent = `剩牌:${Math.max(0, G.wall.length - LEAVE)}`;
+  $('lefttiles').textContent = `剩牌:${G.wall.length}`;
   if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
   const me = s0 >= 0 ? s0 : (rep ? view : -1);
@@ -2997,7 +2997,7 @@ const R3D = (() => {
 
   // ---- 羅盤貼圖 ----
   function drawCompass(view, rep) {
-    const left = Math.max(0, G.wall.length - LEAVE);
+    const left = G.wall.length;
     const dl = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? G.wait.dl : 0;
     const secsLeft = dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : -1;
     const key = [view, G.cur, left, secsLeft, G.S && G.S.moves].join('|'); if (key === st.cmpKey) return; st.cmpKey = key; st.dl = dl;
