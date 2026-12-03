@@ -1887,13 +1887,18 @@ function tileHTML(k, cls = '') {
 // 吃碰槓被拿的那張：吃＝吃進來的牌，碰／明槓＝中間那張
 function claimIdx(md) {
   if (md.type === 'agang' || md.from == null || md.from < 0) return -1;
-  if (md.type === 'chi' && md.ck != null) { const i = md.tiles.indexOf(md.ck); if (i >= 0) return i; }
-  return md.tiles.length === 4 ? 3 : 1;   // 槓：箭頭標在疊在上面的那張
+  return md.tiles.length === 4 ? 3 : 1;   // 吃的那張擺中間，所以吃／碰都是中間那張   // 槓：箭頭標在疊在上面的那張
+}
+// 擺出來的順序：吃進來的那張放中間（擬真），其他兩張照大小排兩邊
+function meldShow(md) {
+  if (md.type !== 'chi' || md.ck == null || !md.tiles.includes(md.ck)) return md.tiles;
+  const o = removeOne(md.tiles, md.ck).sort((a, b) => a - b);
+  return [o[0], md.ck, o[1]];
 }
 // owner：這組牌是誰的；箭頭指向「被吃／被碰的那一家」（以 owner 坐在下方的方向來看：0下 1右 2上 3左）
 const meldHTML = (md, show, owner) => {
   const ci = owner == null ? -1 : claimIdx(md), dir = ci >= 0 ? (md.from - owner + 4) % 4 : 0;
-  return `<div class="meld${md.tiles.length === 4 ? ' kong' : ''}">${md.tiles.map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
+  return `<div class="meld${md.tiles.length === 4 ? ' kong' : ''}">${meldShow(md).map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
 };
 const secs = dl => dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : 0;
 function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.players[s].hand, f = w.forbid.filter(x => h.includes(x)); return h.some(x => !f.includes(x)) ? f : []; }
@@ -2840,7 +2845,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203221630';
+const BUILD_ID = '20261203222038';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3289,7 +3294,7 @@ const R3D = (() => {
         const ci = claimIdx(md);
         // 槓：三張排底下、第四張疊在中間那張上面（同鬥陣）
         if (ci >= 0) { const top = ci === 3, [ax, az] = W2(mx + ((top ? 1 : ci) + .5) * msp, mz - HY * ms * .42); marks.push({ x: ax, y: HZ * ms * (top ? 4.05 : 2.05), z: az, d: (md.from - view + 4) % 4 }); }
-        md.tiles.forEach((t, j) => {
+        meldShow(md).forEach((t, j) => {
           const hide = md.type === 'agang' && !show, up = j === 3;
           const [wx, wz] = W2(mx + ((up ? 1 : j) + .5) * msp, mz);
           push(tileM(wx, HZ * ms * (up ? 3.02 : 1), wz, ry, hide ? Math.PI / 2 : -Math.PI / 2, ms), hide ? -1 : t);
