@@ -839,7 +839,12 @@ function startHand() {
   G.players.forEach(pl => sortH(pl.hand));
   G.phase = 'flower';
 }
-function fx(seat, text, sub = '') { G.fx = { n: ++G.fxn, seat, text, sub }; }
+// 特效／喊聲：同一瞬間連續發生的（例如 槓 之後馬上 補花）排成一串，前端依序播出，不會互相蓋掉
+function fx(seat, text, sub = '') {
+  const p = G.fx, t = now();
+  const q = p && p.t && t - p.t < 1500 ? [...(p.q || []).slice(-2), { n: p.n, seat: p.seat, text: p.text, sub: p.sub }] : [];
+  G.fx = { n: ++G.fxn, seat, text, sub, t, q };
+}
 function takeFlower(p, f) {
   const pl = G.players[p]; pl.flowers.push(f); sortH(pl.flowers);
   for (let q = 0; q < 4; q++) if (q !== p && G.players[q].flowers.length === 7) return { special: 'qqy', winner: q, payer: p };
@@ -1897,7 +1902,10 @@ function render() {
   try { sfxState(); } catch (e) { }
   try { flyCheck(); } catch (e) { }
   renderResult();
-  if (G.fx && G.fx.n > UI.lastFx) { UI.lastFx = G.fx.n; const f = G.fx; toastShow(f.seat, f.text, f.sub); }
+  if (G.fx && G.fx.n > UI.lastFx) {
+    const f = G.fx, list = [...(f.q || []).filter(x => x.n > UI.lastFx), f]; UI.lastFx = f.n;
+    list.forEach((x, i) => { if (!i) toastShow(x.seat, x.text, x.sub); else setTimeout(() => { try { toastShow(x.seat, x.text, x.sub); } catch (e) { } }, i * 850); });
+  }
 }
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
