@@ -431,7 +431,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .lbtn:disabled{filter:grayscale(.7) brightness(.8);cursor:default}
 .lbtn:active,.lsm:active{transform:translateY(3px)}
 .ljoin{display:flex;gap:10px;width:100%;margin-top:8px}.ljoin .lbtn{width:auto;flex:none;padding:0 22px;margin:0}
-#screen .ljoin input{flex:1;width:auto;min-height:56px;border-radius:30px;border:0;text-align:center;font:900 26px/1 "Noto Sans TC",sans-serif;letter-spacing:.3em;background:#fbf7ea}
+#screen .ljoin input{flex:1;width:auto;min-height:56px;border-radius:30px;border:0;text-align:center;font:900 26px/1 "Noto Sans TC",sans-serif;letter-spacing:.1em;background:#fbf7ea;min-width:0}
 .lbar{display:flex;justify-content:center;gap:16px;z-index:2}
 .lsm{min-height:46px;padding:0 24px;border-radius:24px;border:0;cursor:pointer;font:700 18px/1 "Noto Sans TC",sans-serif;color:#f3dca0;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 2px rgba(243,210,122,.55)}
 .lsm:disabled{opacity:.5}
@@ -441,6 +441,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .pic{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
 .face{overflow:hidden}.rface{overflow:hidden}.lface{overflow:hidden}
 .lname{color:#fff;font-size:18px;padding:0 8px}.lline{font-style:normal;background:#06c755;color:#fff;font:900 12px/1 sans-serif;padding:4px 6px;border-radius:6px;margin-right:6px}
+.lgate a.lbtn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:10px}.lgate .lalt{color:rgba(255,255,255,.7);font-size:15px;text-decoration:underline;cursor:pointer}
 .lgate{display:flex;flex-direction:column;align-items:center;gap:14px;z-index:2;max-width:620px;text-align:center}
 .lgate p{margin:0;color:rgba(255,255,255,.85);font-size:17px;line-height:1.6}.lgate .lerr{color:#ffc4b8}
 .lbtn.line{width:420px;min-height:70px;background:#06c755;color:#fff;font-size:26px;box-shadow:0 5px 0 #03803a,0 10px 18px rgba(0,0,0,.35)}.lbtn.line b{background:#fff;color:#06c755;border-radius:8px;padding:4px 8px;font-size:18px;margin-right:10px;vertical-align:3px}
@@ -450,7 +451,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .wleft{display:flex;flex-direction:column;gap:16px}
 .wcode{position:relative;text-align:center;padding:18px 20px 20px;border-radius:22px;background:linear-gradient(160deg,#7a2418,#4a0f08);box-shadow:0 0 0 3px #d9b25e,0 0 0 7px #4a2a0a,0 14px 26px rgba(0,0,0,.45)}
 .wcode small{display:block;color:#f3dca0;font:700 18px/1 "Noto Sans TC",sans-serif;letter-spacing:.4em}
-.wcode b{display:block;margin:6px 0 10px;font:900 96px/1 "Noto Serif TC",serif;letter-spacing:.08em;background:linear-gradient(#fff6d4 10%,#ffd66b 50%,#e3a12a 70%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #2a0a04)}
+.wcode b{display:block;margin:6px 0 10px;font:900 74px/1 "Noto Serif TC",serif;letter-spacing:.02em;white-space:nowrap;background:linear-gradient(#fff6d4 10%,#ffd66b 50%,#e3a12a 70%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #2a0a04)}
 .wshare{min-height:48px!important;font-size:19px!important}
 .wrules{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.wrules i{font-style:normal;font-size:16px;font-weight:700;color:#fff;background:rgba(0,0,0,.3);border:1px solid rgba(243,210,122,.45);border-radius:20px;padding:5px 12px}
 .wcount{margin:0;text-align:center;color:rgba(255,255,255,.85);font-size:17px}.wcount b{color:#ffd66b;font-size:22px}
@@ -473,7 +474,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .wbottom{display:flex;flex-direction:column;align-items:center;gap:8px}
 .wgo{min-height:66px!important;font-size:28px!important;max-width:560px}
 .wnote{margin:0;color:rgba(255,255,255,.8);font-size:16px}.wwait{color:#ffe9a8;font:900 26px/66px "Noto Serif TC",serif}
-#stage.compact .wcard{height:96px}#stage.compact .wav{width:64px;height:64px}#stage.compact .wcode b{font-size:80px}
+#stage.compact .wcard{height:96px}#stage.compact .wav{width:64px;height:64px}#stage.compact .wcode b{font-size:66px}
 
 /* ---------- 牌桌：頭像與右上按鍵精簡 ---------- */
 .sidebtns{flex-direction:row!important;width:auto!important;gap:8px!important;right:12px!important;top:10px!important}
@@ -1259,7 +1260,7 @@ async function lineInit() {
     const pc = new URLSearchParams(location.search).get('pair') || pair;
     if (pc && /^\d{6}$/.test(pc)) { await pairPublish(pc); UI.paired = true; }
     return true;
-  } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = String(e && e.message || e); return false; }
+  } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = e && e.message ? String(e.message) : '連不上 LINE，請確認網路後重新整理'; return false; }
 }
 /* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過連線伺服器交給捷徑 */
 async function pairClient() { await loadMqtt(); return mqtt.connect(NET.urls[0], { clientId: 'twmj_p' + Math.random().toString(36).slice(2, 10), keepalive: 30, reconnectPeriod: 2000, connectTimeout: 8000, clean: true }); }
@@ -1290,11 +1291,22 @@ async function pairListen(code) {
 }
 function lineGate() {
   MODE = 'home';
-  const sa = isStandalone(), code = sa ? (lsGet('mj_pair', null) || {}).code : '';
+  const sa = isStandalone();
+  const mob = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  let code = '';
+  if (sa) { let p = lsGet('mj_pair', null); if (!p || now() - p.t > 10 * 60e3) { p = { code: newCode(), t: now() }; lsSet('mj_pair', p); } code = p.code; }
+  // 手機：直接用 LINE App 開（LINE 會自動帶入帳號）；主畫面捷徑多帶一個配對碼，登入後自動回到捷徑
+  const liffUrl = `https://liff.line.me/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}` + (sa ? `?pair=${code}` : '');
+  const main = sa || mob
+    ? `<a class="lbtn line" href="${liffUrl}"${sa ? ' target="_blank" rel="noopener"' : ''}><b>LINE</b> 用 LINE 開啟登入</a>`
+    : `<button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>`;
+  const note = sa ? `按上面的按鈕會打開 LINE，在 LINE 裡登入後回到這個捷徑，就會自動進入遊戲（只要做這一次）。<br>沒反應的話：直接在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>`
+    : mob ? '按上面的按鈕會打開 LINE App，LINE 會自動帶入你的帳號，直接在 LINE 裡玩。'
+    : '用 LINE 帳號進遊戲。電腦上的 LINE 登入頁可以選「QR code 登入」，用手機 LINE 掃描就好。';
+  const alt = mob && !sa ? '<a class="lalt" data-act="linelogin">改在這個瀏覽器登入（要輸入 LINE 的 Email 和密碼）</a>' : '';
   showScreen(`<div class="lobby"><div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>線上麻將館</span></div></div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
-  <div class="lgate"><button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>
-  ${sa ? `<p>${code ? `登入完成後回到這個畫面，會自動進入遊戲（只要做這一次）。<br>沒反應的話：在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>` : '按下去會開一個登入頁，用 LINE 登入後回到這裡，就會自動進入遊戲（只要做這一次）。'}</p>` : `<p>用 LINE 帳號進遊戲：會帶入你的 LINE 名稱和大頭貼；換手機、換瀏覽器或斷線重開，都能回到原本的座位。</p>`}
+  <div class="lgate">${main}<p>${note}</p>${alt}
   ${LINE.err ? `<p class="lerr">登入失敗：${esc(LINE.err)}，請再試一次。</p>` : ''}</div><div></div></div>`);
   if (sa && code && !UI.pairC) pairListen(code);
 }
