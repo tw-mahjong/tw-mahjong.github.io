@@ -449,6 +449,30 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 @keyframes mjdeal{from{transform:translateY(-70px) scale(.85);opacity:0}to{transform:none;opacity:1}}
 #hand .t.flipin{animation:mjflip .32s ease-out both}
 @keyframes mjflip{0%{transform:scaleX(1)}45%{transform:scaleX(.05)}100%{transform:scaleX(1)}}
+/* 聲音設定面板 */
+.setp h2{margin:0 0 10px}
+.setp .srow2{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid #e7dcc2}
+.setp .lb{font:800 19px/1.2 "Noto Sans TC",sans-serif;color:#3a2a14}
+.setp .seg{display:inline-flex;background:#e9dfc6;border-radius:12px;padding:3px;gap:3px}
+.setp .seg button{border:0;background:transparent;font:800 17px/1 "Noto Sans TC",sans-serif;color:#5a4628;padding:10px 16px;border-radius:9px;cursor:pointer;min-width:64px}
+.setp .seg button.on{background:linear-gradient(#1f8a57,#14653f);color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.setp .tog{position:relative;width:62px;height:34px;border-radius:17px;border:0;background:#cbbf9f;cursor:pointer;transition:background .2s}
+.setp .tog i{position:absolute;left:3px;top:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:left .2s}
+.setp .tog.on{background:#1f9a5a}.setp .tog.on i{left:31px}
+.setp .note{font-size:14px;color:#7a6440;margin:8px 4px 0;min-height:0}
+.setp .adv{margin-top:10px;font-size:15px;color:#5a4628}.setp .adv summary{cursor:pointer;font-weight:800;padding:6px 4px}
+.setp .vlist{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.setp .vlist button{text-align:left;border:1px solid #d8caa6;background:#fff;border-radius:10px;padding:8px 10px;font:700 15px/1.2 "Noto Sans TC",sans-serif;color:#333;cursor:pointer}
+.setp .vlist button small{display:block;font-weight:400;color:#8a7a5a;font-size:12px}
+.setp .vlist button.on{border-color:#14653f;background:#e6f4ec;box-shadow:inset 0 0 0 2px #14653f}
+/* 選單：一排大圖示按鈕 */
+.card .btns.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
+.card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:8px 4px;border-radius:14px;background:linear-gradient(#f1e7cc,#e2d3ad);color:#3a2a14;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 2px 0 #c9b789}
+.card .btns.grid button i{font-style:normal;font-size:28px;line-height:1}
+.card .btns.grid button b{font:900 16px/1.1 "Noto Sans TC",sans-serif}
+.card .btns.grid button small{font:500 12px/1.1 "Noto Sans TC",sans-serif;color:#7a6440}
+.card .btns.grid button:last-child{background:linear-gradient(#22a063,#14653f);color:#fff;box-shadow:0 2px 0 #0b4a2c}
+.card .btns.grid button:last-child small{color:#d6f5e4}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -2352,7 +2376,7 @@ function startSolo(cfg) {
 
 /* ---------- 聲音：牌聲用 WebAudio 合成，喊牌用語音 ---------- */
 const SND = { on: true, ctx: null, voice: null, lastRiver: -1, lastDrawn: '', lastTurn: 0, lastTick: -1, lastRes: '' };
-try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = +(localStorage.getItem('mj2_rate') || 1); SND.callTiles = localStorage.getItem('mj2_call') !== '0'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
+try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = +(localStorage.getItem('mj2_rate') || 1); SND.callTiles = localStorage.getItem('mj2_call') !== '0'; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
 const SPEAK_NUM = '一二三四五六七八九', SPEAK_HON = ['東風', '南風', '西風', '北風', '紅中', '青發', '白板'];
 const speakTile = k => k < 27 ? SPEAK_NUM[k % 9] + '萬筒條'[Math.floor(k / 9)] : SPEAK_HON[k - 27] || '';
 function audioUnlock() {
@@ -2363,6 +2387,22 @@ function zhVoices() {
   try { return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /Chinese|Mandarin|國語|中文|普通話|Mei-Jia|Meijia|Ting-Ting|Sin-ji/i.test(v.name)); } catch (e) { return []; }
 }
 function voiceScore(v) { let sc = 0; if (/TW|Taiwan|Mei-Jia|Meijia|臺灣|台灣/i.test(v.lang + v.name)) sc += 10; if (/Premium|Enhanced|加強|高品質|Neural|Natural|Online/i.test(v.name)) sc += 20; if (/HK/i.test(v.lang)) sc -= 3; return sc; }
+// 男聲：手機裡有中文男聲就用（例如 Windows 的 Zhiwei、Edge 的 Yunxi），沒有就把女聲壓低音調模擬
+function maleVoice() {
+  try { const zh = zhVoices(); return zh.find(v => /Zhiwei|Yunxi|Yunjian|Yunyang|Yunhao|Kangkang|Li-?mu|Han-?Han|HanHan|male|男/i.test(v.name) && !/female|女/i.test(v.name)) || null; } catch (e) { return null; }
+}
+// 台語：手機沒有內建台語語音，用國語念「台語發音的諧音」模擬
+const TW_WORD = { '碰': '碰', '吃': '甲', '槓': '空', '胡了': '猴啊', '自摸': '組蹦', '補花': '補灰', '流局': '老局', '天聽': '天聽', '地聽': '地聽', '眼牌': '眼拜', '擲骰定莊': '摔骰仔', '八仙過海': '杯仙過海', '七搶一': '妻搶依', '聲音開啟': '聲音開啊',
+  '東風': '當紅', '南風': '藍紅', '西風': '獅紅', '北風': '爸紅', '紅中': '昂中', '青發': '青花', '白板': '杯扮' };
+const TW_NUM = { '一': '依', '二': '利', '三': '散', '四': '係', '五': '溝', '六': '辣', '七': '妻', '八': '杯', '九': '狗' }, TW_SUIT = { '萬': '慢', '筒': '糖', '條': '條' };
+function toTW(t) {
+  return t.split(/([，,、 ])/).map(w => {
+    if (TW_WORD[w]) return TW_WORD[w];
+    const mm = /^([一二三四五六七八九])([萬筒條])$/.exec(w); if (mm) return TW_NUM[mm[1]] + TW_SUIT[mm[2]];
+    const lm = /^連(.+)拉(.+)$/.exec(w); if (lm) return '連' + lm[1] + '拉' + lm[2];
+    return w;
+  }).join('');
+}
 function pickVoice() {
   try {
     const all = speechSynthesis.getVoices(); SND.nVoices = all.length;
@@ -2375,9 +2415,11 @@ const actx = () => SND.on && !UI.server && SND.ctx && SND.ctx.state === 'running
 function say(t) {
   if (!SND.on || UI.server || !window.speechSynthesis) return;
   if (t === SND.lastT && Date.now() - SND.lastAt < 1200) return; SND.lastT = t; SND.lastAt = Date.now(); t = t.split('\u200b')[0];
+  if (SND.lang === 'tw') t = toTW(t);
+  const male = SND.gender === 'm', mv = male ? maleVoice() : null;
   try {
     if (!SND.voice) pickVoice();
-    const go = () => { try { const u = new SpeechSynthesisUtterance(t); u.lang = SND.voice ? SND.voice.lang : 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.rate = SND.rate || 1; u.pitch = 1; u.volume = 1; speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { } };
+    const go = () => { try { const u = new SpeechSynthesisUtterance(t); const vv = mv || SND.voice; u.lang = vv ? vv.lang : 'zh-TW'; if (vv) u.voice = vv; u.rate = (SND.rate || 1) * (male && !mv ? .95 : 1); u.pitch = male && !mv ? .5 : 1; u.volume = 1; speechSynthesis.resume(); speechSynthesis.speak(u); } catch (e) { } };
     if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); setTimeout(go, 60); } else go();
   } catch (e) { }
 }
@@ -2466,21 +2508,45 @@ function tickSound() {
 async function voiceSettings() {
   SND.on = true; try { localStorage.setItem('mj2_snd', '1'); } catch (e) { }
   audioUnlock(); pickVoice();
-  while (true) {
-    const list = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
-    const cur = SND.voice ? SND.voice.name : '';
-    const rates = [[0.85, '慢'], [1, '正常'], [1.2, '快']];
-    const rateName = (rates.find(r => r[0] === SND.rate) || rates[1])[1];
-    const btns = list.map(v => `${v.name === cur ? '✓ ' : ''}${v.name}（${v.lang}）`);
-    const extra = [`念打出的牌：${SND.callTiles ? '開' : '關'}`, `說話速度：${rateName}`, '完成'];
-    const info = !window.speechSynthesis ? '<p>這個瀏覽器不支援語音。</p>' : list.length ? '<p class="sub">點一個聲音就會試聽並換成它。名字有「加強」「Premium」「Enhanced」的音質比較好。</p>' : `<p>這台裝置找不到中文語音（共有 ${SND.nVoices || 0} 種語音）。</p>`;
-    const i = await showModal(`<h2>語音設定</h2>${info}<p class="sub">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」，下載「美佳（加強版）」或其他聲音，回來這裡就能選。</p>`, [...btns, ...extra], true);
-    if (i < list.length) { SND.voice = list[i]; try { localStorage.setItem('mj2_voice', list[i].name); } catch (e) { } SND.lastT = ''; say('三萬，紅中，碰，自摸'); continue; }
-    const k = i - list.length;
-    if (k === 0) { SND.callTiles = !SND.callTiles; try { localStorage.setItem('mj2_call', SND.callTiles ? '1' : '0'); } catch (e) { } if (SND.callTiles) { SND.lastT = ''; say('九萬'); } continue; }
-    if (k === 1) { const idx = rates.findIndex(r => r[0] === SND.rate); SND.rate = rates[((idx < 0 ? 1 : idx) + 1) % 3][0]; try { localStorage.setItem('mj2_rate', String(SND.rate)); } catch (e) { } SND.lastT = ''; say('二條，東風'); continue; }
-    return;
-  }
+  const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+  const demo = () => { SND.lastT = ''; say('三萬，紅中，碰，自摸'); };
+  return new Promise(done => {
+    const draw = () => {
+      const seg = (key, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-set="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      const tog = (key, on) => `<button type="button" class="tog ${on ? 'on' : ''}" data-set="${key}"><i></i></button>`;
+      const list = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a)), cur = SND.voice ? SND.voice.name : '';
+      const mv = maleVoice();
+      $('card').innerHTML = `<div class="setp">
+        <h2>聲音設定</h2>
+        <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
+        <div class="srow2"><span class="lb">喊牌語言</span>${seg('lang', SND.lang || 'zh', [['zh', '國語'], ['tw', '台語']])}</div>
+        <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
+        <div class="srow2"><span class="lb">念打出的牌</span>${tog('call', SND.callTiles)}</div>
+        <div class="srow2"><span class="lb">說話速度</span>${seg('rate', SND.rate || 1, [[0.85, '慢'], [1, '正常'], [1.2, '快']])}</div>
+        <p class="note">${SND.lang === 'tw' ? '手機沒有內建台語語音，台語是用國語念台語發音的諧音模擬，聽起來會有點口音。' : ''}${SND.gender === 'm' && !mv ? '這支手機沒有中文男聲，男生聲音是把聲音壓低模擬的。' : ''}${SND.gender === 'm' && mv ? `男生聲音使用：${esc(mv.name)}` : ''}</p>
+        <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
+          <div class="vlist">${list.map((v, i) => `<button type="button" data-set="voice" data-v="${i}" class="${v.name === cur ? 'on' : ''}">${esc(v.name)}<small>${esc(v.lang)}</small></button>`).join('') || '<p class="note">這台裝置找不到中文語音。</p>'}</div>
+          <p class="note">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載加強版聲音，回來這裡選它。</p>
+        </details>
+        <div class="btns"><button type="button" class="alt" data-set="test">試聽</button><button type="button" data-set="done">完成</button></div>
+      </div>`;
+      $('card').__list = list;
+    };
+    draw(); $('modal').className = 'open';
+    $('card').onclick = e => {
+      const b = e.target.closest('[data-set]'); if (!b) return;
+      const k = b.dataset.set, v = b.dataset.v;
+      if (k === 'done') { $('modal').className = ''; $('card').onclick = null; done(); return; }
+      if (k === 'test') { demo(); return; }
+      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } } }
+      if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
+      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); demo(); }
+      if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
+      if (k === 'rate') { SND.rate = +v; save('mj2_rate', v); SND.lastT = ''; say('二條，東風'); }
+      if (k === 'voice') { const vv = $('card').__list[+v]; if (vv) { SND.voice = vv; save('mj2_voice', vv.name); demo(); } }
+      const open = $('card').querySelector('details[open]'); draw(); if (open) { const d = $('card').querySelector('details'); if (d) d.open = true; }
+    };
+  });
 }
 
 /* ---------- 牌局重播 ---------- */
@@ -2663,7 +2729,7 @@ const HELP = () => {
 };
 function showModal(html, buttons, list = false) {
   return new Promise(res => {
-    $('card').innerHTML = html + `<div class="btns ${list ? 'list' : ''}">${buttons.map((b, i) => `<button type="button" data-m="${i}" class="${i < buttons.length - 1 ? 'alt' : ''}">${b}</button>`).join('')}</div>`;
+    $('card').innerHTML = html + `<div class="btns ${list === 'grid' ? 'grid' : list ? 'list' : ''}">${buttons.map((b, i) => `<button type="button" data-m="${i}" class="${i < buttons.length - 1 ? 'alt' : ''}">${b}</button>`).join('')}</div>`;
     $('modal').className = 'open';
     $('card').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; $('modal').className = ''; $('card').onclick = null; res(+b.dataset.m); };
   });
@@ -2815,7 +2881,7 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['牌局紀錄／重播', SND.on ? '關閉聲音' : '開啟聲音', '語音設定', online ? '離開房間' : '回大廳', '繼續'], true);
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>台語・男女聲</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
