@@ -37,7 +37,7 @@ async def main():
                     ws.on('framereceived', lambda f: pg.frames_in.append(f if isinstance(f, str) else f.decode() if isinstance(f, bytes) else str(f)))
                 pg.on('websocket', on_ws)
                 pg.on('pageerror', lambda e: errs.append(f'{nick}: {e}'))
-                await pg.goto(URL); await pg.wait_for_timeout(1200)
+                await pg.goto(URL + '?flat'); await pg.wait_for_timeout(1200)
                 pg.ctx = ctx; pg.uid = 'T' + uid; P[uid] = pg; return pg
 
             A = await player('ua', '阿明')
@@ -67,7 +67,7 @@ async def main():
             D = others[2]
             await D.evaluate("__T.troom().presence({leave:true})"); await A.wait_for_timeout(1200)
             rec(sum(1 for x in state(code)['seats'] if x) == 3, '按離開房間：讓出座位')
-            await D.goto(URL); await D.wait_for_timeout(1500)
+            await D.goto(URL + '?flat'); await D.wait_for_timeout(1500)
             if await D.locator('#code').count(): await D.fill('#code', code); await D.locator('[data-act=join]').dispatch_event('click')
             await A.wait_for_timeout(2500)
             rec(sum(1 for x in state(code)['seats'] if x) == 4, '重新加入：再坐回來')
