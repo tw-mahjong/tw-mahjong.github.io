@@ -445,6 +445,10 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 /* 莊：亮金色粗字 */
 .zhuang,.rz{font-family:"Noto Sans TC","PingFang TC",sans-serif!important;font-weight:900!important;color:#ffe45c!important;-webkit-text-stroke:1.5px #6a1400!important;text-shadow:0 2px 0 #6a1400,0 0 10px rgba(255,200,60,.9)!important}
 
+#hand .t.dealin{animation:mjdeal .3s cubic-bezier(.2,.8,.3,1.15) both}
+@keyframes mjdeal{from{transform:translateY(-70px) scale(.85);opacity:0}to{transform:none;opacity:1}}
+#hand .t.flipin{animation:mjflip .32s ease-out both}
+@keyframes mjflip{0%{transform:scaleX(1)}45%{transform:scaleX(.05)}100%{transform:scaleX(1)}}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -1870,7 +1874,7 @@ function avatarHTML(s, rep) {
 function edgeHTML(s, rep) {
   const pl = G.players[s];
   const me0 = mySeat(); const show = rep || G.phase === 'result' || (me0 >= 0 && G.players[me0].ting === 'eye');
-  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.map(() => tileHTML(-1)).join('');
+  const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.slice(0, dealVisible(pl.hand.length)).map(() => tileHTML(-1)).join('');
   return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show)).join('')}<div class="eh">${hand}</div></div>`;
 }
 /* 海底固定在一個框內：張數多了就自動縮小牌，絕不超出框（不會碰到別人的手牌） */
@@ -1917,6 +1921,32 @@ function render() {
     list.forEach((x, i) => { if (!i) toastShow(x.seat, x.text, x.sub); else setTimeout(() => { try { toastShow(x.seat, x.text, x.sub); } catch (e) { } }, i * 850); });
   }
 }
+// 開局抓牌動畫（只在畫面上，規則和伺服器不受影響）
+const DEAL = { grp: 340, jump: 1500, flip: 1780, sort: 2150, end: 2700 };
+function dealVisible(n) {   // 動畫進行中，n 張手牌現在要露出幾張
+  const d = UI.deal; if (!d) return n;
+  const el = now() - d.t0; if (el >= DEAL.jump) return n;
+  return Math.min(n, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+}
+function dealAnim(me, rep, list) {
+  if (HEADLESS || rep || me < 0 || !G || !G.S) { return null; }
+  const key = `${G.mid}-${G.S.hands}-${G.S.lian || 0}-${G.S.moves}`;
+  if (UI.dealKey !== key && G.players[me].hand.length >= 16) {
+    UI.dealKey = key;
+    const fresh = G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
+    UI.deal = fresh ? { t0: now(), lastV: 0 } : null;
+    if (UI.deal && (MODE === 'solo' || MODE === 'host')) busyUntil = Math.max(busyUntil, now() + DEAL.end);
+  }
+  const d = UI.deal; if (!d) return null;
+  const el = now() - d.t0;
+  if (el >= DEAL.end) { UI.deal = null; return null; }
+  if (!d.perm || d.perm.length !== list.length) { d.perm = list.map((_, i) => i); for (let i = d.perm.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d.perm[i], d.perm[j]] = [d.perm[j], d.perm[i]]; } }
+  d.vis = el >= DEAL.jump ? list.length : Math.min(list.length, 16, 4 * (Math.floor(el / DEAL.grp) + 1));
+  const fl = el >= DEAL.flip; if (fl && !d.flipped) d.flipNow = true; d.flipped = fl;
+  if (el >= DEAL.sort && !d.sorted) { d.sorted = true; d.sortNow = true; }
+  if (!UI.dealT) UI.dealT = setTimeout(() => { UI.dealT = 0; try { render(); } catch (e) { } }, 60);
+  return d;
+}
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
   const roundNo = Math.min(G.cfg.rounds, Math.floor(G.S.moves / 4) + 1);
@@ -1944,7 +1974,25 @@ function drawTable(rep) {
   $('hand').className = turn ? 'turn' : '';
   $('handRow').classList.toggle('hasmeld', !!meldsHTML);
   const fb = turn ? forbidFor(w, s0) : [];
-  setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid' : '')).replace('<div class="t', `<div data-i="${i}" class="t`)).join(''));
+  const D = dealAnim(me, rep, list);
+  if (D && !D.sorted) {
+    // 抓牌中：四張四張抓進來（先蓋著、順序亂），抓完翻牌，接著整理成手牌
+    if (D.vis > D.lastV) { try { clack(.7, 1.15); } catch (e) { } }
+    const html = D.perm.slice(0, D.vis).map((i, j) => tileHTML(D.flipped ? list[i].k : -1, (j >= D.lastV ? 'dealin ' : '') + (D.flipNow ? 'flipin' : '')).replace('<div class="t', `<div data-did="${i}" class="t`)).join('');
+    D.lastV = D.vis; D.flipNow = false;
+    setH($('hand'), html);
+  } else {
+    const old = D && D.sortNow ? new Map([...document.querySelectorAll('#hand [data-did]')].map(e => [e.dataset.did, e.getBoundingClientRect()])) : null;
+    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid' : '')).replace('<div class="t', `<div data-i="${i}" class="t`)).join(''));
+    if (old) {   // 整理手牌：每張牌從抓進來的位置滑到排好的位置
+      D.sortNow = false; try { clack(.5, 1.4); } catch (e) { }
+      for (const el of document.querySelectorAll('#hand [data-i]')) {
+        const r0 = old.get(el.dataset.i); if (!r0) continue; const r1 = el.getBoundingClientRect();
+        const dx = r0.left - r1.left, dy = r0.top - r1.top; if (!dx && !dy) continue;
+        try { el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: `translate(${dx * .1}px,${dy - 14}px)`, offset: .6 }, { transform: 'translate(0,0)' }], { duration: 430, easing: 'cubic-bezier(.3,.7,.3,1)' }); } catch (e) { }
+      }
+    }
+  }
   // 提示列
   let hint = '';
   if (!rep && s0 >= 0) {
@@ -1980,6 +2028,7 @@ function drawTable(rep) {
       a += `<button class="ab pass" data-c="pass">棄</button>`;
     } else if (G.wait && G.wait.id && myAns[G.wait.id]) a = `<span class="amsg">已送出，等待其他玩家…</span>`;
   }
+  if (UI.deal) { a = ''; hint = ''; setH($('hint'), ''); }
   setH($('actions'), a);
   const offs = rep ? [] : offSeats(G.wait);
   const pb = $('pauseBar');
@@ -2740,7 +2789,7 @@ function boot() {
   });
   $('rbar').addEventListener('input', e => { const R = UI.replay; if (!R || e.target.id !== 'rslide') return; R.i = +e.target.value; R.playing = false; clearTimeout(UI.rt); render(); });
   $('hand').addEventListener('click', e => {
-    if (UI.replay) return;
+    if (UI.replay || UI.deal) return;
     const el = e.target.closest('[data-i]'); const w = myWait(); if (!el || !w || w.kind !== 'turn') return;
     const i = +el.dataset.i, list = handView(mySeat());
     if (forbidFor(w, mySeat()).includes(list[i].k)) { toastShow(-1, '不能打這張', '吃牌後不能打出吃進的牌'); return; }
@@ -3051,7 +3100,7 @@ const R3D = (() => {
       // 手牌 + 吃碰槓
       const show = rep || G.phase === 'result' || G.phase === 'over' || eyeT;
       const hs = .98, sp = hs * 1.02, ms = r === 2 ? 1 : 1.12, msp = ms * 1.02;
-      const n = pl.hand.length, mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
+      const n = show ? pl.hand.length : dealVisible(pl.hand.length), mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
       const total = n * sp + (pl.melds.length ? .5 + mw : 0);
       // 吃碰槓：排在該家手牌前面（靠桌子中央那一排），整排看得清楚、不會被頭像擋住
       const shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
