@@ -2087,14 +2087,22 @@ async function hmac(key, data) {
 }
 function safeEq(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
 // 登入憑證：伺服器簽發，內容是 LINE 帳號、名稱、頭像和到期時間
+// 簽發通行證用的金鑰：第一次使用時由伺服器自己產生，存在伺服器上，不經過任何人手
+let SKEY = '';
+async function sessionKey(env) {
+  if (env.SESSION_KEY) return env.SESSION_KEY;
+  if (SKEY) return SKEY;
+  const r = await env.ROOM.get(env.ROOM.idFromName('config:session-key')).fetch('https://do/key');
+  SKEY = (await r.json()).k; return SKEY;
+}
 async function makeSession(env, prof) {
   const body = b64uStr(JSON.stringify({ u: prof.uid, n: prof.name, p: prof.pic || '', e: Date.now() + SESSION_DAYS * 864e5 }));
-  return body + '.' + await hmac(env.SESSION_KEY, body);
+  return body + '.' + await hmac(await sessionKey(env), body);
 }
 async function readSession(env, tok) {
-  if (typeof tok !== 'string' || tok.length > 2000 || !env.SESSION_KEY) return null;
+  if (typeof tok !== 'string' || tok.length > 2000) return null;
   const [body, sig] = tok.split('.'); if (!body || !sig) return null;
-  if (!safeEq(sig, await hmac(env.SESSION_KEY, body))) return null;
+  if (!safeEq(sig, await hmac(await sessionKey(env), body))) return null;
   try { const o = JSON.parse(unb64u(body)); if (!o.u || !(o.e > Date.now())) return null; return { uid: o.u, name: o.n, pic: o.p }; } catch (e) { return null; }
 }
 // 向 LINE 確認登入（ID token 必須是我們這個 LINE 頻道發的、而且還沒過期）
@@ -2206,6 +2214,11 @@ export class Room {
     await this.loaded;
     const url = new URL(req.url);
     if (url.pathname === '/pair') return this.pairReq(req, url);
+    if (url.pathname === '/key') {   // 只供本伺服器內部呼叫（外部網址沒有這個入口）
+      let k = await this.state.storage.get('k');
+      if (!k) { const a = new Uint8Array(32); crypto.getRandomValues(a); k = b64u(a); await this.state.storage.put('k', k); }
+      return json({ k });
+    }
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
       const m = await this.state.storage.get('mine'); return json({ ok: !!m, code: m && m.code, t: m && m.t });
