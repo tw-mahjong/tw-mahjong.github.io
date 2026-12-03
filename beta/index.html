@@ -104,7 +104,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .spect{font-size:22px;color:#cfe9e4;margin:0 0 30px}
 #hint{position:absolute;left:250px;bottom:132px;display:flex;align-items:center;gap:6px;--w:24px;font-size:16px;font-weight:700;color:#eaf7f3;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 #hint .t{margin-bottom:0}
-.wait{display:inline-flex;align-items:flex-end;gap:1px}.wait em{font-style:normal;font-size:13px;color:var(--gold);margin-right:6px}
+.wait{display:inline-flex;align-items:flex-end;gap:1px}.wait em{font-style:normal;font-size:15px;font-weight:900;color:#ff4b3e;text-shadow:0 1px 2px #000;margin-right:6px}
 #actions{position:absolute;right:164px;bottom:150px;display:flex;align-items:center;gap:12px;justify-content:flex-end;max-width:900px}
 .amsg{font-size:18px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:10px;display:inline-flex;align-items:center;gap:8px;--w:28px}
 .amsg .t{margin-bottom:0}
@@ -3013,11 +3013,11 @@ const R3D = (() => {
       x.fillStyle = G.cur === s ? '#3a2400' : '#e8ecea'; x.font = '900 70px "Noto Serif TC",serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillText(W[seatWind(s)], 0, S / 2 - 70); x.restore();
     }
-    x.beginPath(); x.arc(S / 2, S / 2, 92, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 92); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
+    x.beginPath(); x.arc(S / 2, S / 2, 118, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 118); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
     x.lineWidth = 5; x.strokeStyle = '#7e8686'; x.stroke();
-    x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#f2f5f4'; x.font = 'bold 84px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 6);
-    x.font = 'bold 26px sans-serif'; x.fillStyle = '#b9c4c2'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 52);
+    x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#ff3b2f'; x.font = 'bold 120px Arial,sans-serif'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 6; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 12);
+    x.shadowBlur = 0; x.font = 'bold 28px sans-serif'; x.fillStyle = secsLeft >= 0 ? '#ff6a5f' : '#d8e0de'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 70);
     gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cmpCanvas);
     gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
