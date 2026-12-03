@@ -5,4 +5,5 @@
 - 部署：Cloudflare 帳號裡的 Worker `mj`，Durable Object 綁定名稱 `ROOM`（類別 `Room`，SQLite）。
 - 部署設定在專案根目錄的 `wrangler.jsonc`；GitHub 推上來後 Cloudflare 自動部署。
 - 簽發通行證的金鑰由伺服器第一次使用時自己產生、存在伺服器上，不放在任何檔案裡。
-- `TEST_KEY` 只在測試期間存在，正式上線前從 `wrangler.jsonc` 刪除。
+- 正式環境沒有測試身分（`TEST_KEY` 只在本機模擬時使用）。
+- 網址：https://mj.j601102001.workers.dev（玩家不會直接看到，網頁會自己連過去）。
