@@ -424,8 +424,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 @keyframes mjshake{10%{translate:-1px 1px}25%{translate:2px -1px}45%{translate:-2px 1px}65%{translate:1px 0}85%{translate:-1px 0}100%{translate:0 0}}
 .flyt{position:fixed!important;z-index:80;pointer-events:none;margin:0!important}
 
-#hand .t,#myMelds .t,.flyt{border-radius:calc(var(--w)*.07);margin-top:calc(var(--w)*.16);margin-right:1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.10),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 #23a95d,0 calc(var(--w)*-.15) 0 #12773d,0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.14) calc(var(--w)*.12) rgba(0,0,0,.45)}
-#hand .t.sel{box-shadow:0 0 0 2px rgba(255,215,0,.95),0 0 16px 4px rgba(255,215,0,.85),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 #23a95d,0 calc(var(--w)*-.15) 0 #12773d,0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.4) calc(var(--w)*.3) rgba(0,0,0,.4)}
+#hand .t,#myMelds .t,.flyt{border-radius:calc(var(--w)*.07);margin-top:calc(var(--w)*.16);margin-right:1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.10),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 var(--bkL,#23a95d),0 calc(var(--w)*-.15) 0 var(--bkD,#12773d),0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.14) calc(var(--w)*.12) rgba(0,0,0,.45)}
+#hand .t.sel{box-shadow:0 0 0 2px rgba(255,215,0,.95),0 0 16px 4px rgba(255,215,0,.85),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 var(--bkL,#23a95d),0 calc(var(--w)*-.15) 0 var(--bkD,#12773d),0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.4) calc(var(--w)*.3) rgba(0,0,0,.4)}
 #hand .t::after,#myMelds .t::after,.flyt::after{box-shadow:inset 0 2px 0 #fff,inset 0 -2px 3px rgba(0,0,0,.06)}
 
 #board,#board .edge,#board .edgei,#board .eh{transform-style:preserve-3d}
@@ -474,7 +474,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .setp .vlist button small{display:block;font-weight:400;color:#8a7a5a;font-size:12px}
 .setp .vlist button.on{border-color:#14653f;background:#e6f4ec;box-shadow:inset 0 0 0 2px #14653f}
 /* 選單：一排大圖示按鈕 */
-.card .btns.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:14px}
+.card .btns.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:14px}
 .card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:8px 4px;border-radius:14px;background:linear-gradient(#f1e7cc,#e2d3ad);color:#3a2a14;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 2px 0 #c9b789}
 .card .btns.grid button i{font-style:normal;font-size:28px;line-height:1}
 .card .btns.grid button b{font:900 16px/1.1 "Noto Sans TC",sans-serif}
@@ -491,6 +491,13 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #r3dmk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #r3dmk .ma{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px}
 #stage:not(.r3d) #r3dmk{display:none}
+.t.back{filter:var(--bkF,none)}
+.swr{display:flex;flex-wrap:wrap;gap:12px;padding:8px 2px 4px}
+.lsw{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;cursor:pointer;font:700 14px/1 "Noto Sans TC",sans-serif;color:#3a2a14;padding:0}
+.lsw i{display:block;width:60px;height:46px;border-radius:12px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15),0 2px 4px rgba(0,0,0,.25)}
+.lsw.tb i{width:40px;height:54px;border-radius:7px}
+.lsw.on i{box-shadow:0 0 0 3px #fff,0 0 0 6px #e3231a,0 3px 8px rgba(0,0,0,.4)}
+.lsw.on{color:#c62828}
 .card:has(.poolw){width:1080px;max-width:calc(100% - 20px)}
 .pwall{display:flex;flex-wrap:wrap;gap:8px 3px;margin-top:10px;--w:38px}
 .pw{padding:2px;border-radius:6px}
@@ -534,7 +541,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 @media (prefers-reduced-motion:reduce){.rvi .t.last,#hand .t.drawn::before,#felt.shake{animation:none}}
 
 /* 立體牌桌：桌面往後傾（每個人都從自己的位子看）；桌上的牌一律往畫面下方長出厚度，別家的手牌往上立起來 */
-#felt{background:radial-gradient(ellipse at 50% 55%,#1f9a92 0%,#137a73 45%,#0b5a55 100%)!important}
+#felt{background:radial-gradient(ellipse at 50% 55%,var(--felt1,#1f9a92) 0%,var(--felt2,#137a73) 45%,var(--felt3,#0b5a55) 100%)!important}
 #board{transform:perspective(1000px) rotateX(30deg) scale(1);transform-origin:50% 72%}
 #board .rvi .t,#board .edge .t{--th:.04}
 #board .rvi .t{margin-bottom:13px}#board .p1 .rvi .t,#board .p3 .rvi .t{margin-bottom:2px}
@@ -2449,6 +2456,7 @@ function showHome(msg = '') {
   </div>
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
+    <button class="lsm" data-act="looks">外觀設定</button>
     <button class="lsm" data-act="replays">歷史紀錄</button>
   </div>
   <div id="tables"></div>
@@ -2900,8 +2908,42 @@ function fit() {
   st.style.transform = port ? `translate(${Wd}px,0) rotate(90deg) scale(${s})` : `translate(${il}px,${it}px) scale(${s})`;
 }
 
+// ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
+const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
+const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)']];
+const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') || '{}'); } catch (e) { return {}; } })();
+const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
+const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
+function lookBack3() { return lookB()[4]; }
+function applyLook() {
+  if (HEADLESS) return;
+  const d = document.documentElement.style, f = lookF(), b = lookB();
+  d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
+  d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]);
+  try { localStorage.setItem('mj2_look', JSON.stringify(LOOK)); } catch (e) { }
+  try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
+}
+function lookSettings() {
+  return new Promise(done => {
+    const draw = () => {
+      $('card').innerHTML = `<div class="setp"><h2>外觀設定</h2>
+        <div class="srow2" style="display:block"><span class="lb">桌布顏色</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
+        <div class="srow2" style="display:block"><span class="lb">牌背顏色</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
+        <p class="note">只會改這支手機的畫面，其他人看到的不受影響。</p>
+        <div class="btns"><button type="button" data-done="1">完成</button></div></div>`;
+    };
+    draw(); $('modal').className = 'open';
+    $('card').onclick = e => {
+      const b = e.target.closest('[data-felt],[data-back],[data-done]'); if (!b) return;
+      if (b.dataset.done) { $('modal').className = ''; $('card').onclick = null; done(); return; }
+      if (b.dataset.felt) LOOK.felt = b.dataset.felt;
+      if (b.dataset.back) LOOK.back = b.dataset.back;
+      applyLook(); draw();
+    };
+  });
+}
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203232437';
+const BUILD_ID = '20261203233404';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2913,6 +2955,7 @@ async function checkUpdate() {
 }
 function updMaybe() { if (updWant && MODE === 'home' && !document.hidden) { updWant = false; location.reload(); } }
 function boot() {
+  applyLook();
   setTimeout(checkUpdate, 2500); setInterval(updMaybe, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   buildFaces(); try { if (!/[?&]flat\b/.test(location.search)) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
@@ -2935,6 +2978,7 @@ function boot() {
     if (act === 'resume') { const s = lsGet(SOLO_KEY, null); if (s) { MODE = 'solo'; myKey = 'local'; G = unpack(s); busyUntil = 0; aiAt = 0; hideScreen(); render(); } return; }
     if (act === 'create') return showSetup('create');
     if (act === 'help') return showModal(HELP(), ['知道了']);
+    if (act === 'looks') return lookSettings();
     if (act === 'sharecode' && G) {
       const link = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : location.origin + location.pathname, txt = `來打麻將！房號 ${G.code}\n${link}`;
       try { if (navigator.share) { await navigator.share({ title: '台灣十六張麻將', text: txt }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -3031,10 +3075,11 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男女聲・速度</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男聲・女聲</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
+    if (i === 4) { await lookSettings(); return; }
     if (i === 3) { if (online) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(); } showHome(); }
   };
   addEventListener('keydown', e => {
@@ -3171,14 +3216,14 @@ const R3D = (() => {
   const FS = `#version 300 es
   precision highp float;
   in vec3 vW; in vec3 vN; in vec3 vL; in vec4 vX; in vec4 vLS;
-  uniform sampler2D uTex; uniform highp sampler2D uSh; uniform vec3 uHalf; uniform float uSplit; uniform int uMode; uniform float uTime; uniform vec3 uLd; uniform vec3 uEye;
+  uniform sampler2D uTex; uniform highp sampler2D uSh; uniform vec3 uBack; uniform vec3 uHalf; uniform float uSplit; uniform int uMode; uniform float uTime; uniform vec3 uLd; uniform vec3 uEye;
   out vec4 o;
   float shadow(){ vec3 p=vLS.xyz/vLS.w*.5+.5; if(p.x<0.||p.x>1.||p.y<0.||p.y>1.) return 0.; float s=0.; vec2 ts=1./vec2(textureSize(uSh,0));
     for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){ float d=texture(uSh,p.xy+vec2(i,j)*ts).r; s+= (p.z-.0015>d)?1.:0.; } return s/9.; }
   void main(){
     vec3 N=normalize(vN); vec3 base; float sp=.3; float shin=50.;
     if(uMode==0){
-      base = vL.z>uSplit ? vec3(.975,.965,.93) : vec3(.10,.58,.31);
+      base = vL.z>uSplit ? vec3(.975,.965,.93) : uBack;
       if(vL.z<=uSplit){ sp=.22; shin=36.; }
       float fx=uHalf.x*.9, fy=uHalf.y*.92;
       if(vX.x>=0. && vL.z>uHalf.z-.03 && abs(vL.x)<fx && abs(vL.y)<fy){
@@ -3416,7 +3461,7 @@ const R3D = (() => {
     gl.useProgram(prog);
     const U = n => gl.getUniformLocation(prog, n);
     gl.uniformMatrix4fv(U('uVP'), false, VP); gl.uniformMatrix4fv(U('uLVP'), false, LVP); gl.uniform1i(U('uSh'), 1); gl.uniform1i(U('uTex'), 0);
-    gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform1f(U('uTime'), performance.now() / 1000);
+    gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform3fv(U('uBack'), lookBack3()); gl.uniform1f(U('uTime'), performance.now() / 1000);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.uniform1i(U('uMode'), 1); gl.uniform3f(U('uHalf'), 1.6, 1.6, .26); gl.uniform1f(U('uSplit'), -9);
     gl.bindVertexArray(cmpGeo.main.vao); gl.drawElementsInstanced(gl.TRIANGLES, cmpGeo.main.n, gl.UNSIGNED_SHORT, 0, 1);
