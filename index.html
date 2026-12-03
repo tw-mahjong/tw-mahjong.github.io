@@ -473,6 +473,11 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .card .btns.grid button small{font:500 12px/1.1 "Noto Sans TC",sans-serif;color:#7a6440}
 .card .btns.grid button:last-child{background:linear-gradient(#22a063,#14653f);color:#fff;box-shadow:0 2px 0 #0b4a2c}
 .card .btns.grid button:last-child small{color:#d6f5e4}
+/* 聽牌提示標籤 */
+#hand .t .tn{position:absolute;z-index:3;left:50%;top:calc(var(--w)*-.32);transform:translateX(-50%);font:900 calc(var(--w)*.26)/1 "Noto Sans TC",sans-serif;font-style:normal;color:#fff;background:linear-gradient(#ff6a3d,#d3290f);padding:3px 6px 3px 5px;border-radius:9px;white-space:nowrap;box-shadow:0 2px 4px rgba(0,0,0,.5),0 0 0 1.5px #ffd76a;pointer-events:none}
+#hand .t .tn b{margin-left:2px;color:#ffe45c}
+#hand .t .tn.zero{background:linear-gradient(#8a8a8a,#5a5a5a);box-shadow:0 2px 4px rgba(0,0,0,.5)}
+#hand .t.sel .tn{top:calc(var(--w)*-.36)}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -1866,6 +1871,14 @@ function visibleFor(s) {
   G.players.forEach((pl, i) => { pl.river.forEach(add); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s && !eye) return; m.tiles.forEach(add); }); if (i === s || eye) pl.hand.forEach(add); });
   return c;
 }
+function tingHints(s) {   // 每一種手牌：打掉它之後聽哪些牌、總共還剩幾張
+  const pl = G.players[s], mc = pl.melds.length, vis = visibleFor(s), out = new Map();
+  for (const k of new Set(pl.hand)) {
+    const w = waitsOf(removeOne(pl.hand, k), mc); if (!w.length) continue;
+    out.set(k, w.reduce((a, t) => a + Math.max(0, 4 - vis[t]), 0));
+  }
+  return out;
+}
 function waitsHTML(hand, mc, s) {
   const w = waitsOf(hand, mc); if (!w.length) return '';
   const vis = visibleFor(s);
@@ -2007,7 +2020,9 @@ function drawTable(rep) {
     setH($('hand'), html);
   } else {
     const old = D && D.sortNow ? new Map([...document.querySelectorAll('#hand [data-did]')].map(e => [e.dataset.did, e.getBoundingClientRect()])) : null;
-    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid' : '')).replace('<div class="t', `<div data-i="${i}" class="t`)).join(''));
+    // 聽牌提示：輪到自己出牌時，打出哪幾張就會聽牌，牌上標「聽」和能胡的總張數
+    const tingMap = (!rep && turn && s0 >= 0 && !G.players[s0].ting) ? tingHints(s0) : null;
+    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}">聽<b>${n}</b></i></div>`); } return h; }).join(''));
     if (old) {   // 整理手牌：每張牌從抓進來的位置滑到排好的位置
       D.sortNow = false; try { clack(.5, 1.4); } catch (e) { }
       for (const el of document.querySelectorAll('#hand [data-i]')) {
