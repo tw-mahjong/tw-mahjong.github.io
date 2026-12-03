@@ -1,0 +1,10 @@
+// Cloudflare 雲端裁判的部署設定（GitHub 推上來後 Cloudflare 自動部署）
+{
+  "name": "mj",
+  "main": "server/dist/worker.js",
+  "compatibility_date": "2025-06-01",
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "vars": { "ALLOW_ORIGINS": "https://tw-mahjong.github.io" },
+  "observability": { "enabled": true }
+}
