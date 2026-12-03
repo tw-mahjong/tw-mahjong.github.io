@@ -50,8 +50,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .p1 .t.back{background:linear-gradient(270deg,#1f8a57 0,#1f8a57 calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
 .p3 .t.back{background:linear-gradient(90deg,#1f8a57 0,#1f8a57 calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
 .p1 .rvi,.p3 .rvi{width:312px}
-#edge2 .edgei{top:calc(var(--bh,602px)/2 - 40px);--w:26px}
-#edge1 .edgei,#edge3 .edgei{top:calc(var(--fw,1280px)/2 - 196px);--w:24px}
+#edge2 .edgei{top:calc(var(--bh,602px)/2 - 40px);--w:38px}
+#edge1 .edgei,#edge3 .edgei{top:calc(var(--fw,1280px)/2 - 196px);--w:32px}
 #edge1 .edgei{transform:translateX(calc(-50% - 24px))}#edge3 .edgei{transform:translateX(calc(-50% - 14px))}
 #wmark{position:absolute;left:50%;top:calc(50% + 96px);transform:translateX(-50%);font:900 46px/1 "Noto Serif TC",serif;letter-spacing:.18em;color:rgba(0,0,0,.16);text-shadow:0 1px 0 rgba(255,255,255,.08);pointer-events:none;white-space:nowrap;z-index:0}
 #windtx{position:absolute;left:calc(50% + 86px);top:calc(50% - 18px);font:900 30px/1 "Noto Serif TC",serif;color:rgba(255,255,255,.55);text-shadow:0 2px 4px rgba(0,0,0,.3);pointer-events:none;white-space:nowrap;letter-spacing:.06em}
@@ -91,7 +91,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .sb svg{width:28px;height:28px;flex:none}
 .sb.on{background:linear-gradient(#f3cf55,#c99a1c);color:#3a2600}
 /* 自己 */
-#handRow{position:absolute;left:128px;right:16px;bottom:0;height:150px;display:flex;align-items:flex-end;justify-content:center;gap:16px;padding-bottom:6px}
+#handRow{position:absolute;left:14px;right:16px;bottom:0;height:150px;display:flex;align-items:flex-end;justify-content:center;gap:16px;padding-bottom:6px}
 #myMelds{display:flex;gap:8px;--w:calc(var(--hw,54px)*.74);align-items:flex-end}
 #hand{display:flex;align-items:flex-end;gap:1px;--w:var(--hw,54px)}
 #handRow.hasmeld #hand{--w:calc(var(--hw,54px)*.92)}
@@ -342,8 +342,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #stage.compact #av3{top:226px}
 #stage.compact #av1{top:330px}
 #stage.compact #av2{right:206px}
-#stage.compact #edge1 .edgei,#stage.compact #edge3 .edgei{--w:22px}
-#stage.compact #edge2 .edgei{--w:24px}
+#stage.compact #edge1 .edgei,#stage.compact #edge3 .edgei{--w:28px}
+#stage.compact #edge2 .edgei{--w:36px}
 #stage.compact .avb{width:100px;height:100px}
 #stage.compact .face span{font-size:46px}
 #stage.compact #infoBox{padding:6px 6px}
@@ -2595,7 +2595,7 @@ function fit() {
   st.style.setProperty('--il', '0px'); st.style.setProperty('--ir', '0px');
   st.style.setProperty('--fw', fw + 'px'); st.style.setProperty('--bh', bh + 'px'); UI.fw = fw; UI.bh = bh; UI.sw = SW;
   if (G && G.players && MODE !== 'home') setTimeout(render, 0);
-  st.style.setProperty('--hw', Math.min(84, Math.floor((SW - (H0 < 720 ? 250 : 170)) / 17.4)) + 'px');
+  st.style.setProperty('--hw', Math.min(84, Math.floor((SW - (H0 < 720 ? 120 : 150)) / 17.4)) + 'px');
   st.style.transform = port ? `translate(${Wd}px,0) rotate(90deg) scale(${s})` : `translate(${il}px,${it}px) scale(${s})`;
 }
 
