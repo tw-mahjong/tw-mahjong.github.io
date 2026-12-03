@@ -680,6 +680,7 @@ function srvRoom(code, createCfg) {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => sendRaw({ t: 'ping' }), 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
+      else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
     };
@@ -696,7 +697,8 @@ function srvRoom(code, createCfg) {
     leave: async () => { closed = true; clearTimeout(timer); clearInterval(api.hb); try { ws && ws.close(); } catch (e) { } },
     connected: () => !!ws && ws.readyState === 1,
     wake: () => { if (!closed && (!ws || ws.readyState > 1)) { tries = 0; open(); } },   // 從背景切回來：馬上重連
-    getRec: k => sendRaw({ t: 'rec', k })
+    getRec: k => sendRaw({ t: 'rec', k }),
+    sendProp: (to, kind) => sendRaw({ t: 'prop', to, kind })
   };
   open();
   return api;
@@ -2208,9 +2210,70 @@ function fit() {
   st.style.transform = port ? `translate(${Wd}px,0) rotate(90deg) scale(${s})` : `translate(${il}px,${it}px) scale(${s})`;
 }
 
+// ---- 互動小道具：點對手頭像，丟玫瑰／番茄／炸彈（線上四家都看得到） ----
+const PROPS = [['rose', '🌹', '送花'], ['tomato', '🍅', '番茄'], ['bomb', '💣', '炸彈']];
+let propCool = 0;
+function stageXY(el) {
+  const st = $('stage'), sr = st.getBoundingClientRect(), k = sr.width / st.offsetWidth, r = el.getBoundingClientRect();
+  return [(r.left + r.width / 2 - sr.left) / k, (r.top + r.height / 2 - sr.top) / k];
+}
+function avEl(seat) { const r = (seat - Math.max(0, mySeat()) + 4) % 4, a = $('av' + r); return a && (a.querySelector('.avb') || a); }
+function propPick(r) {
+  const view = Math.max(0, mySeat()), to = (view + r) % 4;
+  let box = $('propPick'); if (!box) { box = document.createElement('div'); box.id = 'propPick'; $('stage').appendChild(box); }
+  const el = avEl(to); if (!el) return;
+  const [x, y] = stageXY(el);
+  box.innerHTML = `<div class="pp-name">${esc(nameOf(to))}</div><div class="pp-row">${PROPS.map(([k, e, n]) => `<button type="button" data-prop="${k}"><i>${e}</i><small>${n}</small></button>`).join('')}</div>`;
+  box.style.left = Math.max(150, Math.min($('stage').offsetWidth - 150, x)) + 'px';
+  box.style.top = (r === 2 ? y + 70 : y - 10) + 'px';
+  box.className = 'on' + (r === 2 ? ' below' : '');
+  box.onclick = e => {
+    const b = e.target.closest('[data-prop]'); if (!b) return;
+    box.className = '';
+    if (now() < propCool) return; propCool = now() + 1500;
+    const me = mySeat(); if (me < 0) return;
+    if (troom && troom.srv && troom.sendProp) troom.sendProp(to, b.dataset.prop);
+    else { propFly(me, to, b.dataset.prop); if (MODE === 'solo' && G.seats[to] && G.seats[to].type === 'ai' && Math.random() < .35) setTimeout(() => propFly(to, me, PROPS[Math.floor(Math.random() * 3)][0]), 1600 + Math.random() * 900); }
+  };
+  clearTimeout(propPick.t); propPick.t = setTimeout(() => { box.className = ''; }, 4000);
+}
+function propRecv(m) { if (!G || !G.players) return; if ([m.from, m.to].every(x => x >= 0 && x < 4) && PROPS.some(p => p[0] === m.kind)) propFly(m.from, m.to, m.kind); }
+function propFly(from, to, kind) {
+  const a = avEl(from), b = avEl(to), st = $('stage'); if (!a || !b || !st) return;
+  const P = PROPS.find(p => p[0] === kind); if (!P) return;
+  const [x1, y1] = stageXY(a), [x2, y2] = stageXY(b);
+  const f = document.createElement('div'); f.className = 'pfly'; f.textContent = P[1]; st.appendChild(f);
+  const mx = (x1 + x2) / 2, my = Math.max(40, Math.min(y1, y2) - 120 - Math.abs(x2 - x1) * .08);
+  const anim = f.animate([
+    { transform: `translate(${x1}px,${y1}px) translate(-50%,-50%) rotate(0deg) scale(.8)` },
+    { transform: `translate(${mx}px,${my}px) translate(-50%,-50%) rotate(${kind === 'rose' ? 0 : 360}deg) scale(1.3)` },
+    { transform: `translate(${x2}px,${y2}px) translate(-50%,-50%) rotate(${kind === 'rose' ? 0 : 720}deg) scale(1)` }
+  ], { duration: 700, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'forwards' });
+  try { tones([660, 880], .08, 'sine', .08, .05); } catch (e) { }
+  anim.onfinish = () => {
+    f.remove();
+    const hit = document.createElement('div'); hit.className = 'phit ' + kind; hit.style.left = x2 + 'px'; hit.style.top = y2 + 'px';
+    if (kind === 'rose') hit.innerHTML = '<b>🌹</b>' + [0, 1, 2, 3, 4, 5].map(i => `<i style="--dx:${(i - 2.5) * 22}px;--d:${i * 60}ms">💗</i>`).join('');
+    if (kind === 'tomato') hit.innerHTML = '<s></s><b>🍅</b>';
+    if (kind === 'bomb') hit.innerHTML = '<s></s><b>💥</b>';
+    st.appendChild(hit); setTimeout(() => hit.remove(), 1800);
+    if (kind === 'bomb') { b.classList.remove('pshake'); void b.offsetWidth; b.classList.add('pshake'); setTimeout(() => b.classList.remove('pshake'), 700); }
+    try {
+      if (kind === 'rose') tones([784, 988, 1175, 1568], .14, 'sine', .14, .08);
+      else if (kind === 'tomato') { clack(1, .55); clack(.6, .4); }
+      else { tones([110, 82, 65], .25, 'sawtooth', .22, .06); clack(1, .3); }
+    } catch (e) { }
+  };
+}
+if (!HEADLESS) document.addEventListener('click', e => {
+  const av = e.target.closest('#av1,#av2,#av3');
+  if (!av || !G || !G.players || G.phase === 'lobby' || UI.replay || mySeat() < 0) return;
+  if (MODE === 'client' && !(troom && troom.srv)) return;
+  propPick(+av.id.slice(2));
+});
 // ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
 const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
-const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)']];
+const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none', '#7be3b3'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)', '#8fc3ff'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)', '#ff9b8f'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)', '#ffe08a'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)', '#d2a8ff'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)', '#8a8e95']];
 const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') || '{}'); } catch (e) { return {}; } })();
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
@@ -2219,7 +2282,7 @@ function applyLook() {
   if (HEADLESS) return;
   const d = document.documentElement.style, f = lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
-  d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]);
+  d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]); d.setProperty('--bkHi', b[6]);
   try { localStorage.setItem('mj2_look', JSON.stringify(LOOK)); } catch (e) { }
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
@@ -2243,7 +2306,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203233404';
+const BUILD_ID = '20261203234533';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2987,6 +3050,14 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
   send(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) { } }
+  prop(s, m) {
+    const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
+    const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb'].includes(m.kind)) return;
+    const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
+    const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
+    for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }
+  }
   async onMsg(id, data) {
     const s = this.socks.get(id); if (!s) return;
     if (typeof data !== 'string' || data.length > 16000) return;
@@ -3009,6 +3080,7 @@ export class Room {
       const fr = this.frames[m.k];
       if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
     }
+    if (m.t === 'prop') this.prop(s, m);   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
   }
   async hello(s, m) {
