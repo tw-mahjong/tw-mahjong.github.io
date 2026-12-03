@@ -1832,7 +1832,10 @@ function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.
 function myWait() { const w = G.wait, s = mySeat(); return w && s >= 0 && w.seats.includes(s) && !w.ans[s] && !myAns[w.id] ? w : null; }
 function visibleFor(s) {
   const c = new Array(34).fill(0);
-  G.players.forEach((pl, i) => { pl.river.forEach(t => c[t]++); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s) return; m.tiles.forEach(t => c[t]++); }); if (i === s) pl.hand.forEach(t => c[t]++); });
+  // 報了眼牌的人看得到四家的手牌（含暗槓），剩幾張就把別人手上的也扣掉
+  const eye = s >= 0 && G.players[s] && G.players[s].ting === 'eye';
+  const add = t => { if (t >= 0 && t < 34) c[t]++; };
+  G.players.forEach((pl, i) => { pl.river.forEach(add); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s && !eye) return; m.tiles.forEach(add); }); if (i === s || eye) pl.hand.forEach(add); });
   return c;
 }
 function waitsHTML(hand, mc, s) {
