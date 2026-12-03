@@ -2023,7 +2023,7 @@ function renderResult() {
     const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
@@ -2407,10 +2407,13 @@ function showModal(html, buttons, list = false) {
   });
 }
 function poolHTML() {
-  const s = mySeat(), vis = visibleFor(s);
+  // 一局結束時：四家的牌都打開了，算出來的就是牌牆裡剩下、沒人摸到的牌
+  const end = G.phase === 'result' || G.phase === 'over', s = mySeat();
+  let vis = visibleFor(s);
+  if (end) { vis = new Array(34).fill(0); G.players.forEach(pl => { pl.river.forEach(t => vis[t]++); pl.melds.forEach(m => m.tiles.forEach(t => { if (t >= 0 && t < 34) vis[t]++; })); pl.hand.forEach(t => { if (t >= 0 && t < 34) vis[t]++; }); }); }
   const cell = k => `<div class="pc">${tileHTML(k)}<b class="${4 - vis[k] === 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
   const rows = [[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="prow">${Array.from({ length: b - a }, (_, i) => cell(a + i)).join('')}</div>`).join('');
-  return `<h2>牌庫</h2><p class="sub">每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。</p>${rows}`;
+  return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
 
 /* ---------- 版面縮放：固定 1280×720 橫式，直式手機自動轉向 ---------- */
@@ -2500,6 +2503,7 @@ function boot() {
     if (act === 'replay') startReplay(b.dataset.k);
     if (act === 'replays') { if (G && G.mid && G.phase === 'over') histDetail(G.mid); else histList(); }
     if (act === 'shot' || act === 'share') overShot(act === 'share');
+    if (act === 'pool' && G && G.players) { showModal(poolHTML(), ['關閉']); return; }
     if (act === 'peek' || act === 'unpeek') { UI.peek = act === 'peek'; $('rp')._h = ''; render(); }
     if (act === 'again' && MODE === 'client' && G.server && troom) { UI.again = G.mid; troom.presence({ again: G.mid }).catch(() => { }); $('rp')._h = ''; render(); }
     if (act === 'again' && MODE !== 'client') { if (G.server) { mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); } else { const seats = G.seats; newMatch(G.cfg, seats); busyUntil = 0; commit(); } }
