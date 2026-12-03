@@ -23,8 +23,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .t{--th:.18;position:relative;display:inline-block;flex:none;width:var(--w,40px);height:calc(var(--w,40px)*(1.32 + var(--th)));border-radius:calc(var(--w,40px)*.15);background:linear-gradient(180deg,#f6f6f2 0,#d9d9d2 calc(100% - var(--w,40px)*var(--th)*.6),#45bf7f calc(100% - var(--w,40px)*var(--th)*.6),#25945c calc(100% - 3px),#145f3a 100%);box-shadow:0 calc(var(--w,40px)*.08) calc(var(--w,40px)*.14) rgba(0,0,0,.42),inset 0 0 0 1px rgba(0,0,0,.1);margin:0}
 .t::after{content:"";position:absolute;left:0;right:0;top:0;height:calc(var(--w,40px)*1.32);border-radius:inherit;background-color:#fbfbf8;background-position:center;background-repeat:no-repeat;background-size:100% 100%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),inset 0 2px 0 rgba(255,255,255,.95),inset 0 calc(var(--w,40px)*-.05) calc(var(--w,40px)*.07) rgba(120,100,60,.13),0 1px 1px rgba(0,0,0,.18)}
 #hand .t{--th:.3}
-.t.back{background:linear-gradient(180deg,#1f8a57 0,#1f8a57 calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
-.t.back::after{background:linear-gradient(170deg,#7be3b3,#33a872 45%,#1e8354);box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),inset 0 3px 0 rgba(255,255,255,.35),inset 0 -3px 5px rgba(0,0,0,.15)}
+.t.back{background:linear-gradient(180deg,var(--bkD,#1f8a57) 0,var(--bkD,#1f8a57) calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
+.t.back::after{background:linear-gradient(170deg,var(--bkHi,#7be3b3),var(--bkL,#33a872) 45%,var(--bkD,#1e8354));box-shadow:inset 0 0 0 1px rgba(255,255,255,.3),inset 0 3px 0 rgba(255,255,255,.35),inset 0 -3px 5px rgba(0,0,0,.15)}
 .t.hl{box-shadow:0 0 0 3px var(--red),0 calc(var(--w,40px)*.08) calc(var(--w,40px)*.14) rgba(0,0,0,.42)}
 .meld{display:flex;gap:1px}
 /* 牌桌 */
@@ -48,8 +48,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .p1 .t::after{left:auto;right:0}.p3 .t::after{right:auto;left:0}
 .p1 .t{background:linear-gradient(270deg,#f6f6f2 0,#d9d9d2 calc(100% - var(--w,40px)*var(--th)*.6),#45bf7f calc(100% - var(--w,40px)*var(--th)*.6),#145f3a 100%)}
 .p3 .t{background:linear-gradient(90deg,#f6f6f2 0,#d9d9d2 calc(100% - var(--w,40px)*var(--th)*.6),#45bf7f calc(100% - var(--w,40px)*var(--th)*.6),#145f3a 100%)}
-.p1 .t.back{background:linear-gradient(270deg,#1f8a57 0,#1f8a57 calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
-.p3 .t.back{background:linear-gradient(90deg,#1f8a57 0,#1f8a57 calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
+.p1 .t.back{background:linear-gradient(270deg,var(--bkD,#1f8a57) 0,var(--bkD,#1f8a57) calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
+.p3 .t.back{background:linear-gradient(90deg,var(--bkD,#1f8a57) 0,var(--bkD,#1f8a57) calc(100% - var(--w,40px)*var(--th)*.85),#f4efde calc(100% - var(--w,40px)*var(--th)*.85),#d9d1b8 100%)}
 .p1 .rvi,.p3 .rvi{width:312px}
 #edge2 .edgei{top:calc(var(--bh,602px)/2 - 40px);--w:38px}
 #edge1 .edgei,#edge3 .edgei{top:calc(var(--fw,1280px)/2 - 196px);--w:32px}
@@ -491,7 +491,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #r3dmk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #r3dmk .ma{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px}
 #stage:not(.r3d) #r3dmk{display:none}
-.t.back{filter:var(--bkF,none)}
+#board .eh .t.back{filter:var(--bkF,none)!important}
 .swr{display:flex;flex-wrap:wrap;gap:12px;padding:8px 2px 4px}
 .lsw{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;cursor:pointer;font:700 14px/1 "Noto Sans TC",sans-serif;color:#3a2a14;padding:0}
 .lsw i{display:block;width:60px;height:46px;border-radius:12px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15),0 2px 4px rgba(0,0,0,.25)}
@@ -2910,7 +2910,7 @@ function fit() {
 
 // ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
 const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
-const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)']];
+const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none', '#7be3b3'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)', '#8fc3ff'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)', '#ff9b8f'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)', '#ffe08a'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)', '#d2a8ff'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)', '#8a8e95']];
 const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') || '{}'); } catch (e) { return {}; } })();
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
@@ -2919,7 +2919,7 @@ function applyLook() {
   if (HEADLESS) return;
   const d = document.documentElement.style, f = lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
-  d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]);
+  d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]); d.setProperty('--bkHi', b[6]);
   try { localStorage.setItem('mj2_look', JSON.stringify(LOOK)); } catch (e) { }
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
@@ -2943,7 +2943,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203233404';
+const BUILD_ID = '20261203234126';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
