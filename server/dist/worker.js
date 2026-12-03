@@ -236,7 +236,12 @@ function startHand() {
   G.players.forEach(pl => sortH(pl.hand));
   G.phase = 'flower';
 }
-function fx(seat, text, sub = '') { G.fx = { n: ++G.fxn, seat, text, sub }; }
+// 特效／喊聲：同一瞬間連續發生的（例如 槓 之後馬上 補花）排成一串，前端依序播出，不會互相蓋掉
+function fx(seat, text, sub = '') {
+  const p = G.fx, t = now();
+  const q = p && p.t && t - p.t < 1500 ? [...(p.q || []).slice(-2), { n: p.n, seat: p.seat, text: p.text, sub: p.sub }] : [];
+  G.fx = { n: ++G.fxn, seat, text, sub, t, q };
+}
 function takeFlower(p, f) {
   const pl = G.players[p]; pl.flowers.push(f); sortH(pl.flowers);
   for (let q = 0; q < 4; q++) if (q !== p && G.players[q].flowers.length === 7) return { special: 'qqy', winner: q, payer: p };
@@ -1294,7 +1299,10 @@ function render() {
   try { sfxState(); } catch (e) { }
   try { flyCheck(); } catch (e) { }
   renderResult();
-  if (G.fx && G.fx.n > UI.lastFx) { UI.lastFx = G.fx.n; const f = G.fx; toastShow(f.seat, f.text, f.sub); }
+  if (G.fx && G.fx.n > UI.lastFx) {
+    const f = G.fx, list = [...(f.q || []).filter(x => x.n > UI.lastFx), f]; UI.lastFx = f.n;
+    list.forEach((x, i) => { if (!i) toastShow(x.seat, x.text, x.sub); else setTimeout(() => { try { toastShow(x.seat, x.text, x.sub); } catch (e) { } }, i * 850); });
+  }
 }
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
@@ -1541,13 +1549,18 @@ function renderResult() {
     const rowW = s => {
       const n = (!r.draw && s === r.w) ? r.hand.length + r.flowers.length + 1 + r.melds.reduce((a, m) => a + m.tiles.length, 0) : G.players[s].hand.length + G.players[s].melds.reduce((a, m) => a + m.tiles.length, 0);
       const groups = (!r.draw && s === r.w) ? r.melds.length + 3 : G.players[s].melds.length + 1;
-      const area = (UI.sw || 1280) - 56 - 96 - 170 - 96 - 120 - 120 - 60 - 60 - groups * 6;
-      return Math.max(20, Math.min(46, Math.floor(area / n)));
+      const win = !r.draw && s === r.w;
+      const fl = win ? r.flowers.length : 0;
+      const area = (UI.sw || 1280) - 50 - 80 - 128 - 100 - 104 - 104 - 60 - 60 - groups * 6 - (win ? 12 : 0);
+      // 胡牌的人手牌大一點（花牌縮小、胡的那張放大 1.25 倍），其他三家固定比胡牌的人小一號
+      const wsz = Math.max(20, Math.min(50, Math.floor(area / (n - fl * .35 + .25))));
+      if (win || r.draw) return win ? wsz : Math.max(20, Math.min(40, Math.floor(area / n)));
+      return Math.max(20, Math.min(Math.floor(area / n), Math.round(rowW(r.w) * .92)));
     };
     const handOf = s => {
       if (!r.draw && s === r.w) {
         const rest = removeOne(r.hand, r.winTile);
-        return `${r.flowers.map(f => tileHTML(f)).join('')}${r.melds.map(md => meldHTML(md, true)).join('')}<div class="meld">${rest.map(k => tileHTML(k)).join('')}</div>${r.winTile != null ? `<div class="meld wint">${tileHTML(r.winTile, 'hl')}</div>` : ''}`;
+        return `${r.flowers.length ? `<div class="meld fl" style="--w:${Math.round(rowW(s) * .65)}px">${r.flowers.map(f => tileHTML(f)).join('')}</div>` : ''}${r.melds.map(md => meldHTML(md, true)).join('')}<div class="meld">${rest.map(k => tileHTML(k)).join('')}</div>${r.winTile != null ? `<div class="meld wint" style="--w:${Math.round(rowW(s) * 1.25)}px">${tileHTML(r.winTile, 'hl')}</div>` : ''}`;
       }
       const pl = G.players[s];
       return `${pl.melds.map(md => meldHTML(md, true)).join('')}<div class="meld">${pl.hand.map(k => tileHTML(k)).join('')}</div>`;
