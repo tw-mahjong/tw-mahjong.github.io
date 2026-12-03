@@ -396,6 +396,27 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .ab.wide{border-radius:60px!important}
 
 #bSpeed,#bAuto,#bPool{display:none!important}
+/* 立體牌桌：桌面往後傾（每個人都從自己的位子看）；桌上的牌一律往畫面下方長出厚度，別家的手牌往上立起來 */
+#felt{background:radial-gradient(ellipse at 50% 55%,#1f9a92 0%,#137a73 45%,#0b5a55 100%)!important}
+#board{transform:perspective(1000px) rotateX(32deg) scale(.98);transform-origin:50% 80%}
+#board .rvi .t,#board .edge .t{--th:.04}
+#board .rvi .t{margin-bottom:13px}#board .p1 .rvi .t,#board .p3 .rvi .t{margin-bottom:2px}
+#compass{filter:drop-shadow(0 14px 16px rgba(0,0,0,.55))}
+#board #river0 .rvi .t{box-shadow:0px 1px 0 #f1ecda,0px 2px 0 #f1ecda,0px 3px 0 #f1ecda,0px 4px 0 #ddd5bb,0px 5px 0 #ddd5bb,0px 6px 0 #ddd5bb,0px 7px 0 #3cb878,0px 8px 0 #3cb878,0px 9px 0 #3cb878,0px 10px 0 #3cb878,0px 11px 0 #1d8452,0px 12px 0 #1d8452,0px 13px 0 #1d8452,0px 16px 6px rgba(0,0,0,.5)}
+#board #river0 .rvi .t.last{box-shadow:0 0 0 3px var(--red),0px 1px 0 #f1ecda,0px 2px 0 #f1ecda,0px 3px 0 #f1ecda,0px 4px 0 #ddd5bb,0px 5px 0 #ddd5bb,0px 6px 0 #ddd5bb,0px 7px 0 #3cb878,0px 8px 0 #3cb878,0px 9px 0 #3cb878,0px 10px 0 #3cb878,0px 11px 0 #1d8452,0px 12px 0 #1d8452,0px 13px 0 #1d8452,0px 16px 6px rgba(0,0,0,.5)}
+#board #river1 .rvi .t{box-shadow:-1px 0px 0 #f1ecda,-2px 0px 0 #f1ecda,-3px 0px 0 #f1ecda,-4px 0px 0 #ddd5bb,-5px 0px 0 #ddd5bb,-6px 0px 0 #ddd5bb,-7px 0px 0 #3cb878,-8px 0px 0 #3cb878,-9px 0px 0 #3cb878,-10px 0px 0 #3cb878,-11px 0px 0 #1d8452,-12px 0px 0 #1d8452,-13px 0px 0 #1d8452,-16px 0px 6px rgba(0,0,0,.5)}
+#board #river1 .rvi .t.last{box-shadow:0 0 0 3px var(--red),-1px 0px 0 #f1ecda,-2px 0px 0 #f1ecda,-3px 0px 0 #f1ecda,-4px 0px 0 #ddd5bb,-5px 0px 0 #ddd5bb,-6px 0px 0 #ddd5bb,-7px 0px 0 #3cb878,-8px 0px 0 #3cb878,-9px 0px 0 #3cb878,-10px 0px 0 #3cb878,-11px 0px 0 #1d8452,-12px 0px 0 #1d8452,-13px 0px 0 #1d8452,-16px 0px 6px rgba(0,0,0,.5)}
+#board #river2 .rvi .t{box-shadow:0px -1px 0 #f1ecda,0px -2px 0 #f1ecda,0px -3px 0 #f1ecda,0px -4px 0 #ddd5bb,0px -5px 0 #ddd5bb,0px -6px 0 #ddd5bb,0px -7px 0 #3cb878,0px -8px 0 #3cb878,0px -9px 0 #3cb878,0px -10px 0 #3cb878,0px -11px 0 #1d8452,0px -12px 0 #1d8452,0px -13px 0 #1d8452,0px -16px 6px rgba(0,0,0,.5)}
+#board #river2 .rvi .t.last{box-shadow:0 0 0 3px var(--red),0px -1px 0 #f1ecda,0px -2px 0 #f1ecda,0px -3px 0 #f1ecda,0px -4px 0 #ddd5bb,0px -5px 0 #ddd5bb,0px -6px 0 #ddd5bb,0px -7px 0 #3cb878,0px -8px 0 #3cb878,0px -9px 0 #3cb878,0px -10px 0 #3cb878,0px -11px 0 #1d8452,0px -12px 0 #1d8452,0px -13px 0 #1d8452,0px -16px 6px rgba(0,0,0,.5)}
+#board #river3 .rvi .t{box-shadow:1px 0px 0 #f1ecda,2px 0px 0 #f1ecda,3px 0px 0 #f1ecda,4px 0px 0 #ddd5bb,5px 0px 0 #ddd5bb,6px 0px 0 #ddd5bb,7px 0px 0 #3cb878,8px 0px 0 #3cb878,9px 0px 0 #3cb878,10px 0px 0 #3cb878,11px 0px 0 #1d8452,12px 0px 0 #1d8452,13px 0px 0 #1d8452,16px 0px 6px rgba(0,0,0,.5)}
+#board #river3 .rvi .t.last{box-shadow:0 0 0 3px var(--red),1px 0px 0 #f1ecda,2px 0px 0 #f1ecda,3px 0px 0 #f1ecda,4px 0px 0 #ddd5bb,5px 0px 0 #ddd5bb,6px 0px 0 #ddd5bb,7px 0px 0 #3cb878,8px 0px 0 #3cb878,9px 0px 0 #3cb878,10px 0px 0 #3cb878,11px 0px 0 #1d8452,12px 0px 0 #1d8452,13px 0px 0 #1d8452,16px 0px 6px rgba(0,0,0,.5)}
+#board #edge1 .eh .t{box-shadow:0px 1px 0 #33ad6c,0px 2px 0 #33ad6c,0px 3px 0 #33ad6c,0px 4px 0 #228f58,0px 5px 0 #228f58,0px 6px 0 #228f58,0px 7px 0 #228f58,0px 8px 0 #228f58,0px 9px 0 #228f58,0px 10px 0 #228f58,0px 11px 0 #228f58,0px 12px 0 #ece6cf,0px 13px 0 #ece6cf,0px 14px 0 #ece6cf,0px 15px 0 #ece6cf,0px 16px 0 #ece6cf,0px 19px 7px rgba(0,0,0,.5)}
+#board #edge1 .meld .t{box-shadow:-1px 0px 0 #f1ecda,-2px 0px 0 #f1ecda,-3px 0px 0 #f1ecda,-4px 0px 0 #ddd5bb,-5px 0px 0 #ddd5bb,-6px 0px 0 #ddd5bb,-7px 0px 0 #3cb878,-8px 0px 0 #3cb878,-9px 0px 0 #3cb878,-10px 0px 0 #3cb878,-11px 0px 0 #1d8452,-12px 0px 0 #1d8452,-13px 0px 0 #1d8452,-16px 0px 6px rgba(0,0,0,.5)}
+#board #edge2 .eh .t{box-shadow:0px 1px 0 #33ad6c,0px 2px 0 #33ad6c,0px 3px 0 #33ad6c,0px 4px 0 #33ad6c,0px 5px 0 #228f58,0px 6px 0 #228f58,0px 7px 0 #228f58,0px 8px 0 #228f58,0px 9px 0 #228f58,0px 10px 0 #228f58,0px 11px 0 #228f58,0px 12px 0 #228f58,0px 13px 0 #228f58,0px 14px 0 #228f58,0px 15px 0 #ece6cf,0px 16px 0 #ece6cf,0px 17px 0 #ece6cf,0px 18px 0 #ece6cf,0px 21px 7px rgba(0,0,0,.5)}
+#board #edge2 .meld .t{box-shadow:0px -1px 0 #f1ecda,0px -2px 0 #f1ecda,0px -3px 0 #f1ecda,0px -4px 0 #ddd5bb,0px -5px 0 #ddd5bb,0px -6px 0 #ddd5bb,0px -7px 0 #3cb878,0px -8px 0 #3cb878,0px -9px 0 #3cb878,0px -10px 0 #3cb878,0px -11px 0 #1d8452,0px -12px 0 #1d8452,0px -13px 0 #1d8452,0px -16px 6px rgba(0,0,0,.5)}
+#board #edge3 .eh .t{box-shadow:0px 1px 0 #33ad6c,0px 2px 0 #33ad6c,0px 3px 0 #33ad6c,0px 4px 0 #228f58,0px 5px 0 #228f58,0px 6px 0 #228f58,0px 7px 0 #228f58,0px 8px 0 #228f58,0px 9px 0 #228f58,0px 10px 0 #228f58,0px 11px 0 #228f58,0px 12px 0 #ece6cf,0px 13px 0 #ece6cf,0px 14px 0 #ece6cf,0px 15px 0 #ece6cf,0px 16px 0 #ece6cf,0px 19px 7px rgba(0,0,0,.5)}
+#board #edge3 .meld .t{box-shadow:1px 0px 0 #f1ecda,2px 0px 0 #f1ecda,3px 0px 0 #f1ecda,4px 0px 0 #ddd5bb,5px 0px 0 #ddd5bb,6px 0px 0 #ddd5bb,7px 0px 0 #3cb878,8px 0px 0 #3cb878,9px 0px 0 #3cb878,10px 0px 0 #3cb878,11px 0px 0 #1d8452,12px 0px 0 #1d8452,13px 0px 0 #1d8452,16px 0px 6px rgba(0,0,0,.5)}
+
 #screen,#rp,#modal{left:calc(-1*var(--il,0px));right:calc(-1*var(--ir,0px))}
 @media (prefers-reduced-motion:reduce){#toast,#hand .t,.rvi .t.last{transition:none;animation:none}}
 
@@ -1707,7 +1728,7 @@ function riverFit(n, side) {
   const bh = UI.bh || 602, fw = UI.fw || 1280;
   const Hb = side ? Math.min(250, fw / 2 - 196 - 78 - 14) : bh / 2 - 40 - 78 - 12;
   const Wb = side ? Math.min(312, bh / 2 + 22) : Math.max(396, Math.min(560, fw / 2 - 170));
-  for (let w = 50; w >= 18; w--) {
+  for (let w = 38; w >= 18; w--) {   // 海底的牌比手牌小，有距離感
     const tw = side ? w * 1.18 : w, th = (side ? w * 1.32 : w * 1.5) + 2;
     const cols = Math.max(1, Math.floor((Wb + .5) / tw)), rows = Math.max(1, Math.ceil(n / cols));
     if (rows * th <= Hb) return { w, width: cols * tw + .5 };
