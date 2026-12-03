@@ -670,12 +670,12 @@ function srvRoom(code, createCfg) {
     };
     ws.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
+      if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => sendRaw({ t: 'ping' }), 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
       else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
     };
-    ws.onclose = () => { if (me !== ws) return; list = []; fire(); retry(); };
+    ws.onclose = () => { if (me !== ws) return; clearInterval(api.hb); list = []; fire(); retry(); };
     ws.onerror = () => { };
   }
   function retry() { if (closed) return; tries++; clearTimeout(timer); timer = setTimeout(open, Math.min(8000, 400 * tries)); }
@@ -685,7 +685,7 @@ function srvRoom(code, createCfg) {
     peers: () => [...list.map(x => ({ peer: x.by, by: x.by, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: x.presence || {} })), ...(key ? [{ peer: 'me', by: key, isMe: true, sameTab: true, kind: 'viewer', presence: mine }] : [])],
     onPeers: f => { subs.push(f); fire(); return () => { subs = subs.filter(x => x !== f); }; },
     join: async () => api,
-    leave: async () => { closed = true; clearTimeout(timer); try { ws && ws.close(); } catch (e) { } },
+    leave: async () => { closed = true; clearTimeout(timer); clearInterval(api.hb); try { ws && ws.close(); } catch (e) { } },
     connected: () => !!ws && ws.readyState === 1,
     wake: () => { if (!closed && (!ws || ws.readyState > 1)) { tries = 0; open(); } },   // 從背景切回來：馬上重連
     getRec: k => sendRaw({ t: 'rec', k })
@@ -897,7 +897,8 @@ function lobbySeats() {
   let changed = false;
   const present = troom.peers().filter(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.nick);
   const keys = new Set(present.map(peerKey));
-  G.seats.forEach((s, i) => { if (s && s.type === 'human' && s.key !== myKey && !keys.has(s.key)) { G.seats[i] = null; changed = true; } });
+  // 雲端主機：暫時斷線（切出畫面）不會離座，按「離開房間」才會讓出座位
+  if (!G.server) G.seats.forEach((s, i) => { if (s && s.type === 'human' && s.key !== myKey && !keys.has(s.key)) { G.seats[i] = null; changed = true; } });
   for (const p of present) {
     const k = peerKey(p);
     const s = G.seats.findIndex(x => x && x.key === k);
@@ -908,7 +909,7 @@ function lobbySeats() {
   if (changed) commit();
   // 主機模式：坐下的玩家全部按「準備」就自動開打（空位補電腦）
   const hs = G.seats.filter(x => x && x.type === 'human');
-  if (G.server && hs.length && hs.every(x => x.ready)) serverStart();
+  if (G.server && hs.length === 4 && hs.every(x => x.ready)) serverStart();
 }
 function serverStart() {
   const seats = G.seats.map((s, j) => s ? { ...s, ready: false } : { type: 'ai', nick: AINAMES[j] });
@@ -1033,6 +1034,7 @@ function becomeHost() {
 async function leaveRoom() {
   lsSet(ROOM_KEY, null); UI.server = false;
   if (room) room.presence({ table: null }).catch(() => { });
+  if (troom && troom.srv) { try { await troom.presence({ leave: true }); await new Promise(r => setTimeout(r, 250)); } catch (e) { } }
   if (troom) { try { await troom.leave(); } catch (e) { } }
   troom = null; UI.adv = '';
 }
@@ -1495,12 +1497,12 @@ function renderResult() {
 function showScreen(html) { const sc = $('screen'); setH(sc, html); sc.className = 'open'; }
 function hideScreen() { $('screen').className = ''; }
 function waitroomHTML() {
-  const host = MODE === 'host' || isOwner(), c = G.cfg;
+  const srv = !!(troom && troom.srv), host = MODE === 'host' || isOwner(), c = G.cfg, online = connectedKeys();
   const seatCard = (st, i) => {
-    if (!st) return `<div class="wcard empty"><span class="wwind">${W[i]}</span><div class="wav emp">？</div><div class="winfo"><b>等待加入…</b><small>空位</small></div>${host && (i > 0 || G.server) ? `<button class="wbtn" data-act="addai" data-s="${i}">加電腦</button>` : ''}</div>`;
+    if (!st) return `<div class="wcard empty"><span class="wwind">${W[i]}</span><div class="wav emp">？</div><div class="winfo"><b>等待加入…</b><small>空位</small></div>${host && !srv && (i > 0 || G.server) ? `<button class="wbtn" data-act="addai" data-s="${i}">加電腦</button>` : ''}</div>`;
     const chs = [...(st.nick || '？')], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
     const me = st.key === myKey, isHost = st.key && (st.key === G.host || st.key === G.owner);
-    const ready = (c.manual || G.server) && st.type === 'human' ? ((i === 0 && !G.server) || st.ready ? '<i class="wt ok">已準備</i>' : '<i class="wt">未準備</i>') : '';
+    const ready = srv ? (st.type === 'human' && !online.has(st.key) ? '<i class="wt">離線中</i>' : '') : (c.manual || G.server) && st.type === 'human' ? ((i === 0 && !G.server) || st.ready ? '<i class="wt ok">已準備</i>' : '<i class="wt">未準備</i>') : '';
     return `<div class="wcard ${me ? 'me' : ''}"><span class="wwind">${W[i]}</span>
       <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
       <div class="winfo"><b>${esc(st.nick)}</b><small>${st.type === 'ai' ? '<i class="wt ai">電腦</i>' : ''}${me ? '<i class="wt you">你</i>' : ''}${isHost && st.type === 'human' ? '<i class="wt host">房主</i>' : ''}${ready}</small></div>
@@ -1508,7 +1510,7 @@ function waitroomHTML() {
   };
   const humans = G.seats.filter(x => x && x.type === 'human').length;
   let main = '', note = '';
-  if (isOwner()) { main = `<button class="lbtn gold wgo" data-act="start">開始遊戲</button>`; note = '空位會補電腦。其他人按「準備」也會在全員準備好時自動開始。'; }
+  if (srv) { const full = humans === 4; main = isOwner() ? (full ? '<button class="lbtn gold wgo" data-act="start">開始遊戲</button>' : `<button class="lbtn gold wgo" disabled>等待玩家（${humans}／4）</button>`) : `<div class="wwait">${full ? '四人到齊，等房主開始…' : `等待玩家（${humans}／4）`}</div>`; note = '四個人到齊才能開始，不會補電腦。切出畫面不會離座，按「離開房間」才會讓出位子。'; }
   else if (G.server && !host) { main = `<button class="lbtn gold wgo" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button>`; note = '人到齊後大家都按「準備」就開始，空位補電腦。'; }
   else if (host) {
     main = G.cfg.manual && G.seats.some((x, j) => j > 0 && x && x.type === 'human' && !x.ready) ? '<button class="lbtn gold wgo" disabled>等待大家準備…</button>' : '<button class="lbtn gold wgo" data-act="start">開始遊戲</button>';
@@ -2206,7 +2208,7 @@ export class Room {
       peers() {
         const by = new Map();
         for (const [id, s] of self.socks) {
-          if (!s.key) continue;
+          if (!s.key || s.left) continue;
           const prev = by.get(s.key);
           const presence = { ...(prev ? prev.presence : {}), ...s.pres, nick: s.name, pic: s.pic || null };
           by.set(s.key, { peer: id, by: s.key, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence, updatedAt: Date.now() });
@@ -2242,7 +2244,7 @@ export class Room {
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     server.accept();
     const id = 's' + (++this.sid);
-    const s = { ws: server, key: '', name: '', pic: '', pres: {}, n: 0, t0: Date.now() };
+    const s = { ws: server, key: '', name: '', pic: '', pres: {}, n: 0, t0: Date.now(), last: Date.now() };
     this.socks.set(id, s);
     server.addEventListener('message', ev => this.onMsg(id, ev.data).catch(e => this.send(s, { t: 'err', e: 'server' })));
     const bye = () => { if (this.socks.delete(id)) this.changed(true); };
@@ -2254,13 +2256,17 @@ export class Room {
   async onMsg(id, data) {
     const s = this.socks.get(id); if (!s) return;
     if (typeof data !== 'string' || data.length > 16000) return;
-    if (++s.n > 4000) { try { s.ws.close(4008, 'too many'); } catch (e) { } return; }
+    s.last = Date.now();
+    if (++s.n > 20000) { try { s.ws.close(4008, 'too many'); } catch (e) { } return; }
     let m; try { m = JSON.parse(data); } catch (e) { return; }
     if (m.t === 'hello') return this.hello(s, m);
     if (!s.key) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
       const p = m.p;
-      for (const k of ['ans', 'ready', 'again', 'auto']) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
+      // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
+      const keys = ['ans', 'ready', 'again']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');
+      for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
+      if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
       this.changed(!!did);
     }
@@ -2289,8 +2295,22 @@ export class Room {
     s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
     this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
     try { await this.env.ROOM.get(this.env.ROOM.idFromName('user:' + s.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: this.code }) }); } catch (e) { }
-    if (!this.hk) this.hk = setInterval(() => { if (!this.socks.size) { clearInterval(this.hk); this.hk = 0; } this.changed(false); }, 5000);
+    if (!this.hk) this.hk = setInterval(() => {
+      // 手機切到背景、網路斷掉時連線可能不會馬上關閉：太久沒收到訊息就當作離線
+      const stale = +this.env.STALE_MS || 35000; let gone = false;
+      for (const [id, x] of this.socks) if (Date.now() - x.last > stale) { try { x.ws.close(4000, 'stale'); } catch (e) { } this.socks.delete(id); gone = true; }
+      if (!this.socks.size) { clearInterval(this.hk); this.hk = 0; }
+      this.changed(gone);
+    }, 5000);
     this.changed(true);
+  }
+  // 按「離開房間」：等待室裡才讓出座位（牌局中離開，座位保留、牌局等他回來）
+  leaveSeat(key) {
+    this.run(() => {
+      const G = M.G; if (!G || G.phase !== 'lobby') return;
+      const i = G.seats.findIndex(x => x && x.key === key); if (i >= 0) { G.seats[i] = null; G.seq++; }
+    });
+    for (const x of this.socks.values()) if (x.key === key) x.left = true;
   }
   ownerKey() {
     // 房主不在線上時，由在線上、坐最前面的玩家代理（只管等待室的設定）
@@ -2306,11 +2326,9 @@ export class Room {
     return this.run(() => {
       const G = M.G; if (!G || G.phase !== 'lobby') return;
       const i = +c.s;
-      const AIN = ['阿東', '阿南', '阿西', '阿北'];
-      if (c.op === 'addai' && i >= 0 && i < 4 && !G.seats[i]) { G.seats[i] = { type: 'ai', nick: AIN[i] }; G.seq++; }
-      if (c.op === 'rm' && i >= 0 && i < 4 && G.seats[i] && G.seats[i].type === 'ai') { G.seats[i] = null; G.seq++; M.lobbySeats(); }
-      if (c.op === 'start' && G.seats.some(x => x && x.type === 'human')) {
-        const seats = G.seats.map((x, j) => x ? { ...x, ready: false } : { type: 'ai', nick: AIN[j] });
+      // 線上不補電腦：四個真人到齊才能開始
+      if (c.op === 'start' && G.seats.filter(x => x && x.type === 'human').length === 4) {
+        const seats = G.seats.map(x => ({ ...x, ready: false }));
         M.newMatch(G.cfg, seats); M.G.seq++;
       }
       return true;
