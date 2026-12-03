@@ -439,6 +439,12 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .rrow.winner .rnum{box-shadow:inset 0 0 0 2px rgba(255,214,90,.55)!important}
 .rav,.rface{width:76px!important;height:76px!important}.rrow.winner .rav{transform:scale(1.1)}.rrow.winner .rname b{font-size:30px!important;color:#ffe27a!important}
 .rhand .wint{margin-left:12px}.rhand .wint .t{box-shadow:0 0 0 3px #ff3b30,0 0 14px rgba(255,80,60,.75)!important}
+/* 喊牌大字（碰 吃 槓 胡 自摸 補花…）：亮金漸層、黑體粗字、外發光 */
+#toast{font:900 80px/1 "Noto Sans TC","PingFang TC",sans-serif!important;letter-spacing:.04em;color:#ffe45c!important;background:linear-gradient(180deg,#fffbe0 0%,#ffe760 38%,#ffb21e 72%,#ff7a00 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:2.5px #5a1500!important;text-shadow:none!important;filter:drop-shadow(0 4px 0 #4a1000) drop-shadow(0 0 12px rgba(255,190,40,.85)) drop-shadow(0 0 26px rgba(255,120,0,.45))}
+#toast small{-webkit-text-fill-color:#fff;color:#fff;-webkit-text-stroke:0!important;font:800 24px/1.2 "Noto Sans TC",sans-serif;letter-spacing:.02em;filter:none;text-shadow:0 2px 4px #000,0 0 8px rgba(0,0,0,.8)!important}
+/* 莊：亮金色粗字 */
+.zhuang,.rz{font-family:"Noto Sans TC","PingFang TC",sans-serif!important;font-weight:900!important;color:#ffe45c!important;-webkit-text-stroke:1.5px #6a1400!important;text-shadow:0 2px 0 #6a1400,0 0 10px rgba(255,200,60,.9)!important}
+
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -562,13 +568,13 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .lianb{font-size:13px!important;padding:2px 8px!important;white-space:nowrap}
 .avf{--w:15px!important}
 #av0{left:16px!important;top:auto!important;bottom:150px!important}
-#av3{left:16px!important;top:216px!important}
+#av3{left:16px!important;top:150px!important}
 #av1{right:16px!important;left:auto!important;top:auto!important;bottom:150px!important}
 #av2{right:200px!important;top:10px!important;display:grid!important;grid-template-columns:84px auto!important;grid-template-rows:auto auto 1fr!important;column-gap:10px!important;width:auto!important}
 #av2 .avb{grid-row:1/4!important;grid-column:1!important;width:84px!important;height:84px!important}
 #av2 .scb{grid-column:2!important;width:84px!important;margin:0!important}
 #av2 .avt,#av2 .avf,#av2 .lianb{grid-column:2!important}
-#stage.compact #av0{bottom:128px!important}#stage.compact #av1{bottom:128px!important}#stage.compact #av3{top:200px!important}
+#stage.compact #av0{bottom:128px!important}#stage.compact #av1{bottom:128px!important}#stage.compact #av3{top:138px!important}
 #stage.compact .avb{width:78px!important;height:78px!important}#stage.compact .scb{width:78px!important}
 </style>
 </head>
