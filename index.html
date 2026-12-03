@@ -2839,7 +2839,21 @@ function fit() {
   st.style.transform = port ? `translate(${Wd}px,0) rotate(90deg) scale(${s})` : `translate(${il}px,${it}px) scale(${s})`;
 }
 
+// 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
+const BUILD_ID = '20261203221630';
+let updWant = false;
+async function checkUpdate() {
+  if (BUILD_ID.startsWith('__')) return;
+  try {
+    const t = await (await fetch(location.href, { cache: 'reload' })).text();
+    const m = t.match(/const BUILD_ID = '([^']+)'/);
+    if (m && m[1] !== BUILD_ID && !m[1].startsWith('__')) { updWant = true; updMaybe(); }
+  } catch (e) { }
+}
+function updMaybe() { if (updWant && MODE === 'home' && !document.hidden) { updWant = false; location.reload(); } }
 function boot() {
+  setTimeout(checkUpdate, 2500); setInterval(updMaybe, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   buildFaces(); try { if (!/[?&]flat\b/.test(location.search)) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
   // 切到別的 App 再回來（或轉向、網址列收合）時，畫面尺寸會晚一點才穩定：歸位捲動並重新排版幾次
   const refit = () => { try { scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) { } fit(); };
@@ -3039,8 +3053,9 @@ const R3D = (() => {
     }
     if (cone) {
       const P = v => { const o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) o[r] = VP[r] * v[0] + VP[4 + r] * v[1] + VP[8 + r] * v[2] + VP[12 + r]; return [(o[0] / o[3] * .5 + .5) * w, (.5 - o[1] / o[3] * .5) * h]; };
-      const [x1, y1] = P(cone.tip), [x2, y2] = P(cone.base), L = Math.max(26, Math.hypot(x2 - x1, y2 - y1)), a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
-      html += `<div class="cone" style="left:${x1.toFixed(1)}px;top:${y1.toFixed(1)}px;width:${L.toFixed(1)}px;height:${(L * .78).toFixed(1)}px;transform:rotate(${a.toFixed(1)}deg)"><i></i></div>`;
+      // 錐體固定大小（同鬥陣，四家都一樣大），只用 3D 位置決定擺哪裡、朝哪個方向
+      const [x1, y1] = P(cone.tip), [x2, y2] = P(cone.base), L = 40, a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      html += `<div class="cone" style="left:${x1.toFixed(1)}px;top:${y1.toFixed(1)}px;width:${L.toFixed(1)}px;height:${(L * .72).toFixed(1)}px;transform:rotate(${a.toFixed(1)}deg)"><i></i></div>`;
     }
     if (mkBox._h !== html) { mkBox._h = html; mkBox.innerHTML = html; }
   }
