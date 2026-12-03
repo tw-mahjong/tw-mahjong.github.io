@@ -111,6 +111,13 @@ async def main():
             for pg in pages:
                 bad, n = leaks(pg)
                 rec(bad == 0 and n > 0, f'{"房主" if pg is A else "玩家"} {pg.uid} 只收到自己的手牌', f'{n} 則牌局訊息，外洩 {bad} 則')
+            # 互動小道具：A 丟番茄給 B，四支手機都收到
+            for pg in pages: pg.frames_in.clear()
+            await A.evaluate(f"__T.troom().sendProp({seat_of[others[0].uid]}, 'tomato')"); await A.wait_for_timeout(1200)
+            got = sum(1 for pg in pages if any('"t":"prop"' in f and '"tomato"' in f for f in pg.frames_in))
+            rec(got == 4, '丟小道具：同桌四家都收到', f'{got}/4')
+            await A.evaluate(f"__T.troom().sendProp({seat_of[A.uid]}, 'bomb')"); await A.wait_for_timeout(800)
+            rec(not any('"bomb"' in f for f in others[0].frames_in), '不能丟給自己')
             # 手機畫面上的自己手牌 = 伺服器上的真實手牌（等抓牌動畫播完）
             await A.wait_for_timeout(5500)
             st = state(code)
