@@ -306,7 +306,7 @@ function claimOpts(q, k, from) {
 }
 const WAIT_MS = { turn: 30000, claim: 10000, rob: 10000, ready: 12000 };
 /* 公平：連線時每打出一張牌，不管有沒有人能吃碰胡，都固定等一樣久，別人看不出誰在考慮 */
-const CLAIM_WINDOW = 1500;
+const CLAIM_WINDOW = 450;   // 打出牌後等吃碰槓的最短時間（太長打起來不順）
 function mkWait(kind, seats, extra = {}) {
   const t = now();
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
@@ -387,7 +387,7 @@ function applyTurn(a) {
   const opts = {};
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
-  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 380; }
+  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 300; }
   // 先問能胡／碰／槓的人（能吃的也一起給），都不要了才問只能吃的下家
   const hi = seats.filter(q => opts[q].win || opts[q].pong || opts[q].gang);
   const lo = seats.filter(q => !hi.includes(q));
@@ -1172,7 +1172,7 @@ function riverFit(n, side) {
   const bh = UI.bh || 602, fw = UI.fw || 1280;
   const Hb = side ? Math.min(250, fw / 2 - 196 - 78 - 14) : bh / 2 - 40 - 78 - 12;
   const Wb = side ? Math.min(312, bh / 2 + 22) : Math.max(396, Math.min(560, fw / 2 - 170));
-  for (let w = 50; w >= 18; w--) {
+  for (let w = 42; w >= 18; w--) {   // 海底的牌比手牌小，有距離感
     const tw = side ? w * 1.18 : w, th = (side ? w * 1.32 : w * 1.5) + 2;
     const cols = Math.max(1, Math.floor((Wb + .5) / tw)), rows = Math.max(1, Math.ceil(n / cols));
     if (rows * th <= Hb) return { w, width: cols * tw + .5 };
@@ -1184,7 +1184,7 @@ function riverHTML(s, side) {
   return `<div class="rvi" style="--w:${f.w}px;width:${f.width.toFixed(1)}px">${r.map((t, i) => tileHTML(t, G.last && G.last.p === s && i === r.length - 1 ? 'last' : '')).join('')}</div>`;
 }
 function compassHTML(view, rep) {
-  const pos = ['b', 'r', 't', 'l'];
+  const pos = ['cb', 'cr', 'ct', 'cl'];   // 不能用 t：t 是牌的樣式名稱
   let h = '';
   for (let r = 0; r < 4; r++) { const s = (view + r) % 4; h += `<div class="wd ${pos[r]} ${G.cur === s ? 'on' : ''}"><span>${W[seatWind(s)]}</span></div>`; }
   const left = Math.max(0, G.wall.length - LEAVE);
@@ -1488,7 +1488,7 @@ function renderResult() {
     const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
@@ -1872,10 +1872,13 @@ function showModal(html, buttons, list = false) {
   });
 }
 function poolHTML() {
-  const s = mySeat(), vis = visibleFor(s);
+  // 一局結束時：四家的牌都打開了，算出來的就是牌牆裡剩下、沒人摸到的牌
+  const end = G.phase === 'result' || G.phase === 'over', s = mySeat();
+  let vis = visibleFor(s);
+  if (end) { vis = new Array(34).fill(0); G.players.forEach(pl => { pl.river.forEach(t => vis[t]++); pl.melds.forEach(m => m.tiles.forEach(t => { if (t >= 0 && t < 34) vis[t]++; })); pl.hand.forEach(t => { if (t >= 0 && t < 34) vis[t]++; }); }); }
   const cell = k => `<div class="pc">${tileHTML(k)}<b class="${4 - vis[k] === 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
   const rows = [[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="prow">${Array.from({ length: b - a }, (_, i) => cell(a + i)).join('')}</div>`).join('');
-  return `<h2>牌庫</h2><p class="sub">每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。</p>${rows}`;
+  return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
 
 /* ---------- 版面縮放：固定 1280×720 橫式，直式手機自動轉向 ---------- */
@@ -1894,7 +1897,7 @@ function fit() {
   st.style.setProperty('--il', '0px'); st.style.setProperty('--ir', '0px');
   st.style.setProperty('--fw', fw + 'px'); st.style.setProperty('--bh', bh + 'px'); UI.fw = fw; UI.bh = bh; UI.sw = SW;
   if (G && G.players && MODE !== 'home') setTimeout(render, 0);
-  st.style.setProperty('--hw', Math.min(78, Math.floor((SW - (H0 < 720 ? 330 : 214)) / 17.7)) + 'px');
+  st.style.setProperty('--hw', Math.min(84, Math.floor((SW - (H0 < 720 ? 250 : 170)) / 17.4)) + 'px');
   st.style.transform = port ? `translate(${Wd}px,0) rotate(90deg) scale(${s})` : `translate(${il}px,${it}px) scale(${s})`;
 }
 
@@ -1965,6 +1968,7 @@ function boot() {
     if (act === 'replay') startReplay(b.dataset.k);
     if (act === 'replays') { if (G && G.mid && G.phase === 'over') histDetail(G.mid); else histList(); }
     if (act === 'shot' || act === 'share') overShot(act === 'share');
+    if (act === 'pool' && G && G.players) { showModal(poolHTML(), ['關閉']); return; }
     if (act === 'peek' || act === 'unpeek') { UI.peek = act === 'peek'; $('rp')._h = ''; render(); }
     if (act === 'again' && MODE === 'client' && G.server && troom) { UI.again = G.mid; troom.presence({ again: G.mid }).catch(() => { }); $('rp')._h = ''; render(); }
     if (act === 'again' && MODE !== 'client') { if (G.server) { mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); } else { const seats = G.seats; newMatch(G.cfg, seats); busyUntil = 0; commit(); } }
@@ -2061,6 +2065,10 @@ async function afterLogin() {
   }
 }
 
+if (!HEADLESS) {   // 不要連點兩下放大、不要兩指縮放（打牌常常快速連點）
+  document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+  ['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));
+}
 if (!HEADLESS) { addEventListener('error', e => { try { const sc = document.getElementById('screen'); if (sc && !sc.className.includes('open')) { sc.className = 'open'; sc.innerHTML = `<div style="color:#fff;padding:30px;font-size:18px">載入時發生問題，請關掉重開。<br><small>${String(e.message || e).replace(/</g, '&lt;')}</small></div>`; } } catch (x) { } }); }
 // 主畫面捷徑：Android 加到主畫面後一打開就是橫向全螢幕；iPhone 用這個圖示
 if (!HEADLESS && !window.claude && /github\.io$/.test(location.hostname)) try {
