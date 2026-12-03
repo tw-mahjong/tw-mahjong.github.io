@@ -1222,7 +1222,10 @@ function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.
 function myWait() { const w = G.wait, s = mySeat(); return w && s >= 0 && w.seats.includes(s) && !w.ans[s] && !myAns[w.id] ? w : null; }
 function visibleFor(s) {
   const c = new Array(34).fill(0);
-  G.players.forEach((pl, i) => { pl.river.forEach(t => c[t]++); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s) return; m.tiles.forEach(t => c[t]++); }); if (i === s) pl.hand.forEach(t => c[t]++); });
+  // 報了眼牌的人看得到四家的手牌（含暗槓），剩幾張就把別人手上的也扣掉
+  const eye = s >= 0 && G.players[s] && G.players[s].ting === 'eye';
+  const add = t => { if (t >= 0 && t < 34) c[t]++; };
+  G.players.forEach((pl, i) => { pl.river.forEach(add); pl.melds.forEach(m => { if (m.type === 'agang' && i !== s && !eye) return; m.tiles.forEach(add); }); if (i === s || eye) pl.hand.forEach(add); });
   return c;
 }
 function waitsHTML(hand, mc, s) {
@@ -1280,7 +1283,7 @@ function compassHTML(view, rep) {
   const pos = ['cb', 'cr', 'ct', 'cl'];   // 不能用 t：t 是牌的樣式名稱
   let h = '';
   for (let r = 0; r < 4; r++) { const s = (view + r) % 4; h += `<div class="wd ${pos[r]} ${G.cur === s ? 'on' : ''}"><span>${W[seatWind(s)]}</span></div>`; }
-  const left = Math.max(0, G.wall.length - LEAVE);
+  const left = G.wall.length;
   const center = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? `<b data-dl="${G.wait.dl}"></b><small>剩 ${left}</small>` : `<b class="sm">${left}</b><small>剩牌</small>`;
   return `${h}<div class="cc">${center}</div>`;
 }
@@ -1320,7 +1323,7 @@ function drawTable(rep) {
   }
   setH($('compass'), compassHTML(view, rep));
   setH($('wmark'), `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
-  $('lefttiles').textContent = `剩牌:${Math.max(0, G.wall.length - LEAVE)}`;
+  $('lefttiles').textContent = `剩牌:${G.wall.length}`;
   if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
   const me = s0 >= 0 ? s0 : (rep ? view : -1);
@@ -2038,6 +2041,13 @@ function fit() {
 
 function boot() {
   buildFaces(); try { if (!/[?&]flat\b/.test(location.search)) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
+  // 切到別的 App 再回來（或轉向、網址列收合）時，畫面尺寸會晚一點才穩定：歸位捲動並重新排版幾次
+  const refit = () => { try { scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) { } fit(); };
+  const refitSoon = () => { refit(); [80, 250, 600, 1200, 2000].forEach(t => setTimeout(refit, t)); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refitSoon(); });
+  addEventListener('pageshow', refitSoon); addEventListener('focus', refitSoon); addEventListener('orientationchange', refitSoon);
+  if (window.visualViewport) { visualViewport.addEventListener('resize', refitSoon); visualViewport.addEventListener('scroll', refit); }
+  addEventListener('scroll', () => { if (scrollY || scrollX) refit(); }, { passive: true });
   addEventListener('pointerdown', audioUnlock, true); addEventListener('keydown', audioUnlock, true); setTimeout(fit, 300);
   const de = document.documentElement, fsOK = document.fullscreenEnabled || document.webkitFullscreenEnabled;
   if (fsOK) { $('bFull').hidden = false; $('bFull').onclick = () => { try { const on = document.fullscreenElement || document.webkitFullscreenElement; if (on) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const r = (de.requestFullscreen || de.webkitRequestFullscreen).call(de); if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { }); } } catch (e) { } }; }
@@ -2377,7 +2387,7 @@ const R3D = (() => {
 
   // ---- 羅盤貼圖 ----
   function drawCompass(view, rep) {
-    const left = Math.max(0, G.wall.length - LEAVE);
+    const left = G.wall.length;
     const dl = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? G.wait.dl : 0;
     const secsLeft = dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : -1;
     const key = [view, G.cur, left, secsLeft, G.S && G.S.moves].join('|'); if (key === st.cmpKey) return; st.cmpKey = key; st.dl = dl;
@@ -2393,11 +2403,11 @@ const R3D = (() => {
       x.fillStyle = G.cur === s ? '#3a2400' : '#e8ecea'; x.font = '900 70px "Noto Serif TC",serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillText(W[seatWind(s)], 0, S / 2 - 70); x.restore();
     }
-    x.beginPath(); x.arc(S / 2, S / 2, 92, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 92); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
+    x.beginPath(); x.arc(S / 2, S / 2, 118, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 118); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
     x.lineWidth = 5; x.strokeStyle = '#7e8686'; x.stroke();
-    x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#f2f5f4'; x.font = 'bold 84px Arial,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 6);
-    x.font = 'bold 26px sans-serif'; x.fillStyle = '#b9c4c2'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 52);
+    x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#ff3b2f'; x.font = 'bold 120px Arial,sans-serif'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 6; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 12);
+    x.shadowBlur = 0; x.font = 'bold 28px sans-serif'; x.fillStyle = secsLeft >= 0 ? '#ff6a5f' : '#d8e0de'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 70);
     gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cmpCanvas);
     gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
@@ -2647,6 +2657,7 @@ function viewFor(base, seat) {
 }
 
 /* ---------- 一桌 ---------- */
+const RESET_AT = 1796298415796;   // 這個時間點之前的牌桌全部清除（2026-12-03 清除所有牌局）
 export class Room {
   constructor(state, env) {
     this.state = state; this.env = env;
@@ -2660,6 +2671,8 @@ export class Room {
   }
   async load() {
     const s = await this.state.storage.get('st');
+    // 清除牌局：RESET_AT 之前存下的牌桌一律清空（重新部署後生效）
+    if (s && !(s.sv >= RESET_AT)) { await this.state.storage.delete('st'); return; }
     if (s && s.g) {
       this.owner = s.owner || ''; this.code = s.code || '';
       this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
@@ -2703,7 +2716,7 @@ export class Room {
     }
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
-      const m = await this.state.storage.get('mine'); return json({ ok: !!m, code: m && m.code, t: m && m.t });
+      let m = await this.state.storage.get('mine'); if (m && !(m.t >= RESET_AT)) m = null; return json({ ok: !!m, code: m && m.code, t: m && m.t });
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     if (!allowOrigin(this.env, req)) return new Response('forbidden', { status: 403 });
@@ -2839,7 +2852,7 @@ export class Room {
     const g = JSON.stringify(this.run(() => M.pack()));
     const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
     if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
+    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
   }
   broadcast() {
     const G = this.c.G;
