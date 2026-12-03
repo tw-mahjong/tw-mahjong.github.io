@@ -1413,7 +1413,7 @@ function drawTable(rep) {
   let a = '';
   if (!rep) {
     if (turn) {
-      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">自摸</button>` : `<button class="ab gang" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
+      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
       if (UI.sel >= 0 && list[UI.sel]) {
         const tg = tingOption(s0, list[UI.sel].k);
         if (tg) a += `<button class="ab ting ${tg}" data-ting="${tg}"><b>${{ tian: '天聽', di: '地聽', eye: '眼' }[tg]}</b><small>報聽並打出</small></button>`;
@@ -2348,7 +2348,7 @@ const R3D = (() => {
   let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
   let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
-  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null;
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null, cone = null;
   // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
   function drawMarks() {
     if (!mkBox) { mkBox = document.createElement('div'); mkBox.id = 'r3dmk'; cv.parentNode.appendChild(mkBox); }
@@ -2357,6 +2357,11 @@ const R3D = (() => {
       const o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) o[r] = VP[r] * m.x + VP[4 + r] * m.y + VP[8 + r] * m.z + VP[12 + r];
       const x = (o[0] / o[3] * .5 + .5) * w, y = (.5 - o[1] / o[3] * .5) * h;
       html += `<i class="ma d${m.d}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px"></i>`;
+    }
+    if (cone) {
+      const P = v => { const o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) o[r] = VP[r] * v[0] + VP[4 + r] * v[1] + VP[8 + r] * v[2] + VP[12 + r]; return [(o[0] / o[3] * .5 + .5) * w, (.5 - o[1] / o[3] * .5) * h]; };
+      const [x1, y1] = P(cone.tip), [x2, y2] = P(cone.base), L = Math.max(26, Math.hypot(x2 - x1, y2 - y1)), a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+      html += `<div class="cone" style="left:${x1.toFixed(1)}px;top:${y1.toFixed(1)}px;width:${L.toFixed(1)}px;height:${(L * .78).toFixed(1)}px;transform:rotate(${a.toFixed(1)}deg)"><i></i></div>`;
     }
     if (mkBox._h !== html) { mkBox._h = html; mkBox.innerHTML = html; }
   }
@@ -2548,7 +2553,7 @@ const R3D = (() => {
   const ZH = [8.6, 12.6, 8.9, 12.6];      // 各家手牌離中心的距離
   const C = 1.85, RS = .97, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
   function layout(view, rep) {
-    const out = []; let myLast = null; needHL = false; marks = [];
+    const out = []; let myLast = null; needHL = false; marks = []; cone = null;
     const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
     const push = (M, face, hl, yo) => { out.push(M, face, hl ? 1 : 0, yo || 0, 0); };
     for (let r = 0; r < 4; r++) {
@@ -2566,7 +2571,13 @@ const R3D = (() => {
         const isLast = G.last && G.last.p === s && i === len - 1;
         if (r === 0 && isLast && st.hold) { myLast = [wx, wz]; continue; }
         let yo = 0; for (const a of st.anim) if (a.s === s && a.i === i) { const t = Math.min(1, (performance.now() - a.t0) / 300); yo = t < .7 ? (1 - t / .7) ** 2 * (a.big ? 2.2 : .9) : Math.sin((t - .7) / .3 * Math.PI) * .12; }
-        if (isLast) { needHL = true; if (r === 0) myLast = [wx, wz]; }
+        if (isLast) {
+          needHL = true; if (r === 0) myLast = [wx, wz];
+          // 黃色錐體：浮在這張牌靠打牌那家的一側（下一排的空位，不會壓到別的牌），尖端從那家指向他剛打出的這張
+          const lx = -C + (col + .5) * cw, lz = C + .3 + (row + .5) * ch;
+          const [tx, tz] = W2(lx, lz + ch * .5 + .04), [bx, bz] = W2(lx, lz + ch * .5 + 1.15);
+          cone = { tip: [tx, .45, tz], base: [bx, .45, bz] };
+        }
         push(tileM(wx, HZ * RS, wz, ry, -Math.PI / 2, RS), rv[i], isLast, yo);
       }
       if (r === 0) continue;   // 自己的手牌和吃碰在下方畫面上
