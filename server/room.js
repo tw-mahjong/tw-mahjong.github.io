@@ -177,6 +177,14 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
   send(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) { } }
+  prop(s, m) {
+    const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
+    const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb'].includes(m.kind)) return;
+    const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
+    const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
+    for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }
+  }
   async onMsg(id, data) {
     const s = this.socks.get(id); if (!s) return;
     if (typeof data !== 'string' || data.length > 16000) return;
@@ -199,6 +207,7 @@ export class Room {
       const fr = this.frames[m.k];
       if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
     }
+    if (m.t === 'prop') this.prop(s, m);   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
   }
   async hello(s, m) {
