@@ -2376,7 +2376,7 @@ function startSolo(cfg) {
 
 /* ---------- 聲音：牌聲用 WebAudio 合成，喊牌用語音 ---------- */
 const SND = { on: true, ctx: null, voice: null, lastRiver: -1, lastDrawn: '', lastTurn: 0, lastTick: -1, lastRes: '' };
-try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = +(localStorage.getItem('mj2_rate') || 1); SND.callTiles = localStorage.getItem('mj2_call') !== '0'; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
+try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = 1; SND.callTiles = true; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
 const SPEAK_NUM = '一二三四五六七八九', SPEAK_HON = ['東風', '南風', '西風', '北風', '紅中', '青發', '白板'];
 const speakTile = k => k < 27 ? SPEAK_NUM[k % 9] + '萬筒條'[Math.floor(k / 9)] : SPEAK_HON[k - 27] || '';
 function audioUnlock() {
@@ -2384,12 +2384,13 @@ function audioUnlock() {
   if (window.speechSynthesis && !SND.spoke) { SND.spoke = true; pickVoice(); try { const u = new SpeechSynthesisUtterance('開始'); u.lang = 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.volume = 0.01; speechSynthesis.speak(u); } catch (e) { } }
 }
 function zhVoices() {
-  try { return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /Chinese|Mandarin|國語|中文|普通話|Mei-Jia|Meijia|Ting-Ting|Sin-ji/i.test(v.name)); } catch (e) { return []; }
+  // 同一個聲音常被列好幾次（不同來源、本機／網路版），名字相同的只留一個
+  try { const seen = new Set(); return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang) || /Chinese|Mandarin|國語|中文|普通話|Mei-Jia|Meijia|Ting-Ting|Sin-ji/i.test(v.name)).filter(v => { const k = v.name.replace(/\s*\(.*?\)\s*/g, '').trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); } catch (e) { return []; }
 }
 function voiceScore(v) { let sc = 0; if (/TW|Taiwan|Mei-Jia|Meijia|臺灣|台灣/i.test(v.lang + v.name)) sc += 10; if (/Premium|Enhanced|加強|高品質|Neural|Natural|Online/i.test(v.name)) sc += 20; if (/HK/i.test(v.lang)) sc -= 3; return sc; }
 // 男聲：手機裡有中文男聲就用（例如 Windows 的 Zhiwei、Edge 的 Yunxi），沒有就把女聲壓低音調模擬
 function maleVoice() {
-  try { const zh = zhVoices(); return zh.find(v => /Zhiwei|Yunxi|Yunjian|Yunyang|Yunhao|Kangkang|Li-?mu|Han-?Han|HanHan|male|男/i.test(v.name) && !/female|女/i.test(v.name)) || null; } catch (e) { return null; }
+  try { const zh = zhVoices(); return zh.find(v => /Zhiwei|Yunxi|Yunjian|Yunyang|Yunhao|Yunjhe|YunJhe|Kangkang|Li-?mu|Lim(?:u)?\b|Yu-?shu|cmn-tw-x-ctd|cmn-cn-x-ccd|cmn-cn-x-ssa|\bmale|男/i.test(v.name) && !/female|女/i.test(v.name)) || null; } catch (e) { return null; }
 }
 // 台語：手機沒有內建台語語音，用國語念「台語發音的諧音」模擬
 const TW_WORD = { '碰': '碰', '吃': '甲', '槓': '空', '胡了': '猴啊', '自摸': '組蹦', '補花': '補灰', '流局': '老局', '天聽': '天聽', '地聽': '地聽', '眼牌': '眼拜', '擲骰定莊': '摔骰仔', '八仙過海': '杯仙過海', '七搶一': '妻搶依', '聲音開啟': '聲音開啊',
@@ -2415,7 +2416,6 @@ const actx = () => SND.on && !UI.server && SND.ctx && SND.ctx.state === 'running
 function say(t) {
   if (!SND.on || UI.server || !window.speechSynthesis) return;
   if (t === SND.lastT && Date.now() - SND.lastAt < 1200) return; SND.lastT = t; SND.lastAt = Date.now(); t = t.split('\u200b')[0];
-  if (SND.lang === 'tw') t = toTW(t);
   const male = SND.gender === 'm', mv = male ? maleVoice() : null;
   try {
     if (!SND.voice) pickVoice();
@@ -2519,11 +2519,8 @@ async function voiceSettings() {
       $('card').innerHTML = `<div class="setp">
         <h2>聲音設定</h2>
         <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
-        <div class="srow2"><span class="lb">喊牌語言</span>${seg('lang', SND.lang || 'zh', [['zh', '國語'], ['tw', '台語']])}</div>
         <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
-        <div class="srow2"><span class="lb">念打出的牌</span>${tog('call', SND.callTiles)}</div>
-        <div class="srow2"><span class="lb">說話速度</span>${seg('rate', SND.rate || 1, [[0.85, '慢'], [1, '正常'], [1.2, '快']])}</div>
-        <p class="note">${SND.lang === 'tw' ? '手機沒有內建台語語音，台語是用國語念台語發音的諧音模擬，聽起來會有點口音。' : ''}${SND.gender === 'm' && !mv ? '這支手機沒有中文男聲，男生聲音是把聲音壓低模擬的。' : ''}${SND.gender === 'm' && mv ? `男生聲音使用：${esc(mv.name)}` : ''}</p>
+        <p class="note">${SND.gender === 'm' && !mv ? '這支手機沒有中文男聲，男生聲音是把聲音壓低模擬的。' : ''}${SND.gender === 'm' && mv ? `男生聲音使用：${esc(mv.name)}` : ''}</p>
         <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
           <div class="vlist">${list.map((v, i) => `<button type="button" data-set="voice" data-v="${i}" class="${v.name === cur ? 'on' : ''}">${esc(v.name)}<small>${esc(v.lang)}</small></button>`).join('') || '<p class="note">這台裝置找不到中文語音。</p>'}</div>
           <p class="note">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載加強版聲音，回來這裡選它。</p>
@@ -2881,7 +2878,7 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>台語・男女聲</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男女聲・速度</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
