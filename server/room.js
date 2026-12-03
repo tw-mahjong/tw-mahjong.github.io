@@ -75,7 +75,7 @@ function viewFor(base, seat) {
   const reveal = o.phase === 'result' || o.phase === 'over';
   const me = seat >= 0 && o.players[seat] ? o.players[seat] : null;
   const eye = !!(me && me.t === 'eye' && !reveal);   // 報眼牌：看得到另外三家的手牌
-  o.wall = HID.repeat((base.wall || '').length);
+  o.wall = reveal ? (base.wall || '') : HID.repeat((base.wall || '').length);   // 一局結束才公開牌牆（牌庫要攤開剩下的牌墩）
   o.players.forEach((p, i) => {
     if (i === seat) return;
     if (!reveal && !eye) p.h = HID.repeat((p.h || '').length);
