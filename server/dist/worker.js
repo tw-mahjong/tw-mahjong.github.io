@@ -1369,7 +1369,8 @@ function dealVisible(n, s) {   // 動畫進行中，n 張手牌現在要露出�
 function dealAnim(me, rep, list) {
   if (HEADLESS || rep || me < 0 || !G || !G.S) { return null; }
   const key = `${G.mid}-${G.S.hands}-${G.S.lian || 0}-${G.S.moves}`;
-  if (UI.dealKey !== key && G.players[me].hand.length >= 16) {
+  // 'deal' 階段桌上可能還是上一局的牌（按「繼續」的那一瞬間），等新局真的發好再判斷
+  if (UI.dealKey !== key && G.players[me].hand.length >= 16 && !['deal', 'result', 'over', 'lobby'].includes(G.phase)) {
     UI.dealKey = key;
     // 重新整理／重新連線進來看到的牌局不重播抓牌（只有在這個畫面上看著開局的才播）
     const fresh = (UI.primed || MODE === 'solo' || MODE === 'host') && G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
@@ -2200,7 +2201,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203224053';
+const BUILD_ID = '20261203224645';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
