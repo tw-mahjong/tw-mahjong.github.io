@@ -478,6 +478,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #hand .t .tn.zero{border-top-color:#b8b8b8;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
 #hand .t.sel .tn{display:none}
 @keyframes mjarrow{from{transform:translateY(-4px)}to{transform:translateY(4px)}}
+#hint{--w:38px!important;gap:10px!important;padding:6px 10px 4px;border-radius:12px;background:rgba(0,0,0,.35)}#hint:empty{display:none}
+#hint .wait em{font-size:24px!important;margin-left:3px}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -2036,15 +2038,11 @@ function drawTable(rep) {
   let hint = '';
   if (!rep && s0 >= 0) {
     const pl = G.players[s0], mc = pl.melds.length;
-    if (pl.ting) { const wh = waitsHTML(pl.hand.length % 3 === 1 ? pl.hand : removeOne(pl.hand, G.lastDraw[s0]), mc, s0); hint = `已報${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}，自動摸打 ${wh}`; }
-    else
-    if (turn && UI.sel >= 0 && list[UI.sel]) {
-      const k = list[UI.sel].k, rest = removeOne(pl.hand, k), wh = waitsHTML(rest, mc, s0);
-      hint = wh ? `打${tname(k)}聽 ${wh}` : `打${tname(k)}後還差 ${shanten(counts(rest), 5 - mc)} 步`;
-    } else if (pl.hand.length % 3 === 1) { const wh = waitsHTML(pl.hand, mc, s0); if (wh) hint = `聽牌 ${wh}`; }
+    // 只顯示牌（聽哪幾張、各剩幾張），不寫字
+    if (pl.ting) hint = waitsHTML(pl.hand.length % 3 === 1 ? pl.hand : removeOne(pl.hand, G.lastDraw[s0]), mc, s0);
+    else if (turn && UI.sel >= 0 && list[UI.sel]) hint = waitsHTML(removeOne(pl.hand, list[UI.sel].k), mc, s0);
+    else if (pl.hand.length % 3 === 1) hint = waitsHTML(pl.hand, mc, s0);
   }
-  if (!rep && turn && fb.length && !hint.startsWith('打')) hint = `吃牌後不能打 ${fb.map(tname).join('、')}　` + hint;
-  if (!rep && turn && !hint) hint = '點一下選牌，再點一次打出';
   setH($('hint'), hint);
   // 動作鍵
   let a = '';
