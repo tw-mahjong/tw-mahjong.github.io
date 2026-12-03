@@ -425,6 +425,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #board #edge1 .eh .t.back::after,#board #edge3 .eh .t.back::after{display:none}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
+#stage.r3d #lefttiles{display:none}
 @media (prefers-reduced-motion:reduce){.rvi .t.last,#hand .t.drawn::before,#felt.shake{animation:none}}
 
 /* 立體牌桌：桌面往後傾（每個人都從自己的位子看）；桌上的牌一律往畫面下方長出厚度，別家的手牌往上立起來 */
@@ -2975,8 +2976,8 @@ const R3D = (() => {
   }
 
   // ---- 版面 ----
-  const ZH = [8.6, 12.4, 8.0, 12.4];      // 各家手牌離中心的距離
-  const C = 1.8, RS = .86, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
+  const ZH = [8.6, 12.6, 8.9, 12.6];      // 各家手牌離中心的距離
+  const C = 1.85, RS = .97, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
   function layout(view, rep) {
     const out = []; let myLast = null; needHL = false;
     const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
@@ -3002,22 +3003,22 @@ const R3D = (() => {
       if (r === 0) continue;   // 自己的手牌和吃碰在下方畫面上
       // 手牌 + 吃碰槓
       const show = rep || G.phase === 'result' || G.phase === 'over' || eyeT;
-      const hs = .98, sp = hs * 1.02, ms = .86, msp = ms * 1.02;
+      const hs = .98, sp = hs * 1.02, ms = r === 2 ? 1 : 1.12, msp = ms * 1.02;
       const n = pl.hand.length, mw = pl.melds.reduce((a, m) => a + m.tiles.length * msp + .35, 0);
       const total = n * sp + (pl.melds.length ? .5 + mw : 0);
-      // 吃碰槓放在主人左手邊（離自己的手牌遠一點），左右兩家整排往桌子遠端挪一點
-      // 左右兩家：吃碰槓一律放在桌子遠端那頭，不會壓到自己的手牌
-      const meldFirst = r === 3, shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
-      let mx = meldFirst ? -total / 2 + shift : -total / 2 + shift + n * sp + .5;
+      // 吃碰槓：排在該家手牌前面（靠桌子中央那一排），整排看得清楚、不會被頭像擋住
+      const shift = r === 1 ? .4 : r === 3 ? -.4 : 0;
+      const mz = show ? ZH[r] - 2 * HY * hs - .25 - HY * ms : ZH[r] - HZ * hs - .22 - HY * ms;
+      let mx = -mw / 2 + shift + .175;
       for (const md of pl.melds) {
         md.tiles.forEach((t, j) => {
           const hide = md.type === 'agang' && !show;
-          const [wx, wz] = W2(mx + (j + .5) * msp, ZH[r] - HY * ms + .1);
+          const [wx, wz] = W2(mx + (j + .5) * msp, mz);
           push(tileM(wx, HZ * ms, wz, ry, hide ? Math.PI / 2 : -Math.PI / 2, ms), hide ? -1 : t);
         });
         mx += md.tiles.length * msp + .35;
       }
-      const x0 = meldFirst ? mx + (pl.melds.length ? .15 : 0) : -total / 2 + shift;
+      const x0 = -n * sp / 2 + shift;
       for (let i = 0; i < n; i++) {
         const lx = x0 + (i + .5) * sp;
         if (show) { const [wx, wz] = W2(lx, ZH[r] - HY * hs); push(tileM(wx, HZ * hs, wz, ry, -Math.PI / 2, hs), pl.hand[i]); }
@@ -3034,7 +3035,7 @@ const R3D = (() => {
   function camera(w, h) {
     const asp = w / h;
     eye = [0, 26, 19.5];
-    const P = persp(31 * Math.PI / 180, asp, 1, 80), V = lookAt(eye, [0, 0, 1.2], [0, 1, 0]);
+    const P = persp(31 * Math.PI / 180, asp, 1, 80), V = lookAt(eye, [0, 0, .7], [0, 1, 0]);
     VP = mul(P, V);
     const ld = norm([-.45, 1, .55]), lp = [ld[0] * 30, ld[1] * 30, ld[2] * 30];
     LVP = mul(ortho(-17, 17, -17, 17, 1, 70), lookAt(lp, [0, 0, 0], [0, 1, 0]));
