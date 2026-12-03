@@ -418,6 +418,9 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #hand .t,#myMelds .t,.flyt{border-radius:calc(var(--w)*.07);margin-top:calc(var(--w)*.16);margin-right:1px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.10),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 #23a95d,0 calc(var(--w)*-.15) 0 #12773d,0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.14) calc(var(--w)*.12) rgba(0,0,0,.45)}
 #hand .t.sel{box-shadow:0 0 0 2px rgba(255,215,0,.95),0 0 16px 4px rgba(255,215,0,.85),0 calc(var(--w)*-.02) 0 #e4e4dc,0 calc(var(--w)*-.13) 0 #23a95d,0 calc(var(--w)*-.15) 0 #12773d,0 calc(var(--w)*.025) 0 #d6d6cd,0 calc(var(--w)*.045) 0 #b9b9ae,0 calc(var(--w)*.4) calc(var(--w)*.3) rgba(0,0,0,.4)}
 #hand .t::after,#myMelds .t::after,.flyt::after{box-shadow:inset 0 2px 0 #fff,inset 0 -2px 3px rgba(0,0,0,.06)}
+
+#board #edge1 .eh .t,#board #edge3 .eh .t{background:linear-gradient(0deg,#1d9a52,#2fb868 55%,#27a95e)!important;box-shadow:0px 1px 0 #fbfaf2,0px 2px 0 #fbfaf2,0px 3px 0 #fbfaf2,0px 4px 0 #fbfaf2,0px 5px 0 #fbfaf2,0px 6px 0 #d9d4bd,0px 7px 0 #d9d4bd,0px -1px 0 #0f6a37,0px -2px 0 #0f6a37,0px -3px 0 #0f6a37,0px -4px 0 #0f6a37,0px -8px 8px rgba(0,0,0,.35)!important}
+#board #edge1 .eh .t::after,#board #edge3 .eh .t::after{display:none}
 @media (prefers-reduced-motion:reduce){.rvi .t.last,#hand .t.drawn::before,#felt.shake{animation:none}}
 
 /* 立體牌桌：桌面往後傾（每個人都從自己的位子看）；桌上的牌一律往畫面下方長出厚度，別家的手牌往上立起來 */
