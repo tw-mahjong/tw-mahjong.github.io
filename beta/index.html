@@ -396,6 +396,14 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .ab.ting b{font-size:58px;line-height:1}.ab.ting.tian b,.ab.ting.di b{font-size:38px}.ab.ting small{font:700 13px/1.2 "Noto Sans TC",sans-serif!important;-webkit-text-stroke:0;margin-top:2px}
 .ab.wide{border-radius:60px!important}
 
+/* ---- 胡／眼／棄：照鬥陣配色（銀邊圓鈕、胡橘銅、眼朱紅、棄深藍冰字） ---- */
+.ab{box-shadow:inset 0 -12px 20px rgba(0,0,0,.35),inset 0 10px 16px rgba(255,255,255,.28),0 0 0 3px #e9e4d6,0 0 0 5px #6b6252,0 0 0 6px rgba(0,0,0,.35),0 10px 20px rgba(0,0,0,.6)!important;-webkit-text-stroke:2px rgba(90,25,0,.75)}
+.ab.win{background:radial-gradient(circle at 50% 38%,#ffc27a 0%,#f08a32 38%,#c95a14 70%,#7e2c04 100%)!important;color:#fff4dc!important}
+.ab.ting{background:radial-gradient(circle at 50% 38%,#ff9f8c 0%,#ec4e45 38%,#c22430 70%,#6e0c18 100%)!important;color:#fff0ea!important;-webkit-text-stroke:2px rgba(100,0,10,.7)}
+.ab.ting small{display:none!important}
+.ab.pass{width:118px!important;height:118px!important;font-size:56px!important;background:radial-gradient(circle at 50% 38%,#3d6db8 0%,#1d4488 40%,#10275a 72%,#071330 100%)!important;color:#d8f3ff!important;-webkit-text-stroke:1.5px rgba(0,30,80,.8);text-shadow:0 0 8px #49c8ff,0 0 16px rgba(80,200,255,.8),0 2px 0 rgba(0,0,0,.4)!important}
+#stage.compact .ab.pass{width:108px!important;height:108px!important}
+
 #bSpeed,#bAuto,#bPool{display:none!important}
 /* ---------- 新牌面：象牙白壓克力＋向量牌面＋手感動畫 ---------- */
 .t:not(.back)::after{z-index:0;background-color:transparent!important;background-image:linear-gradient(165deg,#fffef8 0%,#fbf4df 45%,#f1e4bf 100%)!important}
@@ -480,6 +488,15 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 @keyframes mjarrow{from{transform:translateY(-4px)}to{transform:translateY(4px)}}
 #hint{--w:38px!important;gap:10px!important;padding:6px 10px 4px;border-radius:12px;background:rgba(0,0,0,.35)}#hint:empty{display:none}
 #hint .wait em{font-size:24px!important;margin-left:3px}
+#r3dmk{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2}
+#r3dmk .ma{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px}
+#stage:not(.r3d) #r3dmk{display:none}
+.meld .t{position:relative}
+.meld .t .ma{position:absolute;left:50%;bottom:calc(var(--w)*.04);width:calc(var(--w)*.46);height:calc(var(--w)*.46);margin-left:calc(var(--w)*-.23)}
+.ma{display:block;z-index:4;border-radius:50%;background:radial-gradient(circle at 40% 35%,#4a4f52,#14181a);box-shadow:0 0 0 1.5px rgba(255,255,255,.55),0 0 5px rgba(0,0,0,.7);pointer-events:none}
+.ma::before{content:'';position:absolute;left:50%;top:50%;width:0;height:0;border-top:5.5px solid transparent;border-bottom:5.5px solid transparent;border-left:9px solid #ffc928;transform:translate(-35%,-50%);filter:drop-shadow(0 0 2px rgba(255,190,30,.8))}
+.meld .t .ma::before{border-top-width:calc(var(--w)*.11);border-bottom-width:calc(var(--w)*.11);border-left-width:calc(var(--w)*.18)}
+.ma.d0{transform:rotate(90deg)}.ma.d1{transform:none}.ma.d2{transform:rotate(-90deg)}.ma.d3{transform:rotate(180deg)}
 #r3d{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:1;border-radius:inherit}
 #stage.r3d #board>*:not(#wmark){visibility:hidden!important}
 #stage.r3d #lefttiles{display:none}
@@ -1076,9 +1093,9 @@ function applyClaim(w) {
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
   const q = pick.p, pl = G.players[q];
   G.players[from].river.pop(); G.last = null; G.noClaim = false;
-  if (pick.type === 'pong') { pl.hand = removeOne(removeOne(pl.hand, k), k); pl.melds.push({ type: 'pong', tiles: [k, k, k], from }); }
-  else if (pick.type === 'gang') { for (let i = 0; i < 3; i++) pl.hand = removeOne(pl.hand, k); pl.melds.push({ type: 'mgang', tiles: [k, k, k, k], from }); }
-  else { const arr = [pick.s0, pick.s0 + 1, pick.s0 + 2]; arr.filter(x => x !== k).forEach(x => pl.hand = removeOne(pl.hand, x)); pl.melds.push({ type: 'chi', tiles: arr, from }); }
+  if (pick.type === 'pong') { pl.hand = removeOne(removeOne(pl.hand, k), k); pl.melds.push({ type: 'pong', tiles: [k, k, k], from, ck: k }); }
+  else if (pick.type === 'gang') { for (let i = 0; i < 3; i++) pl.hand = removeOne(pl.hand, k); pl.melds.push({ type: 'mgang', tiles: [k, k, k, k], from, ck: k }); }
+  else { const arr = [pick.s0, pick.s0 + 1, pick.s0 + 2]; arr.filter(x => x !== k).forEach(x => pl.hand = removeOne(pl.hand, x)); pl.melds.push({ type: 'chi', tiles: arr, from, ck: k }); }
   fx(q, { pong: '碰', gang: '槓', chi: '吃' }[pick.type]);
   G.cur = q;
   if (pick.type === 'gang') { G.ctx = { back: true, lingshang: false, noTsumo: true }; G.phase = 'draw'; }   // 碰槓（明槓）補牌後不能自摸
@@ -1241,15 +1258,15 @@ function pack(hideOrder = false) {
   const o = { ...G };
   o.wall = enc(hideOrder ? G.wall.slice().sort((a, b) => a - b) : G.wall);
   if (hideOrder) delete o.code;   // 傳出去的狀態不帶房號
-  o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
-  if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1]) };
+  o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
+  if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]) };
   return o;
 }
 function unpack(o) {
   const g = { ...o };
   g.wall = dec(o.wall);
-  g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2] })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
-  if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2] })) };
+  g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
+  if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })) };
   return g;
 }
 function commit() {
@@ -1861,7 +1878,17 @@ function tileHTML(k, cls = '') {
   if (k === -1) return `<div class="t back ${cls}"></div>`;
   return `<div class="t k${k} ${cls}" title="${tname(k)}"></div>`;
 }
-const meldHTML = (md, show) => `<div class="meld">${md.tiles.map(t => tileHTML(md.type === 'agang' && !show ? -1 : t)).join('')}</div>`;
+// 吃碰槓被拿的那張：吃＝吃進來的牌，碰／明槓＝中間那張
+function claimIdx(md) {
+  if (md.type === 'agang' || md.from == null || md.from < 0) return -1;
+  if (md.type === 'chi' && md.ck != null) { const i = md.tiles.indexOf(md.ck); if (i >= 0) return i; }
+  return 1;
+}
+// owner：這組牌是誰的；箭頭指向「被吃／被碰的那一家」（以 owner 坐在下方的方向來看：0下 1右 2上 3左）
+const meldHTML = (md, show, owner) => {
+  const ci = owner == null ? -1 : claimIdx(md), dir = ci >= 0 ? (md.from - owner + 4) % 4 : 0;
+  return `<div class="meld">${md.tiles.map((t, j) => { const h = tileHTML(md.type === 'agang' && !show ? -1 : t); return j === ci ? h.replace(/<\/div>$/, `<i class="ma d${dir}"></i></div>`) : h; }).join('')}</div>`;
+};
 const secs = dl => dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : 0;
 function forbidFor(w, s) { if (!w || !w.forbid || s < 0) return []; const h = G.players[s].hand, f = w.forbid.filter(x => h.includes(x)); return h.some(x => !f.includes(x)) ? f : []; }
 function myWait() { const w = G.wait, s = mySeat(); return w && s >= 0 && w.seats.includes(s) && !w.ans[s] && !myAns[w.id] ? w : null; }
@@ -1914,7 +1941,7 @@ function edgeHTML(s, rep) {
   const pl = G.players[s];
   const me0 = mySeat(); const show = rep || G.phase === 'result' || (me0 >= 0 && G.players[me0].ting === 'eye');
   const hand = show ? pl.hand.map(k => tileHTML(k)).join('') : pl.hand.slice(0, dealVisible(pl.hand.length)).map(() => tileHTML(-1)).join('');
-  return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show)).join('')}<div class="eh">${hand}</div></div>`;
+  return `<div class="edgei">${pl.melds.map(md => meldHTML(md, show, s)).join('')}<div class="eh">${hand}</div></div>`;
 }
 /* 海底固定在一個框內：張數多了就自動縮小牌，絕不超出框（不會碰到別人的手牌） */
 function riverFit(n, side) {
@@ -2008,7 +2035,7 @@ function drawTable(rep) {
   const me = s0 >= 0 ? s0 : (rep ? view : -1);
   const w = rep ? null : myWait(), turn = w && w.kind === 'turn';
   const list = handView(me);
-  const meldsHTML = me >= 0 ? G.players[me].melds.map(md => meldHTML(md, true)).join('') : '';
+  const meldsHTML = me >= 0 ? G.players[me].melds.map(md => meldHTML(md, true, me)).join('') : '';
   setH($('myMelds'), meldsHTML);
   $('hand').className = turn ? 'turn' : '';
   $('handRow').classList.toggle('hasmeld', !!meldsHTML);
@@ -2983,7 +3010,18 @@ const R3D = (() => {
   let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
   let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
-  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null;
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null;
+  // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
+  function drawMarks() {
+    if (!mkBox) { mkBox = document.createElement('div'); mkBox.id = 'r3dmk'; cv.parentNode.appendChild(mkBox); }
+    const w = cv.clientWidth, h = cv.clientHeight; let html = '';
+    for (const m of marks) {
+      const o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) o[r] = VP[r] * m.x + VP[4 + r] * m.y + VP[8 + r] * m.z + VP[12 + r];
+      const x = (o[0] / o[3] * .5 + .5) * w, y = (.5 - o[1] / o[3] * .5) * h;
+      html += `<i class="ma d${m.d}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px"></i>`;
+    }
+    if (mkBox._h !== html) { mkBox._h = html; mkBox.innerHTML = html; }
+  }
   const st = { prevLen: [0, 0, 0, 0], anim: [], hold: false, holdLen: -1, last: null, cmpKey: '', dl: 0 };
   const api = { on: false };
 
@@ -3172,7 +3210,7 @@ const R3D = (() => {
   const ZH = [8.6, 12.6, 8.9, 12.6];      // 各家手牌離中心的距離
   const C = 1.85, RS = .97, COLS = 8;       // 羅盤半寬、海底牌縮放、每排張數
   function layout(view, rep) {
-    const out = []; let myLast = null; needHL = false;
+    const out = []; let myLast = null; needHL = false; marks = [];
     const me0 = mySeat(), eyeT = me0 >= 0 && G.players[me0].ting === 'eye';
     const push = (M, face, hl, yo) => { out.push(M, face, hl ? 1 : 0, yo || 0, 0); };
     for (let r = 0; r < 4; r++) {
@@ -3204,6 +3242,8 @@ const R3D = (() => {
       const mz = show ? ZH[r] - 2 * HY * hs - .25 - HY * ms : ZH[r] - HZ * hs - .22 - HY * ms;
       let mx = -mw / 2 + shift + .175;
       for (const md of pl.melds) {
+        const ci = claimIdx(md);
+        if (ci >= 0) { const [ax, az] = W2(mx + (ci + .5) * msp, mz - HY * ms * .42); marks.push({ x: ax, y: HZ * ms * 2.05, z: az, d: (md.from - view + 4) % 4 }); }
         md.tiles.forEach((t, j) => {
           const hide = md.type === 'agang' && !show;
           const [wx, wz] = W2(mx + (j + .5) * msp, mz);
@@ -3272,6 +3312,7 @@ const R3D = (() => {
     gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(U('uMode'), 0); gl.uniform3f(U('uHalf'), HX, HY, HZ); gl.uniform1f(U('uSplit'), SPLIT);
     gl.bindVertexArray(tileGeo.main.vao); if (nInst) gl.drawElementsInstanced(gl.TRIANGLES, tileGeo.main.n, gl.UNSIGNED_SHORT, 0, nInst);
     gl.bindVertexArray(null);
+    try { drawMarks(); } catch (e) { }
     loop();
   }
   let lastFrame = 0;
