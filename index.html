@@ -844,7 +844,7 @@ function mkWait(kind, seats, extra = {}) {
   const t = now();
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
   if (MODE === 'host' && (kind === 'claim' || kind === 'rob')) G.wait.minAt = t + CLAIM_WINDOW;
-  if (MODE === 'host' && kind !== 'ready' && kind !== 'turn') G.wait.dl = t + WAIT_MS[kind];   // 輪到自己出牌不計時，時間到也不會幫打
+  // 出牌、吃碰槓胡都不計時：時間到也不會幫玩家決定，一律等玩家自己按
   aiAt = t + ({ turn: 750, claim: 500, rob: 400, ready: 200 }[kind]) / SPEED;
   if (G.cfg.forceWin) {
     for (const s of seats) {
@@ -1073,7 +1073,8 @@ function seatAuto(s) {
   if (!st || st.type === 'ai') return true;
   if ((MODE === 'host' || MODE === 'client') && troom && !connectedKeys().has(st.key)) return false;   // 斷線的玩家一律等他回來，不由電腦代打
   if (st.auto) return true;
-  if (G.players[s] && G.players[s].ting && G.wait && G.wait.kind !== 'ready') return true;
+  // 聽牌後只自動打出摸到的牌；能自摸、能胡的時候一樣等玩家自己按
+  if (G.players[s] && G.players[s].ting && G.wait && G.wait.kind === 'turn' && !(G.wait.opts || []).some(o => o.type === 'tsumo')) return true;
 
   return false;
 }
@@ -1098,7 +1099,7 @@ function hostTick() {
       else if (w.dl && t >= w.dl) { w.ans[s] = w.kind === 'claim' || w.kind === 'rob' ? { type: 'pass' } : aiAnswer(w, s); changed = true; }
     }
     if (off.size && !w.paused) { w.paused = true; w.dl = 0; changed = true; }
-    if (!off.size && w.paused) { w.paused = false; if (w.kind !== 'ready' && w.kind !== 'turn') w.dl = t + WAIT_MS[w.kind]; changed = true; }
+    if (!off.size && w.paused) { w.paused = false; changed = true; }
     if (w.seats.every(s => w.ans[s]) && !(w.minAt && t < w.minAt)) { d = resolveWait(); changed = true; }
   } else { d = stepPhase(); changed = true; }
   if (changed) { busyUntil = t + (d || 0) / SPEED; commit(); }
