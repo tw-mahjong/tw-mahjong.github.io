@@ -1695,7 +1695,7 @@ function renderResult() {
     const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${MODE !== 'host' && MODE !== 'client' && UI.rec[recKey] && UI.rec[recKey].length > 2 ? `<button class="rb orange" data-act="replay" data-k="${recKey}">重　播</button>` : ''}${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
@@ -2177,6 +2177,15 @@ function poolHTML() {
   if (end) { vis = new Array(34).fill(0); G.players.forEach(pl => { pl.river.forEach(t => vis[t]++); pl.melds.forEach(m => m.tiles.forEach(t => { if (t >= 0 && t < 34) vis[t]++; })); pl.hand.forEach(t => { if (t >= 0 && t < 34) vis[t]++; }); }); }
   const cell = k => `<div class="pc">${tileHTML(k)}<b class="${4 - vis[k] === 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
   const rows = [[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="prow">${Array.from({ length: b - a }, (_, i) => cell(a + i)).join('')}</div>`).join('');
+  // 一局結束：直接攤開牌牆裡剩下的每一墩（上下兩張一墩，照摸牌順序；最後八墩是鐵八墩）
+  const wl = G.wall || [];
+  if (end && wl.length && wl.every(t => t >= 0)) {
+    const n = wl.length, iron = Math.min(n, LEAVE), stacks = [];
+    for (let i = 0; i < n; i += 2) stacks.push(wl.slice(i, i + 2));
+    const ironFrom = Math.ceil((n - iron) / 2);
+    const st = stacks.map((pr, i) => `<div class="pdun${i >= ironFrom ? ' iron' : ''}">${pr.map(t => tileHTML(t)).join('')}</div>`).join('');
+    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張（${Math.ceil(n / 2)} 墩），照摸牌順序排；<span class="ironl">紅框</span>是最後的鐵八墩。</p><div class="pduns">${st}</div></div>`;
+  }
   return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
 
@@ -2201,7 +2210,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203224645';
+const BUILD_ID = '20261203225755';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2840,7 +2849,7 @@ function viewFor(base, seat) {
   const reveal = o.phase === 'result' || o.phase === 'over';
   const me = seat >= 0 && o.players[seat] ? o.players[seat] : null;
   const eye = !!(me && me.t === 'eye' && !reveal);   // 報眼牌：看得到另外三家的手牌
-  o.wall = HID.repeat((base.wall || '').length);
+  o.wall = reveal ? (base.wall || '') : HID.repeat((base.wall || '').length);   // 一局結束才公開牌牆（牌庫要攤開剩下的牌墩）
   o.players.forEach((p, i) => {
     if (i === seat) return;
     if (!reveal && !eye) p.h = HID.repeat((p.h || '').length);
