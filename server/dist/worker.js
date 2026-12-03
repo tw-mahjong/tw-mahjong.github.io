@@ -1332,7 +1332,28 @@ function render() {
 }
 // 開局抓牌動畫（只在畫面上，規則和伺服器不受影響）
 // 抓牌：從莊家開始照順序一家抓四張，輪四圈（16 張），最後補齊；抓完翻牌、理牌
-const DEAL = { step: 230, jump: 3750, flip: 4050, sort: 4450, end: 5050 };
+const DEAL = { step: 115, jump: 1950, flip: 2150, sort: 2450, end: 2900 };
+// ---- 擲骰子動畫：三顆骰子在桌子中央滾，停下來顯示點數 ----
+const DICE_T = 1300;
+let diceTimers = [];
+function diceRoll() {
+  const st = $('stage'); if (!st || !G || !G.dice) return;
+  let box = $('diceRoll'); if (!box) { box = document.createElement('div'); box.id = 'diceRoll'; st.appendChild(box); }
+  diceTimers.forEach(clearTimeout); diceTimers = [];
+  const vals = G.dice.slice(0, 3), sum = vals.reduce((a, b) => a + b, 0);
+  const first = G.S.hands === 0 && G.dz;
+  const label = first ? `${sum} 點　${esc(nameOf(G.S.dealer))} 坐莊` : `${sum} 點`;
+  const from = [[-170, -90, 540], [10, -150, -620], [180, -70, 700]];
+  box.innerHTML = `<div class="dtray">${vals.map((v, i) => `<div class="dd" style="--fx:${from[i][0]}px;--fy:${from[i][1]}px;--fr:${from[i][2]}deg;animation-delay:${i * 40}ms"><span>${diceSVG(1 + Math.floor(Math.random() * 6))}</span></div>`).join('')}</div><div class="dlabel">${first ? '<small>擲骰定莊</small>' : ''}${label}</div>`;
+  box.className = 'on';
+  const faces = [...box.querySelectorAll('.dd span')];
+  for (let t = 60; t < 640; t += 70) diceTimers.push(setTimeout(() => faces.forEach(f => f.innerHTML = diceSVG(1 + Math.floor(Math.random() * 6))), t));
+  diceTimers.push(setTimeout(() => { faces.forEach((f, i) => f.innerHTML = diceSVG(vals[i])); try { clack(.9, .8); } catch (e) { } }, 660));
+  diceTimers.push(setTimeout(() => box.classList.add('lab'), 720));
+  diceTimers.push(setTimeout(() => box.classList.add('out'), DICE_T - 180));
+  diceTimers.push(setTimeout(() => { box.className = ''; box.innerHTML = ''; }, DICE_T + 60));
+  try { [0, 120, 260, 420].forEach(t => diceTimers.push(setTimeout(() => { try { clack(.35, 1.6 + Math.random() * .6); } catch (e) { } }, t))); } catch (e) { }
+}
 function dealGot(s, el) {   // 第 el 毫秒時，s 這家已經抓到幾張
   if (el < 0) return 0; if (el >= DEAL.jump) return 99;
   const o = (s - G.S.dealer + 4) % 4, g = Math.min(15, Math.floor(el / DEAL.step));
@@ -1352,8 +1373,9 @@ function dealAnim(me, rep, list) {
     UI.dealKey = key;
     // 重新整理／重新連線進來看到的牌局不重播抓牌（只有在這個畫面上看著開局的才播）
     const fresh = (UI.primed || MODE === 'solo' || MODE === 'host') && G.phase !== 'result' && G.phase !== 'over' && G.phase !== 'lobby' && G.players.every(p => p.river.length === 0 && p.melds.length === 0) && G.players[me].hand.length >= 16;
-    // 第一局有「擲骰定莊」字幕，等字幕播完再開始抓牌，才看得清楚
-    const dz = G.fx && G.fx.text === '擲骰定莊' ? Math.min(1700, Math.max(0, 1700 - (now() - G.fx.t))) : 0;   // 手機和伺服器時鐘可能不準，最多等 1.7 秒
+    // 每局開始先擲骰子（動畫），骰完再抓牌
+    const dz = fresh ? DICE_T : 0;
+    if (fresh) diceRoll();
     UI.deal = fresh ? { t0: now() + dz, lastV: 0 } : null;
     if (UI.deal && (MODE === 'solo' || MODE === 'host')) busyUntil = Math.max(busyUntil, now() + dz + DEAL.end);
   }
@@ -1462,6 +1484,7 @@ function drawTable(rep) {
 let toastTimer = 0;
 function toastShow(seat, text, sub = '') {
   try { sfxFx(text); } catch (e) { }
+  if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;   // 擲骰動畫上已經寫了誰坐莊
   const el = $('toast'); const view = Math.max(0, mySeat());
   el.className = 'p' + (seat < 0 ? 'c' : (seat - view + 4) % 4);
   el.innerHTML = `${seat >= 0 ? `<small>${esc(nameOf(seat))}</small>` : ''}${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
@@ -2177,7 +2200,7 @@ function fit() {
 }
 
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203222038';
+const BUILD_ID = '20261203224053';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2640,7 +2663,7 @@ const R3D = (() => {
         else {
           // 抓牌中：剛抓進來的四張從桌子中央那邊落下來
           let lift = 0, dz = 0;
-          if (UI.deal) { const t = (now() - UI.deal.t0 - dealGrabAt(s, i)) / 260; if (t >= 0 && t < 1) { lift = (1 - t) ** 2 * 1.6; dz = -((1 - t) ** 2) * 2.2; dealBusy = true; } }
+          if (UI.deal) { const t = (now() - UI.deal.t0 - dealGrabAt(s, i)) / 180; if (t >= 0 && t < 1) { lift = (1 - t) ** 2 * 1.6; dz = -((1 - t) ** 2) * 2.2; dealBusy = true; } }
           const [wx, wz] = W2(lx, ZH[r] + dz); push(tileM(wx, HY * hs + lift, wz, ry, 0, hs), -1);
         }
       }
