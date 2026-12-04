@@ -215,9 +215,49 @@ async def main():
             got = sum(1 for pg in pages if any('"t":"chat"' in f and '大家好' in f for f in pg.frames_in))
             rec(got == 4, '聊天文字：同桌四家都收到', f'{got}/4')
 
+            # 結算牌庫：一局結束收到的牌牆＝伺服器真正的摸牌順序；進行中全部蓋住
+            for pg in pages: await pg.evaluate("__T.troom().presence({auto:true})")
+            h0 = state(code)['hands']; t0 = time.time()
+            while time.time() - t0 < 120:
+                await A.wait_for_timeout(500); s = state(code)
+                if s['phase'] == 'result' and s['hands'] >= h0: break
+            for pg in pages: await pg.evaluate("__T.troom().presence({auto:false})")
+            await A.wait_for_timeout(2000)
+            wl = json.loads(http('/__wall?room=' + code)[1])
+            gw = await B.evaluate("__T.G() && __T.G().wall")
+            rec(wl['phase'] == 'result' and gw == wl['wall'] and gw != sorted(gw), '結算牌庫：收到真正的摸牌順序（不是排序過的）', f"{len(gw or [])} 張")
+            bad, n = leaks(B)
+            rec(bad == 0, '改牌庫後，進行中仍然沒有外洩牌牆和別家的牌', f'{n} 則訊息')
+            # 重播：牌局中從選單開
+            await B.locator('#bMenu').evaluate('e => e.click()'); await B.wait_for_timeout(500)
+            await B.evaluate("document.querySelector('#card [data-m=\"0\"]').click()"); await B.wait_for_timeout(1200)
+            ok = False
+            if await B.evaluate("!!document.querySelector('#card [data-m=\"200\"]')"):
+                await B.evaluate("document.querySelector('#card [data-m=\"200\"]').click()"); await B.wait_for_timeout(2500)
+                r = await B.evaluate("({i: __T.UI().replay && __T.UI().replay.i, bar: document.getElementById('rbar').className})")
+                ok = r['bar'] == 'open' and (r['i'] or 0) >= 1
+                await B.evaluate("document.querySelector('#rbar [data-r=x]') && document.querySelector('#rbar [data-r=x]').click()"); await B.wait_for_timeout(600)
+            rec(ok, '重播：牌局中從選單開，會播放、有控制列')
             # 驗收 9：用量（伺服器收到的訊息數）
             sent = sum(len(pg.frames_in) for pg in pages)
             rec('INFO', '本次測試四支手機共收到的訊息數', str(sent))
+            # 重播：回到大廳後從「歷史紀錄」開（之前畫不出來）
+            Cp = others[1]
+            await Cp.locator('#bMenu').evaluate('e => e.click()'); await Cp.wait_for_timeout(500)
+            await Cp.evaluate("document.querySelector('#card [data-m=\"3\"]').click()"); await Cp.wait_for_timeout(500)
+            await Cp.evaluate("document.querySelector('#card [data-m=\"1\"]').click()"); await Cp.wait_for_timeout(2000)
+            ok = False; back = False
+            if await Cp.evaluate("!!document.querySelector('[data-act=replays]')"):
+                await Cp.evaluate("document.querySelector('[data-act=replays]').click()"); await Cp.wait_for_timeout(1200)
+                await Cp.evaluate("document.querySelector('#card [data-m=\"100\"]') && document.querySelector('#card [data-m=\"100\"]').click()"); await Cp.wait_for_timeout(1200)
+                if await Cp.evaluate("!!document.querySelector('#card [data-m=\"200\"]')"):
+                    await Cp.evaluate("document.querySelector('#card [data-m=\"200\"]').click()"); await Cp.wait_for_timeout(2500)
+                    r = await Cp.evaluate("({i: __T.UI().replay && __T.UI().replay.i, bar: document.getElementById('rbar').className, hand: document.querySelectorAll('#hand > *').length})")
+                    ok = r['bar'] == 'open' and (r['i'] or 0) >= 1 and r['hand'] > 0
+                    await Cp.evaluate("document.querySelector('#rbar [data-r=x]') && document.querySelector('#rbar [data-r=x]').click()"); await Cp.wait_for_timeout(800)
+                    back = await Cp.evaluate("!__T.UI().replay && document.getElementById('rbar').className === ''")
+            rec(ok, '重播：大廳歷史紀錄開，會播放、有控制列、看得到牌')
+            rec(back, '重播：按關閉回到紀錄／大廳')
             rec(not errs, '頁面沒有程式錯誤', '; '.join(errs[:3]))
             await b.close()
     finally:

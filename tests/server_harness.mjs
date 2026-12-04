@@ -117,6 +117,10 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, ORIGIN);
     if (u.pathname === '/' || u.pathname === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(testPage()); return; }
     if (u.pathname === '/__restart') { restart('room:' + u.searchParams.get('room')); res.end('ok'); return; }
+    if (u.pathname === '/__wall') {   // 測試用：伺服器上真正的牌牆順序（只有本機模擬有）
+      const r = insts.get('room:' + u.searchParams.get('room')); const G = r && r.c && r.c.G;
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(G ? { phase: G.phase, wall: G.wall, hands: G.S.hands } : null)); return;
+    }
     if (u.pathname === '/__state') {   // 測試用：看伺服器上的完整牌局（只有本機模擬有）
       const r = insts.get('room:' + u.searchParams.get('room'));
       const G = r && r.c && r.c.G;
