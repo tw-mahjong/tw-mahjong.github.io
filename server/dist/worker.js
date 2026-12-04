@@ -398,7 +398,7 @@ function applyTurn(a) {
   const opts = {};
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
-  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 300; }
+  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }   // 沒人能吃碰槓胡：跟單機一樣等 0.3 秒
   // 照鬥陣：一層一層問。先問能胡的人（他能碰能吃也一起給），都不胡才問能碰／槓的人，再沒人要才問只能吃的下家
   const winS = seats.filter(q => opts[q].win);
   const pgS = seats.filter(q => !winS.includes(q) && (opts[q].pong || opts[q].gang));
@@ -594,10 +594,20 @@ function answer(a) {
   const s = mySeat(); if (w.ans[s] || myAns[w.id]) return;
   if (!validAns(w, s, a)) return;
   UI.sel = -1;
-  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); render(); return; }
+  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); render(); return; }
   w.ans[s] = a; commit(); hostTick();
 }
 let myAns = {};
+// 出牌立刻反應：先在自己畫面上把牌打出去（飛到河裡），不等伺服器回覆；
+// 伺服器的新狀態一到就以伺服器為準。萬一 2.5 秒內伺服器沒接受（例如被拒絕），畫面退回伺服器最後的狀態。
+function optDiscard(s, k) {
+  try {
+    const pl = G.players[s], i = pl.hand.indexOf(k); if (i < 0) return;
+    pl.hand.splice(i, 1); pl.river.push(k); G.last = { p: s }; G.drawn = null;
+    const seq = G.seq; clearTimeout(UI.optT);
+    UI.optT = setTimeout(() => { if (G && G.seq === seq && UI.lastSt && MODE === 'client') { try { G = unpack(UI.lastSt); G.code = UI.code; for (const id in myAns) delete myAns[id]; render(); } catch (e) { } } }, 2500);
+  } catch (e) { }
+}
 
 /* ---------- 同步：房主把整個牌局放在 presence，大家照著畫 ---------- */
 const enc = a => a.map(k => String.fromCharCode(48 + k)).join('');
@@ -990,7 +1000,7 @@ function onTablePeers() {
   for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && (!st.code || st.code === UI.code) && (!best || st.seq > best.seq)) best = st; }
   if (best && (!G || best.seq > G.seq)) {
     if (MODE === 'host' && best.host !== myKey) MODE = 'client';
-    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
+    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; UI.lastSt = best; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
   }
   // 主機電腦回來了：玩家手機把房主交還給主機
   if (MODE === 'host' && !UI.server && G && G.server && G.phase !== 'lobby') {
@@ -2550,7 +2560,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205020412';
+const BUILD_ID = '20261205023016';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
