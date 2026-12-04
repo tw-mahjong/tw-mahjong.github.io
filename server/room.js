@@ -421,7 +421,7 @@ function sanitizeCfg(c) {
   const n = (v, lo, hi, d) => { v = +v; return Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : d; };
   return {
     base: n(c.base, 0, 100000, 100), per: n(c.per, 0, 100000, 20), rounds: n(c.rounds, 1, 4, 4), cap: n(c.cap, 0, 64, 0),
-    south: c.south ? 1 : 0, lilgu: !!c.lilgu, eye: !!c.eye, forceWin: !!c.forceWin, hint: !!c.hint, manual: false
+    south: c.south ? 1 : 0, lilgu: !!c.lilgu && !c.south, eye: !!c.eye, forceWin: !!c.forceWin, hint: !!c.hint, manual: false
   };
 }
 
