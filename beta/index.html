@@ -3100,7 +3100,9 @@ function poolHTML() {
 function fit() {
   const st = $('stage'), Wd = innerWidth, Hd = innerHeight, port = Hd > Wd * 1.05;
   let il = 0, ir = 0, it = 0, ib = 0;
-  const pr = $('safe'); if (pr && !port) { const cs = getComputedStyle(pr); il = parseFloat(cs.paddingLeft) || 0; ir = parseFloat(cs.paddingRight) || 0; }
+  const pr = $('safe'); if (pr && !port) { const cs = getComputedStyle(pr); il = parseFloat(cs.paddingLeft) || 0; ir = parseFloat(cs.paddingRight) || 0; ib = parseFloat(cs.paddingBottom) || 0; }
+  // 橫向 iPhone：最下面一條是系統手勢區（輕點兩下會叫出 Siri、往上滑會回主畫面），手牌整個往上避開
+  if (!port && /iPhone/i.test(navigator.userAgent)) ib = Math.max(ib, 20) + 8;
   const w = (port ? Hd : Wd) - il - ir, h = (port ? Wd : Hd) - it - ib;
   // 很寬的橫向畫面（上方被 App 工具列吃掉高度）改用較矮的設計高度，所有東西等比放大
   const H0 = w / h > 2.15 ? 640 : 720, s = Math.min(w / 1280, h / H0);
@@ -3339,7 +3341,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205010647';
+const BUILD_ID = '20261205011328';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
