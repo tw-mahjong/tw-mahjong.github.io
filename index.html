@@ -3371,7 +3371,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205023016';
+const BUILD_ID = '20261205024746';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3918,7 +3918,12 @@ const R3D = (() => {
   }
 
   let curView = 0, curRep = false;
+  // 重播時畫重播的那一格，不是現場牌局（3D 是在下一個畫面才畫，那時全域的 G 已經換回現場了）
   function draw() {
+    const live = G; if (curRep && UI.replay) G = UI.replay.frames[UI.replay.i];
+    try { drawNow(); } finally { G = live; }
+  }
+  function drawNow() {
     if (!api.on || !G || !G.players) return;
     size(); layout(curView, curRep); drawCompass(curView, curRep);
     const w = cv.width, h = cv.height; const ld = camera(cv.clientWidth, cv.clientHeight);
