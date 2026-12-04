@@ -656,6 +656,15 @@ if (!HEADLESS) {
 }
 const BASE_PATH = HEADLESS ? '/' : location.pathname.replace(/[^/]*$/, '');
 const srvSession = () => lsGet('mj_tok', '');
+// iPhone 主畫面圖示：網址帶著登入憑證（?tk=），一打開就自動登入，不用再跳 LINE 配對
+const tokInfo = t => { try { const o = JSON.parse(decodeURIComponent(escape(atob(String(t).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))))); return o && o.u ? o : null; } catch (e) { return null; } };
+if (!HEADLESS) try {
+  const tk = new URLSearchParams(location.search).get('tk'), ti = tk && tokInfo(tk);
+  if (ti && ti.e > Date.now()) {
+    const cur = tokInfo(srvSession());
+    if (!cur || !(cur.e > Date.now()) || cur.u !== ti.u && !lsGet('mj_line', null)) { lsSet('mj_tok', tk); lsSet('mj_line', { uid: ti.u, name: ti.n, pic: ti.p || '', t: Date.now() }); }
+  }
+} catch (e) { }
 async function srvPost(path, body) {
   const r = await fetch(SRV.http + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return r.json();
@@ -1785,6 +1794,7 @@ function showHome(msg = '') {
     <button class="lsm" data-act="help">玩法說明</button>
     <button class="lsm" data-act="looks">外觀設定</button>
     <button class="lsm" data-act="stats">戰績排行</button>
+    ${SRV.on && !isStandalone() ? `<button class="lsm" data-act="a2hs">加到主畫面</button>` : ''}
     <button class="lsm" data-act="replays">歷史紀錄</button>
   </div>
   <div id="tables"></div>
@@ -2266,8 +2276,10 @@ function fit() {
 const PROPS = [['rose', '🌹', '送花'], ['tomato', '🍅', '番茄'], ['bomb', '💣', '炸彈']];
 let propCool = 0;
 function stageXY(el) {
-  const st = $('stage'), sr = st.getBoundingClientRect(), k = sr.width / st.offsetWidth, r = el.getBoundingClientRect();
-  return [(r.left + r.width / 2 - sr.left) / k, (r.top + r.height / 2 - sr.top) / k];
+  // 用版面位置算（不受整個畫面旋轉、縮放影響；手機直拿時畫面會轉 90 度）
+  let x = el.offsetWidth / 2, y = el.offsetHeight / 2, e = el;
+  while (e && e.id !== 'stage') { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+  return [x, y];
 }
 function avEl(seat) { const r = (seat - Math.max(0, mySeat()) + 4) % 4, a = $('av' + r); return a && (a.querySelector('.avb') || a); }
 function propPick(r) {
@@ -2483,7 +2495,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204080845';
+const BUILD_ID = '20261204091725';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2520,6 +2532,7 @@ function boot() {
     if (act === 'help') return showModal(HELP(), ['知道了']);
     if (act === 'looks') return lookSettings();
     if (act === 'stats') return statsShow();
+    if (act === 'a2hs') { if (inLineApp()) return a2hsOpen(); a2hsManifest(true); return a2hsGuide(); }
     if (act === 'sharecode' && G) {
       const link = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : location.origin + location.pathname, txt = `來打麻將！房號 ${G.code}\n${link}`;
       try { if (navigator.share) { await navigator.share({ title: '台灣十六張麻將', text: txt }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -2639,9 +2652,44 @@ function boot() {
     await afterLogin();
   })();
 }
+async function sessionRefresh() {   // 每次打開都把登入憑證續期，主畫面圖示就不會過期
+  try {
+    const t = srvSession(), ti = tokInfo(t); if (!t || !ti || window.__SRVTEST) return;
+    if (ti.e - Date.now() > 300 * 864e5) return;   // 剛換過的不用再換
+    const o = await srvPost('/auth', { session: t });
+    if (o && o.ok && o.session) { lsSet('mj_tok', o.session); a2hsManifest(/[?&]tk=/.test(location.search)); }
+  } catch (e) { }
+}
+// iPhone 在 LINE 裡：開 Safari、帶著登入憑證，讓使用者在 Safari 按「加入主畫面」
+function a2hsOpen() {
+  const url = location.origin + BASE_PATH + '?a2hs=1&tk=' + encodeURIComponent(srvSession());
+  try { if (window.liff && liff.openWindow) { liff.openWindow({ url, external: true }); return; } } catch (e) { }
+  location.href = url + '&openExternalBrowser=1';
+}
+// 加入主畫面時 iPhone 會記下目前網址／manifest 的起始網址：兩個都帶上登入憑證
+function a2hsManifest(urlToo) {
+  if (HEADLESS || window.claude || isStandalone() || inLineApp() || !srvSession()) return;
+  try {
+    const u = new URL(location.href); u.searchParams.set('tk', srvSession()); u.searchParams.delete('a2hs'); u.searchParams.delete('openExternalBrowser');
+    // 網址列只有在「加到主畫面」流程裡才帶憑證（平常複製網址分享出去也不會洩漏登入）
+    if (urlToo) history.replaceState(null, '', u.pathname + u.search); else if (/[?&]tk=/.test(location.search)) { const c = new URL(location.href); c.searchParams.delete('tk'); history.replaceState(null, '', c.pathname + c.search); }
+    fetch('manifest.webmanifest').then(r => r.json()).then(m => {
+      m.start_url = u.pathname + u.search; m.scope = u.pathname;
+      const link = document.querySelector('link[rel=manifest]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest' }));
+      link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));
+    }).catch(() => { });
+  } catch (e) { }
+}
+function a2hsGuide() {
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  showModal(`<h2>加到主畫面</h2>
+    ${ios ? `<ol class="a2l"><li>點 Safari 下方（或上方）的 <b>分享</b> 按鈕 <span class="a2i">⬆︎</span></li><li>往下滑，選 <b>「加入主畫面」</b></li><li>按右上角 <b>「新增」</b></li></ol>` : `<ol class="a2l"><li>點瀏覽器右上角的 <b>⋮</b> 選單</li><li>選 <b>「加到主畫面」</b>或<b>「安裝應用程式」</b></li></ol>`}
+    <p class="sub">之後從主畫面的「麻將」圖示打開，會自動用你的 LINE 身分登入、全螢幕橫向，不用再開 LINE。</p>`, ['知道了']);
+}
 async function afterLogin() {
   {
     if (UI.booted) return; UI.booted = true;
+    if (SRV.on) { sessionRefresh(); const a2 = /[?&]a2hs=1\b/.test(location.search) && !isStandalone() && !inLineApp(); a2hsManifest(a2); if (a2) setTimeout(a2hsGuide, 600); }
     if (UI.paired) pairedScreen();
     if (SRV.on) {   // 雲端裁判：不用公開的連線伺服器，大廳也不廣播任何東西
       room = { srv: true, peers: () => [], onPeers: () => () => { }, presence: async () => { } };
@@ -2773,7 +2821,7 @@ const R3D = (() => {
       float fx=uHalf.x*.9, fy=uHalf.y*.92;
       if(vX.x>=0. && vL.z>uHalf.z-.03 && abs(vL.x)<fx && abs(vL.y)<fy){
         vec2 uv=vec2(vL.x/fx*.5+.5, .5-vL.y/fy*.5); float c=mod(vX.x,8.), r=floor(vX.x/8.);
-        vec3 t=texture(uTex,(vec2(c,r)+uv)/vec2(8.,6.)).rgb; base*=t;
+        vec3 t=texture(uTex,(vec2(c,r)+uv)/vec2(8.,6.),-.9).rgb; base*=t;
       }
     } else {
       base=vec3(.20,.22,.22); sp=.25;
@@ -3066,7 +3114,7 @@ const M = globalThis.__MJ;
 M.setMode('host');
 
 const LINE_CHANNEL = '2012937827';
-const SESSION_DAYS = 120;
+const SESSION_DAYS = 365;
 const MAX_SOCKS = 12;
 const enc8 = new TextEncoder();
 
