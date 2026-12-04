@@ -399,11 +399,15 @@ function applyTurn(a) {
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
   if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 300; }
-  // 先問能胡／碰／槓的人（能吃的也一起給），都不要了才問只能吃的下家
-  const hi = seats.filter(q => opts[q].win || opts[q].pong || opts[q].gang);
-  const lo = seats.filter(q => !hi.includes(q));
-  const chiLater = lo.length ? { q: lo[0], o: opts[lo[0]] } : null;
-  G.phase = 'claim'; mkWait('claim', hi, { k, from: cur, opts: Object.fromEntries(hi.map(q => [q, opts[q]])), chiLater }); return 250;
+  // 照鬥陣：一層一層問。先問能胡的人（他能碰能吃也一起給），都不胡才問能碰／槓的人，再沒人要才問只能吃的下家
+  const winS = seats.filter(q => opts[q].win);
+  const pgS = seats.filter(q => !winS.includes(q) && (opts[q].pong || opts[q].gang));
+  const chS = seats.filter(q => !winS.includes(q) && !pgS.includes(q));
+  const pk = a => Object.fromEntries(a.map(q => [q, opts[q]]));
+  const stages = [winS, pgS].filter(a => a.length).map(a => ({ seats: a, opts: pk(a) }));
+  if (chS.length) stages.push({ seats: chS, opts: pk(chS), stage2: true });
+  const first = stages.shift();
+  G.phase = 'claim'; mkWait('claim', first.seats, { k, from: cur, opts: first.opts, chiLater: stages, ...(first.stage2 ? { stage2: true } : {}) }); return 250;
 }
 function completeJia(cur, k) {
   const pl = G.players[cur];
@@ -429,8 +433,10 @@ function applyClaim(w) {
   for (const q of order) { const a = w.ans[q]; if (a && (a.type === 'pong' || a.type === 'gang')) { pick = { ...a, p: q }; break; } }
   const n = (from + 1) % 4;
   if (!pick && w.ans[n] && w.ans[n].type === 'chi') pick = { ...w.ans[n], p: n };
-  if (!pick && w.chiLater) {   // 沒人胡碰槓：換能吃的下家決定
-    const c = w.chiLater; mkWait('claim', [c.q], { k, from, opts: { [c.q]: c.o }, chiLater: null, stage2: true }); G.wait.minAt = 0; return 150;
+  // 這一層都不要：換下一層（能碰／槓的人，最後是只能吃的下家）
+  const later = !w.chiLater ? [] : Array.isArray(w.chiLater) ? w.chiLater : [{ seats: [w.chiLater.q], opts: { [w.chiLater.q]: w.chiLater.o }, stage2: true }];   // 舊存檔的格式
+  if (!pick && later.length) {
+    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return 150;
   }
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
   const q = pick.p, pl = G.players[q];
@@ -2289,7 +2295,9 @@ function poolHTML() {
 function fit() {
   const st = $('stage'), Wd = innerWidth, Hd = innerHeight, port = Hd > Wd * 1.05;
   let il = 0, ir = 0, it = 0, ib = 0;
-  const pr = $('safe'); if (pr && !port) { const cs = getComputedStyle(pr); il = parseFloat(cs.paddingLeft) || 0; ir = parseFloat(cs.paddingRight) || 0; }
+  const pr = $('safe'); if (pr && !port) { const cs = getComputedStyle(pr); il = parseFloat(cs.paddingLeft) || 0; ir = parseFloat(cs.paddingRight) || 0; ib = parseFloat(cs.paddingBottom) || 0; }
+  // 橫向 iPhone：最下面一條是系統手勢區（輕點兩下會叫出 Siri、往上滑會回主畫面），手牌整個往上避開
+  if (!port && /iPhone/i.test(navigator.userAgent)) ib = Math.max(ib, 20) + 8;
   const w = (port ? Hd : Wd) - il - ir, h = (port ? Wd : Hd) - it - ib;
   // 很寬的橫向畫面（上方被 App 工具列吃掉高度）改用較矮的設計高度，所有東西等比放大
   const H0 = w / h > 2.15 ? 640 : 720, s = Math.min(w / 1280, h / H0);
@@ -2440,7 +2448,7 @@ async function statsShow() {
   } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
   list.sort((a, b) => b.sc - a.sc);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-  const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="nm">${x.p ? `<img src="${esc(x.p)}" alt="">` : ''}${esc(x.n || '玩家')}</td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
+  const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="pn"><span>${x.p ? `<img src="${esc(x.p)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(x.n || '玩家')}</b></span></td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
   $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><p class="sub">線上打過的每一局都會自動記錄（單機不算）。依總輸贏排名。</p>${list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>總輸贏</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="note">還沒有紀錄，打完一局就會出現。</p>'}<div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
 }
 // ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
@@ -2528,7 +2536,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205004041';
+const BUILD_ID = '20261205012558';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
