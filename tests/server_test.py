@@ -198,6 +198,22 @@ async def main():
             rec(full, '一局打完：重播拿到四家完整的牌', f'{len(got)} 則')
             bad, n = leaks(B)
             rec(bad == 0, '整局下來都沒有外洩', f'{n} 則訊息')
+            # 戰績：打完一局後四個人都有紀錄
+            stj = await B.evaluate("() => fetch('/stats', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({test:'harness-test-key', uid:'ub', name:'x'})}).then(r => r.json())")
+            lst = stj.get('list') or []
+            rec(stj.get('ok') and len(lst) == 4 and all(x['h'] >= 1 for x in lst) and sum(1 for x in lst if x['me']) == 1, '戰績排行：四個人都有紀錄、標出自己', f"{len(lst)} 人")
+            rec(sum(x['sc'] for x in lst) == 0, '戰績總輸贏加起來是 0', str([x['sc'] for x in lst]))
+            # 重播分享：存得進去、拿得回來；沒登入不能存
+            shr = await B.evaluate("() => fetch('/share', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({test:'harness-test-key', uid:'ub', name:'x', fr:['{\"a\":1}','{\"a\":2}'], label:'t'})}).then(r => r.json())")
+            back = await B.evaluate(f"() => fetch('/rep?id={shr.get('id','x')}').then(r => r.json())") if shr.get('ok') else {}
+            rec(shr.get('ok') and back.get('ok') and len(back.get('fr') or []) == 2, '重播分享：產生連結、朋友打開拿得到重播', shr.get('id', ''))
+            bad_sh = await B.evaluate("() => fetch('/share', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({session:'x.fake', fr:['1','2']})}).then(r => r.status)")
+            rec(bad_sh == 403, '沒登入不能產生分享連結', str(bad_sh))
+            # 聊天：快捷語、文字都轉播給四家
+            for pg in pages: pg.frames_in.clear()
+            await A.evaluate("__T.troom().sendChat('t', 0, '大家好')"); await A.wait_for_timeout(900)
+            got = sum(1 for pg in pages if any('"t":"chat"' in f and '大家好' in f for f in pg.frames_in))
+            rec(got == 4, '聊天文字：同桌四家都收到', f'{got}/4')
 
             # 驗收 9：用量（伺服器收到的訊息數）
             sent = sum(len(pg.frames_in) for pg in pages)
