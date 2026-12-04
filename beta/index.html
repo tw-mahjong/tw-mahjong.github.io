@@ -2519,7 +2519,17 @@ async function overShot(share) {
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toastShow(-1, share ? '已存成圖片' : '截圖已保存', share ? '這個瀏覽器不支援直接分享' : ''); }
   catch (e) { showModal(`<h2>長按圖片即可保存</h2><img src="${cv.toDataURL('image/png')}" style="width:100%;border-radius:8px">`, ['關閉']); }
 }
+// 這一局打完整將就結束（不連莊、而且是最後一圈的最後一個莊）
+const isFinalHand = () => !!(G && G.phase === 'result' && G.result && !G.result.stay && G.cfg && G.S.moves + 1 >= G.cfg.rounds * 4);
 function renderResult() {
+  // 最後一局：自己按「總結算」就先看總成績，不用等其他三家
+  if (G && G.phase === 'result' && UI.showOver && UI.showOver === G.mid + '-' + G.S.hands && isFinalHand()) {
+    const live = G; G = { ...G, phase: 'over', S: { ...G.S, hands: G.S.hands + 1, t1: G.S.t1 || Date.now() } };
+    try { return renderResultNow(); } finally { G = live; }
+  }
+  return renderResultNow();
+}
+function renderResultNow() {
   const rp = $('rp');
   if (G.phase !== 'result' && G.phase !== 'over') { UI.peek = false; rp.className = ''; setH(rp, ''); return; }
   if (G.phase === 'result' && busyUntil > now() && MODE !== 'client') { rp.className = ''; setTimeout(render, busyUntil - now() + 30); return; }
@@ -2601,10 +2611,12 @@ function renderResult() {
     }).join('');
     const need = w && w.kind === 'ready' ? w.seats.length : 0, got = w && w.kind === 'ready' ? w.seats.filter(s => w.ans[s]).length : 0;
     const mine = myWait();
-    const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
+    const fin = isFinalHand();
+    const cont = fin ? `<button class="rb gold" data-act="ready">總結算</button>`
+      : mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 && !fin ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
@@ -3225,40 +3237,81 @@ function vibCheck() {
   if (w.kind === 'claim') { const o = w.opts && w.opts[me]; buzz(o && o.win ? [90, 60, 90] : [40, 50, 40]); }
   else if (w.kind === 'turn') buzz(35);
 }
-// ---- 背景音樂：用程式即時合成的五聲音階古箏風，不用下載音檔 ----
-const BGM = { on: false, timer: 0, t: 0, step: 0, bar: 0, gain: null, mel: 7 };
+// ---- 背景音樂：輕鬆鋼琴，寫好的固定曲子（16 小節）循環播放 ----
+// 開啟時用 OfflineAudioContext 先把整首「彈」成一段音檔（約 55 秒，含殘響），之後無縫循環，不用下載音檔
+const BGM = { on: false, gain: null, src: null, buf: null, making: null };
+const BGM_SONG = (() => {
+  const B = 60 / 70;   // 每拍秒數（70 BPM）
+  // 和弦：低音根音（MIDI）＋分解和弦（從根音算起的半音）
+  const MAJ7 = [0, 7, 11, 16, 19, 16, 11, 7], MIN7 = [0, 7, 10, 15, 19, 15, 10, 7], SIX = [0, 7, 9, 16, 19, 16, 9, 7], SUS = [0, 7, 10, 17, 19, 17, 10, 7], DOM = [0, 7, 10, 16, 19, 16, 10, 7];
+  const ch = [[48, MAJ7], [48, MAJ7], [45, MIN7], [45, MIN7], [41, MAJ7], [41, MAJ7], [43, SIX], [43, SIX], [40, MIN7], [40, MIN7], [45, MIN7], [45, MIN7], [38, MIN7], [38, MIN7], [43, SUS], [43, DOM]];
+  // 旋律：每小節 [音高, 拍數]
+  const mel = [[[76, 1], [79, 1], [71, 2]], [[72, 3], [74, 1]], [[76, 1], [72, 1], [69, 2]], [[67, 2], [69, 1], [72, 1]],
+    [[69, 1], [72, 1], [76, 2]], [[77, 1], [76, 1], [72, 2]], [[74, 3], [76, 1]], [[74, 4]],
+    [[79, 1], [76, 1], [71, 2]], [[74, 1], [76, 1], [79, 2]], [[81, 2], [79, 1], [76, 1]], [[72, 4]],
+    [[77, 1], [76, 1], [74, 1], [72, 1]], [[69, 2], [72, 2]], [[74, 2], [71, 1], [74, 1]], [[67, 4]]];
+  const notes = [];
+  ch.forEach(([r, arp], bar) => {
+    const t0 = bar * 4 * B;
+    arp.forEach((iv, i) => notes.push([t0 + i * B / 2, r + iv, B * (i === 0 ? 3.5 : 1.2), i === 0 ? .34 : .2]));
+  });
+  mel.forEach((m, bar) => { let t = bar * 4 * B; for (const [k, d] of m) { notes.push([t + .012, k, d * B * 1.05, .5]); t += d * B; } });
+  return { notes, len: 16 * 4 * B };
+})();
+function bgmRender() {
+  if (BGM.making) return BGM.making;
+  const SR = 32000, TAIL = 3, L = BGM_SONG.len;
+  const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil((L + TAIL) * SR), SR);
+  // 殘響：衰減的雜訊脈衝
+  const ir = oc.createBuffer(2, Math.floor(2.4 * SR), SR);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); }
+  const conv = oc.createConvolver(); conv.buffer = ir;
+  const dry = oc.createGain(), wet = oc.createGain(); dry.gain.value = .8; wet.gain.value = .3;
+  const bus = oc.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 3800;
+  bus.connect(dry); bus.connect(conv); conv.connect(wet); dry.connect(oc.destination); wet.connect(oc.destination);
+  for (const [t, k, dur, v] of BGM_SONG.notes) {
+    const f = 440 * Math.pow(2, (k - 69) / 12), decay = Math.min(4, 2.2 * Math.pow(220 / f, .45));
+    const g = oc.createGain(); g.connect(bus);
+    const end = t + dur, off = end + .35;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006);
+    g.gain.setTargetAtTime(0, t + .006, decay / 3);
+    g.gain.setTargetAtTime(0, end, .09);
+    // 鋼琴音色：幾個泛音，越高越小聲、越快消失，頻率稍微拉開（弦的不諧和）
+    for (let n = 1; n <= 7; n++) {
+      const fn = f * n * Math.sqrt(1 + .00035 * n * n); if (fn > 9000) break;
+      const o = oc.createOscillator(), a = oc.createGain();
+      o.type = 'sine'; o.frequency.value = fn;
+      a.gain.setValueAtTime(.55 / Math.pow(n, 1.35), t); a.gain.setTargetAtTime(0, t, decay / (1 + n * .9));
+      o.connect(a); a.connect(g); o.start(t); o.stop(off + .1);
+    }
+  }
+  BGM.making = oc.startRendering().then(rb => {
+    const ac = SND.ctx, n = Math.ceil(L * SR), src = rb.getChannelData(0);
+    const out = ac.createBuffer(1, n, SR), d = out.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = src[i];
+    for (let i = n; i < src.length; i++) d[i - n] += src[i];   // 結尾的殘響接回開頭，循環時不會斷
+    let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i]));
+    const sc = pk > 0 ? .9 / pk : 1; for (let i = 0; i < n; i++) d[i] *= sc;
+    BGM.buf = out; return out;
+  }).catch(e => { BGM.making = null; throw e; });
+  return BGM.making;
+}
 function bgmStart() {
   if (BGM.on || !SND.bgm || !SND.on || HEADLESS) return;
   const ac = SND.ctx; if (!ac) return;
-  BGM.on = true; BGM.t = ac.currentTime + .1; BGM.step = 0;
-  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-  BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.16, ac.currentTime + 2);   // 原本 .055 太小聲，手機上幾乎聽不到
-  lp.connect(BGM.gain); BGM.gain.connect(ac.destination); BGM.out = lp;
-  const tick = () => { if (!BGM.on) return; while (BGM.t < ac.currentTime + .6) bgmNote(ac); };
-  BGM.timer = setInterval(tick, 200); tick();
+  BGM.on = true;
+  bgmRender().then(buf => {
+    if (!BGM.on || BGM.src) return;
+    const s = ac.createBufferSource(); s.buffer = buf; s.loop = true;
+    BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.32, ac.currentTime + 2);
+    s.connect(BGM.gain); BGM.gain.connect(ac.destination); s.start(); BGM.src = s;
+  }).catch(() => { BGM.on = false; });
+}
+function bgmStop() {
+  BGM.on = false; const s = BGM.src, g = BGM.gain; BGM.src = null;
+  try { const ac = SND.ctx; if (g) g.gain.linearRampToValueAtTime(0, ac.currentTime + .8); setTimeout(() => { try { s && s.stop(); g && g.disconnect(); } catch (e) { } }, 900); } catch (e) { }
 }
 if (!HEADLESS) document.addEventListener('visibilitychange', () => { if (document.hidden) { if (BGM.on) { bgmStop(); BGM.resume = true; } } else if (BGM.resume) { BGM.resume = false; setTimeout(bgmStart, 400); } });
-function bgmStop() { BGM.on = false; clearInterval(BGM.timer); try { const ac = SND.ctx; BGM.gain.gain.linearRampToValueAtTime(0, ac.currentTime + .8); const g = BGM.gain; setTimeout(() => { try { g.disconnect(); } catch (e) { } }, 1000); } catch (e) { } }
-function bgmPluck(ac, f, t, v, d) {
-  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
-  o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2.01;
-  const g2 = ac.createGain(); g2.gain.value = .35;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0005, t + d);
-  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(BGM.out);
-  o.start(t); o2.start(t); o.stop(t + d + .05); o2.stop(t + d + .05);
-}
-function bgmNote(ac) {
-  const beat = 60 / 76 / 2, t = BGM.t;
-  const scale = [146.83, 164.81, 185, 220, 246.94, 293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.26];
-  const bass = [73.42, 61.74, 98, 110][BGM.bar % 4];
-  if (BGM.step % 8 === 0) { bgmPluck(ac, bass, t, .5, 3.2); bgmPluck(ac, bass * 1.5, t + beat * 4, .25, 2.4); }
-  if (Math.random() < .62) {
-    BGM.mel = Math.max(2, Math.min(scale.length - 1, BGM.mel + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
-    bgmPluck(ac, scale[BGM.mel], t, BGM.step % 4 === 0 ? .42 : .3, 1.6);
-    if (Math.random() < .18) bgmPluck(ac, scale[BGM.mel] * 2, t + beat * .5, .14, .8);
-  }
-  BGM.t += beat; BGM.step++; if (BGM.step % 8 === 0) BGM.bar++;
-}
 // ---- 大牌胡牌特效 ----
 const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
 function bigWinCheck() {
@@ -3376,7 +3429,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205025353';
+const BUILD_ID = '20261205032409';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3463,7 +3516,7 @@ function boot() {
     if (subHandler(e)) return;
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
-    if (act === 'ready') answer({ type: 'ready' });
+    if (act === 'ready') { if (isFinalHand()) { UI.showOver = G.mid + '-' + G.S.hands; $('rp')._h = ''; } answer({ type: 'ready' }); render(); }
     if (act === 'replay') startReplay(b.dataset.k);
     if (act === 'replays') { if (G && G.mid && G.phase === 'over') histDetail(G.mid); else histList(); }
     if (act === 'shot' || act === 'share') overShot(act === 'share');
