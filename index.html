@@ -1026,7 +1026,7 @@ function scoreHand(w, winTile, ctx) {
 function southOn() { return !!(G && G.cfg && G.cfg.south); }
 // 南部玩法台數：比照鬥陣南部麻將（和北部同一張台數表，只是不打花牌；莊家、獨聽照算）
 const SOUTH_TAI = {};
-function lilguOn() { return !G || !G.cfg || G.cfg.lilgu !== false; }
+function lilguOn() { return !G || !G.cfg || (G.cfg.lilgu !== false && !G.cfg.south); }   // 南部麻將不玩嚦咕嚦咕
 const roundWind = () => Math.floor(G.S.moves / 4) % 4;
 const seatWind = p => (p - G.S.dealer + 4) % 4;
 const emptyPlayers = () => [0, 1, 2, 3].map(() => ({ hand: [], melds: [], flowers: [], river: [], draws: 0, passWin: false, passClaim: [], ting: null }));
@@ -2675,7 +2675,8 @@ function updateTables() {
 function setupHTML() {
   const c = UI.cfg, kind = UI.setup;
   const radio = (key, val, label) => `<button class="rd ${c[key] === val ? 'on' : ''}" data-act="set" data-k="${key}" data-v="${val}"><i></i>${label}</button>`;
-  const check = (key, label) => `<button class="ck ${c[key] ? 'on' : ''}" data-act="tog" data-k="${key}"><i></i>${label}</button>`;
+  const check = (key, label) => key === 'lilgu' && c.south ? `<button class="ck off" data-act="tog" data-k="${key}" disabled style="opacity:.4;filter:grayscale(1)"><i></i>${label}</button>`   // 南部不玩嚦咕嚦咕
+    : `<button class="ck ${c[key] ? 'on' : ''}" data-act="tog" data-k="${key}"><i></i>${label}</button>`;
   return `<div class="setup"><div class="stitle">${kind === 'solo' ? '單機設定' : kind === 'server' ? '麻將主機設定' : '創建房間'}</div>
   <div class="srow"><span class="lab">底分：</span><div class="step"><button data-act="base-">‹</button><b>${c.base}</b><button data-act="base+">›</button></div>
   <span class="lab">台數：</span><div class="step"><button data-act="per-">‹</button><b>${c.per}</b><button data-act="per+">›</button></div></div>
@@ -3360,7 +3361,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205014920';
+const BUILD_ID = '20261205020412';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3427,8 +3428,8 @@ function boot() {
       const c = UI.cfg;
       if (act === 'base-' || act === 'base+') { const i = BASES.indexOf(c.base); c.base = BASES[Math.max(0, Math.min(BASES.length - 1, (i < 0 ? 4 : i) + (act === 'base+' ? 1 : -1)))]; }
       if (act === 'per-' || act === 'per+') { const i = PERS.indexOf(c.per); c.per = PERS[Math.max(0, Math.min(PERS.length - 1, (i < 0 ? 2 : i) + (act === 'per+' ? 1 : -1)))]; }
-      if (act === 'set') { c[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'south') c.cap = c.south ? 4 : 0; }
-      if (act === 'tog') c[b.dataset.k] = !c[b.dataset.k];
+      if (act === 'set') { c[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'south') { c.cap = c.south ? 4 : 0; c.lilgu = !c.south; } }
+      if (act === 'tog' && !(b.dataset.k === 'lilgu' && c.south)) c[b.dataset.k] = !c[b.dataset.k];
       if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); if (kind === 'server') { const old = lsGet(SERVER_KEY, null); const code = old && CODE_RE.test(old.code) ? old.code : newCode(); lsSet(SERVER_KEY, { code, cfg: { ...c, manual: false } }); UI.cfg = { ...c, manual: false }; return enterRoom(code, true, true); } const code = newCode(); return enterRoom(code, true); }
       return showScreen(setupHTML());
     }
