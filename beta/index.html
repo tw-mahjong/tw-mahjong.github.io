@@ -1210,11 +1210,15 @@ function applyTurn(a) {
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
   if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return MODE === 'host' ? CLAIM_WINDOW : 300; }
-  // 先問能胡／碰／槓的人（能吃的也一起給），都不要了才問只能吃的下家
-  const hi = seats.filter(q => opts[q].win || opts[q].pong || opts[q].gang);
-  const lo = seats.filter(q => !hi.includes(q));
-  const chiLater = lo.length ? { q: lo[0], o: opts[lo[0]] } : null;
-  G.phase = 'claim'; mkWait('claim', hi, { k, from: cur, opts: Object.fromEntries(hi.map(q => [q, opts[q]])), chiLater }); return 250;
+  // 照鬥陣：一層一層問。先問能胡的人（他能碰能吃也一起給），都不胡才問能碰／槓的人，再沒人要才問只能吃的下家
+  const winS = seats.filter(q => opts[q].win);
+  const pgS = seats.filter(q => !winS.includes(q) && (opts[q].pong || opts[q].gang));
+  const chS = seats.filter(q => !winS.includes(q) && !pgS.includes(q));
+  const pk = a => Object.fromEntries(a.map(q => [q, opts[q]]));
+  const stages = [winS, pgS].filter(a => a.length).map(a => ({ seats: a, opts: pk(a) }));
+  if (chS.length) stages.push({ seats: chS, opts: pk(chS), stage2: true });
+  const first = stages.shift();
+  G.phase = 'claim'; mkWait('claim', first.seats, { k, from: cur, opts: first.opts, chiLater: stages, ...(first.stage2 ? { stage2: true } : {}) }); return 250;
 }
 function completeJia(cur, k) {
   const pl = G.players[cur];
@@ -1240,8 +1244,10 @@ function applyClaim(w) {
   for (const q of order) { const a = w.ans[q]; if (a && (a.type === 'pong' || a.type === 'gang')) { pick = { ...a, p: q }; break; } }
   const n = (from + 1) % 4;
   if (!pick && w.ans[n] && w.ans[n].type === 'chi') pick = { ...w.ans[n], p: n };
-  if (!pick && w.chiLater) {   // 沒人胡碰槓：換能吃的下家決定
-    const c = w.chiLater; mkWait('claim', [c.q], { k, from, opts: { [c.q]: c.o }, chiLater: null, stage2: true }); G.wait.minAt = 0; return 150;
+  // 這一層都不要：換下一層（能碰／槓的人，最後是只能吃的下家）
+  const later = !w.chiLater ? [] : Array.isArray(w.chiLater) ? w.chiLater : [{ seats: [w.chiLater.q], opts: { [w.chiLater.q]: w.chiLater.o }, stage2: true }];   // 舊存檔的格式
+  if (!pick && later.length) {
+    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return 150;
   }
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
   const q = pick.p, pl = G.players[q];
@@ -3341,7 +3347,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205011328';
+const BUILD_ID = '20261205012558';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
