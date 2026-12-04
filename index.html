@@ -2116,6 +2116,10 @@ function aiPic(s) {
   }
   return res ? location.origin + '/ai-' + res + '.webp' : '';
 }
+// 截圖用：先載好電腦頭像的圖片
+const AIIMG = {};
+if (!HEADLESS) AIPIC_ALL.forEach(k => { const im = new Image(); im.onload = () => AIIMG[k] = im; im.src = location.origin + '/ai-' + k + '.webp'; });
+const aiImg = s => { const u = aiPic(s), k = u && u.match(/ai-(\w+)\.webp/); return k ? AIIMG[k[1]] || null : null; };
 function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
   const off = MODE !== 'solo' && st.type === 'human' && !connectedKeys().has(st.key);
@@ -2363,7 +2367,8 @@ const picOk = u => typeof u === 'string' && /^https:\/\/[a-z0-9.-]*line-scdn\.ne
 function faceHTML(s) {
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   const pic = G && G.seats && G.seats[s] && G.seats[s].pic;
-  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(pic) ? `<img class="pic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>`;
+  const st = G && G.seats && G.seats[s], ap = st && st.type === 'ai' && !picOk(pic) ? aiPic(s) : '';
+  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(pic) ? `<img class="pic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : ap ? `<img class="pic" src="${ap}" alt="">` : `<span>${esc(ch)}</span>`}</div>`;
 }
 function overInfo() {
   const c = G.cfg, on = MODE === 'host' || MODE === 'client';
@@ -2386,7 +2391,9 @@ function overImage() {
     // 頭像
     g = x.createLinearGradient(X + 24, y0 + 24, X + 124, y0 + 124); g.addColorStop(0, SEATCOL[s]); g.addColorStop(1, '#1b1b1b'); x.fillStyle = g; rr(X + 24, y0 + 26, 100, 100, 12); x.fill();
     const nick = nameOf(s), chs = [...nick], c1 = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-    x.fillStyle = '#fff'; x.font = F(900, 58); x.fillText(c1, X + 74, y0 + 98);
+    const ai1 = G.seats[s] && G.seats[s].type === 'ai' && aiImg(s);
+    if (ai1) { x.save(); rr(X + 24, y0 + 26, 100, 100, 12); x.clip(); x.drawImage(ai1, X + 24, y0 + 26, 100, 100); x.restore(); }
+    else { x.fillStyle = '#fff'; x.font = F(900, 58); x.fillText(c1, X + 74, y0 + 98); }
     x.textAlign = 'left'; x.font = F(900, 36); x.fillText(chs.slice(0, 6).join(''), X + 140, y0 + 72);
     x.font = F(500, 24); x.fillStyle = '#ffe0e6'; x.fillText((G.seats[s] && G.seats[s].type === 'ai') ? '電腦' : W[seatWind(s)] + '家', X + 140, y0 + 112);
     x.fillStyle = 'rgba(0,0,0,.22)'; rr(X + 24, y0 + 160, cw - 48, 230, 14); x.fill();
@@ -2423,7 +2430,10 @@ async function resultImage() {
     x.fillStyle = i % 2 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.05)'; x.fillRect(30, Y, W0 - 60, 160);
     g = x.createLinearGradient(60, Y + 30, 160, Y + 130); g.addColorStop(0, SEATCOL[s]); g.addColorStop(1, '#1b1b1b'); x.fillStyle = g; rr(60, Y + 30, 96, 96, 12); x.fill();
     const nick = nameOf(s), chs = [...nick], c1 = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-    x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = F(900, 54); x.fillText(c1, 108, Y + 98);
+    const ai1 = G.seats[s] && G.seats[s].type === 'ai' && aiImg(s);
+    x.textAlign = 'center';
+    if (ai1) { x.save(); rr(60, Y + 30, 96, 96, 12); x.clip(); x.drawImage(ai1, 60, Y + 30, 96, 96); x.restore(); }
+    else { x.fillStyle = '#fff'; x.font = F(900, 54); x.fillText(c1, 108, Y + 98); }
     if (s === G.S.dealer) { x.fillStyle = '#ffd54a'; x.font = F(900, 28); x.fillText('莊', 160, Y + 40); }
     x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = F(900, 30); x.fillText(chs.slice(0, 6).join(''), 176, Y + 70);
     let tag = '';
@@ -2567,7 +2577,7 @@ function waitroomHTML() {
     const me = st.key === myKey, isHost = st.key && (st.key === G.host || st.key === G.owner);
     const ready = srv ? (st.type === 'human' && !online.has(st.key) ? '<i class="wt">離線中</i>' : '') : (c.manual || G.server) && st.type === 'human' ? ((i === 0 && !G.server) || st.ready ? '<i class="wt ok">已準備</i>' : '<i class="wt">未準備</i>') : '';
     return `<div class="wcard ${me ? 'me' : ''}"><span class="wwind">${W[i]}</span>
-      <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
+      <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : st.type === 'ai' && aiPic(i) ? `<img class="pic" src="${aiPic(i)}" alt="">` : `<span>${esc(ch)}</span>`}</div>
       <div class="winfo"><b>${esc(st.nick)}</b><small>${st.type === 'ai' ? '<i class="wt ai">電腦</i>' : ''}${me ? '<i class="wt you">你</i>' : ''}${isHost && st.type === 'human' ? '<i class="wt host">房主</i>' : ''}${ready}</small></div>
       ${host && st.type === 'ai' ? `<button class="wbtn" data-act="rm" data-s="${i}">移除</button>` : ''}</div>`;
   };
@@ -3315,7 +3325,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204093842';
+const BUILD_ID = '20261204094850';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
