@@ -1503,7 +1503,7 @@ function srvRoom(code, createCfg) {
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
-      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
+      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
     };
     ws.onclose = () => { if (me !== ws) return; clearInterval(api.hb); list = []; fire(); retry(); };
@@ -1802,7 +1802,12 @@ function onTablePeers() {
 // 一局打完：向伺服器要這一局的完整紀錄（四家的牌都打開），給重播用
 function srvAfterState() {
   if (!G || !G.mid || !G.S) return;
-  if (G.phase === 'result' || G.phase === 'over') { const k = G.mid + '-' + G.S.hands; if (UI.recAsked !== k) { UI.recAsked = k; troom.getRec(k); } }
+  if (G.phase === 'result' || G.phase === 'over') {
+    // 送出去才算要過；還沒收到完整紀錄（斷線、送失敗）就隔幾秒再要一次
+    const k = G.mid + '-' + G.S.hands;
+    if (UI.recGot === k || (UI.recAsked === k && (G.phase === 'over' || now() - (UI.recAskT || 0) < 4000))) return;
+    if (troom.getRec(k)) { UI.recAsked = k; UI.recAskT = now(); }
+  }
 }
 const isOwner = () => !!(troom && troom.srv && G && G.ownerNow && G.ownerNow === myKey);
 function onNewState() {
@@ -2126,7 +2131,7 @@ if (!HEADLESS) AIPIC_ALL.forEach(k => { const im = new Image(); im.onload = () =
 const aiImg = s => { const u = aiPic(s), k = u && u.match(/ai-(\w+)\.webp/); return k ? AIIMG[k[1]] || null : null; };
 function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
-  const off = MODE !== 'solo' && st.type === 'human' && !connectedKeys().has(st.key);
+  const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
   const tag = st.type === 'ai' ? '電腦' : off ? '斷線中' : st.auto ? '托管' : '';
   const tingTag = pl.ting ? `<span class="tag tingt">${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
@@ -2170,13 +2175,15 @@ function compassHTML(view, rep) {
   return `${h}<div class="cc">${center}</div>`;
 }
 function render() {
-  if (HEADLESS || MODE === 'home' || UI.setup) return;
-  if (!G) return;
-  if (UI.replay) {
+  if (HEADLESS) return;
+  // 重播只需要影格：在大廳（沒有進行中的牌局）也要畫得出來
+  if (UI.replay && !UI.setup) {
     const live = G; G = UI.replay.frames[UI.replay.i];
     try { drawTable(true); const f = G.fx; if (f && f.n !== UI.replay.lastFx) { UI.replay.lastFx = f.n; toastShow(f.seat, f.text, f.sub); } } finally { G = live; }
     drawReplayBar(); $('rp').className = ''; return;
   }
+  if (MODE === 'home' || UI.setup) return;
+  if (!G) return;
   $('rbar').className = '';
   if (G.phase === 'lobby') { UI.primed = true; showScreen(waitroomHTML()); return; }
   hideScreen();
@@ -2253,7 +2260,7 @@ function dealAnim(me, rep, list) {
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
   const roundNo = Math.min(G.cfg.rounds, Math.floor(G.S.moves / 4) + 1);
-  setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${G.code ? esc(G.code) : '單機'}</b></div>
+  setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${UI.replay ? '重播' : G.code ? esc(G.code) : '單機'}</b></div>
     <div class="ib r"><small>圈數</small><b>${roundNo}/${G.cfg.rounds}</b></div>
     <div class="ib wind">${G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`}</div>
     <div class="ib zhline">莊 ${esc(nameOf(G.S.dealer))}${G.S.lian ? `<br><b>連${G.S.lian}拉${G.S.lian}</b>` : ''}</div>
@@ -3034,7 +3041,7 @@ const HELP = () => {
   const row = (n, t) => `<tr><td>${n}</td><td class="n">${t}台</td></tr>`;
   const tabs = ['基本規則', '基本台數', '特殊規則', '遊戲結算'];
   const sec = [
-    `<h4>遊戲牌數</h4><p>共 144 張：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張；春夏秋冬、梅蘭菊竹各一張。</p>
+    `<h4>遊戲牌數</h4><p>${c.south ? '共 136 張（南部不打花牌）：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張。' : '共 144 張：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張；春夏秋冬、梅蘭菊竹各一張。'}</p>
      <h4>定莊</h4><p>每將第一局由東座擲三顆骰子，從東座起逆時針數到的位子坐莊。莊家胡牌或流局就連莊，否則換下家坐莊。</p>
      <h4>門風</h4><p>莊家是東，下家南、對家西、上家北。有自己門風的刻子或槓加 1 台。</p>
      <h4>風圈</h4><p>從東風圈開始，四家都當過一次莊就換下一圈（東→南→西→北）。有本圈風的刻子或槓加 1 台，門風和圈風可以疊加。</p>
@@ -3060,7 +3067,7 @@ const HELP = () => {
      <p>報了眼牌的人，別人胡牌時再多付胡牌者 1 台。</p>
      <p>每局結束要四家都按「同意」才開下一局。</p>`
   ];
-  return `<h2>遊戲規則</h2><p class="sub">北部麻將</p><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
+  return `<h2>遊戲規則</h2><p class="sub">${c.south ? '南部麻將' : '北部麻將'}</p><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
 };
 function showModal(html, buttons, list = false) {
   return new Promise(res => {
@@ -3081,7 +3088,7 @@ function poolHTML() {
   if (end && wl.length && wl.every(t => t >= 0)) {
     const n = wl.length, ironFrom = Math.max(0, n - LEAVE);
     const tl = wl.map((t, i) => `<div class="pw${i >= ironFrom ? ' iron' : ''}">${tileHTML(t)}</div>`).join('');
-    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張，照摸牌順序排（下一張會摸到的在最前面）；<span class="ironl">紅框</span>是最後的鐵八墩。</p><div class="pwall">${tl}</div></div>`;
+    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張，照牌牆順序排：一般摸牌從最前面拿，補花、補槓從最後面拿；<span class="ironl">紅框</span>是最後的鐵八墩（16 張）。</p><div class="pwall">${tl}</div></div>`;
   }
   return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
@@ -3329,7 +3336,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204095717';
+const BUILD_ID = '20261205004041';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
