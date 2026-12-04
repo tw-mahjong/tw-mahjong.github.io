@@ -8,7 +8,7 @@ const M = globalThis.__MJ;
 M.setMode('host');
 
 const LINE_CHANNEL = '2012937827';
-const SESSION_DAYS = 120;
+const SESSION_DAYS = 365;
 const MAX_SOCKS = 12;
 const enc8 = new TextEncoder();
 
