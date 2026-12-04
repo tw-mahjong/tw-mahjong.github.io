@@ -2873,6 +2873,9 @@ async function voiceSettings() {
       $('card').innerHTML = `<div class="setp">
         <h2>聲音設定</h2>
         <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
+        <div class="srow2"><span class="lb">背景音樂</span>${tog('bgm', SND.bgm)}</div>
+        <div class="srow2"><span class="lb">震動</span>${tog('vib', SND.vib)}</div>
+        <p class="note">iPhone 開著靜音（側邊開關）時，背景音樂和牌聲不會響；iPhone 也不支援網頁震動，震動只有 Android 手機有。</p>
         <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
         <p class="note">${SND.gender === 'm' ? (MALE.buf ? '男生聲音：開源語音模型 Kokoro 的中文男聲。' : '男生聲音載入中…（第一次要下載約 1MB）') : ''}</p>
         <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
@@ -2889,7 +2892,9 @@ async function voiceSettings() {
       const k = b.dataset.set, v = b.dataset.v;
       if (k === 'done') { $('modal').className = ''; $('card').onclick = null; done(); return; }
       if (k === 'test') { demo(); return; }
-      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } } }
+      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } }
+      if (k === 'bgm') { SND.bgm = !SND.bgm; save('mj2_bgm', SND.bgm ? '1' : '0'); if (SND.bgm) { audioUnlock(); bgmStart(); } else bgmStop(); }
+      if (k === 'vib') { SND.vib = !SND.vib; save('mj2_vib', SND.vib ? '1' : '0'); if (SND.vib) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) { } } }
       if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
       if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (v === 'm') { maleLoad(); const t0 = Date.now(); const wait = () => { if (MALE.buf) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
       if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
@@ -3227,7 +3232,7 @@ function bgmStart() {
   const ac = SND.ctx; if (!ac) return;
   BGM.on = true; BGM.t = ac.currentTime + .1; BGM.step = 0;
   const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-  BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.055, ac.currentTime + 2);
+  BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.16, ac.currentTime + 2);   // 原本 .055 太小聲，手機上幾乎聽不到
   lp.connect(BGM.gain); BGM.gain.connect(ac.destination); BGM.out = lp;
   const tick = () => { if (!BGM.on) return; while (BGM.t < ac.currentTime + .6) bgmNote(ac); };
   BGM.timer = setInterval(tick, 200); tick();
@@ -3371,7 +3376,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205024746';
+const BUILD_ID = '20261205025353';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3506,9 +3511,9 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男聲・女聲</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・震動・喊牌</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
-    if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
+    if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
     if (i === 4) { await lookSettings(); return; }
     if (i === 3) { if (online) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(); } showHome(); }
