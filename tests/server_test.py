@@ -223,8 +223,11 @@ async def main():
                 if s['phase'] == 'result' and s['hands'] >= h0: break
             for pg in pages: await pg.evaluate("__T.troom().presence({auto:false})")
             await A.wait_for_timeout(2000)
-            wl = json.loads(http('/__wall?room=' + code)[1])
-            gw = await B.evaluate("__T.G() && __T.G().wall")
+            for _ in range(10):   # 等 B 的畫面收到最新狀態
+                wl = json.loads(http('/__wall?room=' + code)[1])
+                gw = await B.evaluate("__T.G() && __T.G().wall")
+                if gw == wl['wall']: break
+                await A.wait_for_timeout(500)
             rec(wl['phase'] == 'result' and gw == wl['wall'] and gw != sorted(gw), '結算牌庫：收到真正的摸牌順序（不是排序過的）', f"{len(gw or [])} 張")
             bad, n = leaks(B)
             rec(bad == 0, '改牌庫後，進行中仍然沒有外洩牌牆和別家的牌', f'{n} 則訊息')
