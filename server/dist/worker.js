@@ -94,11 +94,13 @@ function visibleCounts(p) {
 }
 
 /* ---------- 電腦 AI ---------- */
-function aiChooseDiscard(p, forbid = []) {
+function aiLevel() { return (G && G.cfg && G.cfg.ai) || 3; }   // 1 新手、2 普通、3 高手（線上沒有電腦，預設高手）
+function aiChooseDiscard(p, forbid = [], lvl = aiLevel()) {
   const pl = G.players[p], m = 5 - pl.melds.length, c = counts(pl.hand), vis = visibleCounts(p);
   const allowed = new Set(pl.hand.filter(k => !forbid.includes(k))); if (!allowed.size) pl.hand.forEach(k => allowed.add(k));
   const sw = seatWind(p), rw = roundWind();
-  const threats = [0, 1, 2, 3].filter(q => q !== p && G.players[q].melds.length >= 3);
+  let threats = [0, 1, 2, 3].filter(q => q !== p && G.players[q].melds.length >= 3);
+  if (lvl === 1 || (lvl === 2 && threats.length < 2)) threats = [];   // 新手不防守、普通只在很危險時防守
   const res = [];
   for (const k of allowed) {
     c[k]--; const s = shanten(c, m); let u = 0;
@@ -106,6 +108,7 @@ function aiChooseDiscard(p, forbid = []) {
     c[k]++; res.push({ k, s, u });
   }
   const minS = Math.min(...res.map(r => r.s));
+  if (lvl === 1 && Math.random() < .35) { const ok = res.filter(r => r.s <= minS + 1); return ok[Math.floor(Math.random() * ok.length)].k; }   // 新手偶爾打錯
   const defend = threats.length > 0 && minS >= 2;
   let best = res[0].k, bs = -1e9;
   for (const r of res) {
@@ -127,11 +130,12 @@ function aiTurn(p, allow, forbid = []) {
     for (const md of pl.melds) if (md.type === 'pong' && c[md.tiles[0]] > 0) { const k = md.tiles[0]; c[k]--; const s = shanten(c, m); c[k]++; if (s <= cur) return { type: 'jiakong', k }; }
   }
   const k = aiChooseDiscard(p, forbid), t = tingOption(p, k);
-  return t === 'tian' || t === 'di' ? { type: 'discard', k, ting: t } : { type: 'discard', k };
+  return (t === 'tian' || t === 'di') && aiLevel() > 1 ? { type: 'discard', k, ting: t } : { type: 'discard', k };
 }
 function aiClaim(q, k, o) {
   if (o.win) return { type: 'win' };
   const pl = G.players[q], m = 5 - pl.melds.length, c = counts(pl.hand), cur = shanten(c, m);
+  if (aiLevel() === 1 && Math.random() < .5) return { type: 'pass' };   // 新手常常不吃不碰
   const val = k >= 31 || k === 27 + seatWind(q) || k === 27 + roundWind();
   if (o.gang) { c[k] -= 3; const s = shanten(c, m - 1); c[k] += 3; if (s <= cur) return { type: 'gang' }; }
   if (o.pong) { c[k] -= 2; const s = bestAfterDiscard(c, m - 1); c[k] += 2; if (s < cur || (val && s <= cur)) return { type: 'pong' }; }
@@ -627,7 +631,7 @@ const UI = { sel: -1, setup: null, cfg: null, lastFx: 0, hostMissing: 0, adv: ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
-const DEF_CFG = { base: 100, per: 20, rounds: 4, lilgu: true, eye: true, forceWin: false, cap: 0, manual: false, south: 0 };
+const DEF_CFG = { base: 100, per: 20, rounds: 4, lilgu: true, eye: true, forceWin: false, cap: 0, manual: false, south: 0, ai: 2, coach: 0 };
 const BASES = [10, 20, 30, 50, 100, 200, 300, 500, 1000], PERS = [5, 10, 20, 30, 50, 100, 200];
 const mySeat = () => G && G.seats ? G.seats.findIndex(s => s && s.key === myKey) : -1;
 const nameOf = s => G && G.seats && G.seats[s] ? G.seats[s].nick : '空位';
@@ -681,6 +685,7 @@ function srvRoom(code, createCfg) {
       if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => sendRaw({ t: 'ping' }), 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
+      else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
       else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
     };
@@ -698,7 +703,8 @@ function srvRoom(code, createCfg) {
     connected: () => !!ws && ws.readyState === 1,
     wake: () => { if (!closed && (!ws || ws.readyState > 1)) { tries = 0; open(); } },   // 從背景切回來：馬上重連
     getRec: k => sendRaw({ t: 'rec', k }),
-    sendProp: (to, kind) => sendRaw({ t: 'prop', to, kind })
+    sendProp: (to, kind) => sendRaw({ t: 'prop', to, kind }),
+    sendChat: (k, i, v) => sendRaw({ t: 'chat', k, i, v })
   };
   open();
   return api;
@@ -1203,8 +1209,22 @@ function tileFace(k) {
   return svg(carve(TFLW[f], 50, 96, 70, f < 4 ? 'gRed' : 'gGreen') + carve(String(f % 4 + 1), 16, 26, 22, f < 4 ? 'gRed' : 'gGreen'));
 }
 const FACES2 = Array.from({ length: 42 }, (_, k) => tileFace(k));
+// 牌面樣式：原版＋三套開源高解析牌面（KDE KMahjongg 牌組，GPL 授權），一張 8×6 的大圖
+const LOOK_FACE = [['orig', '原版'], ['elegant', '雅緻'], ['color', '彩繪'], ['lacquer', '紅漆']];
+const FACE = { set: 'orig', img: null, url: '' };
+function faceSet(id) {
+  if (HEADLESS) return;
+  if (!LOOK_FACE.some(x => x[0] === id)) id = 'orig';
+  FACE.set = id;
+  if (id === 'orig') { FACE.img = null; FACE.url = ''; buildFaces(); for (const k in faceImg) delete faceImg[k]; try { R3D.faces(); } catch (e) { } return; }
+  const url = location.origin + '/faces-' + id + '.webp', im = new Image();
+  im.onload = () => { if (FACE.set !== id) return; FACE.img = im; FACE.url = url; buildFaces(); for (const k in faceImg) delete faceImg[k]; try { R3D.faces(); } catch (e) { } };
+  im.onerror = () => { if (FACE.set === id) { FACE.set = 'orig'; } };
+  im.src = url;
+}
 function buildFaces() {
   let st = document.getElementById('faceCSS'); if (!st) { st = document.createElement('style'); st.id = 'faceCSS'; document.head.appendChild(st); }
+  if (FACE.img && FACE.url) { st.textContent = PHOTO_FACES.map((u, k) => `.t.k${k}:not(.back)::after{background-image:url("${FACE.url}"),linear-gradient(180deg,#ffffff 0%,#fafaf6 72%,#e9e9e2 100%)!important;background-size:800% 600%,100% 100%!important;background-position:${(k % 8) / 7 * 100}% ${Math.floor(k / 8) / 5 * 100}%,0 0!important;background-repeat:no-repeat!important;background-blend-mode:multiply,normal}`).join('\n'); return; }
   st.textContent = PHOTO_FACES.map((u, k) => `.t.k${k}:not(.back)::after{background-image:url("${u}"),linear-gradient(180deg,#ffffff 0%,#fafaf6 72%,#e9e9e2 100%)!important;background-blend-mode:multiply,normal}`).join('\n');
 }
 
@@ -1324,6 +1344,7 @@ function render() {
   if (G.phase === 'lobby') { UI.primed = true; showScreen(waitroomHTML()); return; }
   hideScreen();
   drawTable(false); UI.primed = true;
+  try { vibCheck(); bigWinCheck(); if (SND.bgm && !BGM.on) bgmStart(); } catch (e) { }
   try { sfxState(); } catch (e) { }
   try { flyCheck(); } catch (e) { }
   renderResult();
@@ -1430,7 +1451,9 @@ function drawTable(rep) {
     const old = D && D.sortNow ? new Map([...document.querySelectorAll('#hand [data-did]')].map(e => [e.dataset.did, e.getBoundingClientRect()])) : null;
     // 聽牌提示：輪到自己出牌時，打出哪幾張就會聽牌，牌上標「聽」和能胡的總張數
     const tingMap = (!rep && turn && s0 >= 0 && !G.players[s0].ting) ? tingHints(s0) : null;
-    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}"></i></div>`); } return h; }).join(''));
+    // 練習提示（單機）：電腦建議打哪一張
+    let coachK = -1; if (!rep && turn && MODE === 'solo' && G.cfg.coach && s0 >= 0 && !G.players[s0].ting) { try { coachK = aiChooseDiscard(s0, fb, 3); } catch (e) { } }
+    setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt ' : '') + (x.k === coachK && !list.slice(0, i).some(y => y.k === coachK) ? 'coach' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}"></i></div>`); } return h; }).join(''));
     if (old) {   // 整理手牌：每張牌從抓進來的位置滑到排好的位置
       D.sortNow = false; try { clack(.5, 1.4); } catch (e) { }
       for (const el of document.querySelectorAll('#hand [data-i]')) {
@@ -1551,7 +1574,9 @@ function overImage() {
 }
 /* 單局結算畫成圖片 */
 const faceImg = {};
-function tileImg(k) { return faceImg[k] || (faceImg[k] = new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = PHOTO_FACES[k]; })); }
+function tileImg(k) {
+  if (FACE.img) return faceImg[k] || (faceImg[k] = Promise.resolve((() => { const c = document.createElement('canvas'); c.width = 216; c.height = 288; c.getContext('2d').drawImage(FACE.img, (k % 8) * 216, Math.floor(k / 8) * 288, 216, 288, 0, 0, 216, 288); return c; })()));
+  return faceImg[k] || (faceImg[k] = new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = PHOTO_FACES[k]; })); }
 async function resultImage() {
   const r = G.result, W0 = 1600, H0 = 900, cv = document.createElement('canvas'); cv.width = W0; cv.height = H0;
   const x = cv.getContext('2d'), F = (w, sz) => `${w} ${sz}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
@@ -1759,6 +1784,7 @@ function showHome(msg = '') {
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
     <button class="lsm" data-act="looks">外觀設定</button>
+    <button class="lsm" data-act="stats">戰績排行</button>
     <button class="lsm" data-act="replays">歷史紀錄</button>
   </div>
   <div id="tables"></div>
@@ -1784,6 +1810,7 @@ function setupHTML() {
   <div class="srow"><span class="lab">玩法：</span>${check('lilgu', '嚦咕嚦咕')}${check('eye', '眼牌功能')}${check('forceWin', '強制胡牌')}</div>
   <div class="srow"><span class="lab">規則：</span>${radio('south', 0, '北部（有花）')}${radio('south', 1, '南部（無花）')}</div>
   <div class="srow"><span class="lab">封頂：</span>${radio('cap', 4, '4台滿')}${radio('cap', 8, '8台滿')}${radio('cap', 0, '無限台')}</div>
+  ${kind === 'solo' ? `<div class="srow"><span class="lab">電腦：</span>${radio('ai', 1, '新手')}${radio('ai', 2, '普通')}${radio('ai', 3, '高手')}${check('coach', '練習提示')}</div>` : ''}
   <div class="sfoot">${kind !== 'create' ? '<span></span>' : check('manual', '手動準備開局')}<div><button class="sbtn alt" data-act="home">返回</button><button class="sbtn" data-act="confirm">確　定</button></div></div>
   <p class="snote">南部（無花）＝不打花牌（136 張），台數和北部相同（莊家、獨聽各 1 台，碰碰胡、混一色 4 台，清一色 8 台），只是沒有花的台；封頂只限牌型台數，莊家、連莊拉莊另外加。4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : (kind === 'server' ? '麻將主機＝這台電腦只負責開桌、洗牌、發牌和計分，不入座；房號固定，電腦開著、這個頁面開著，朋友隨時可以進來打。玩家都按「準備」就自動開局；主機關掉時，正在打的牌局由玩家手機接手。' : '手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
 }
@@ -1797,12 +1824,13 @@ function startSolo(cfg) {
 
 /* ---------- 聲音：牌聲用 WebAudio 合成，喊牌用語音 ---------- */
 const SND = { on: true, ctx: null, voice: null, lastRiver: -1, lastDrawn: '', lastTurn: 0, lastTick: -1, lastRes: '' };
-try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = 1; SND.callTiles = true; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
+try { const v = localStorage.getItem('mj2_snd'); if (v !== null) SND.on = v === '1'; SND.rate = 1; SND.callTiles = true; SND.vib = localStorage.getItem('mj2_vib') !== '0'; SND.bgm = localStorage.getItem('mj2_bgm') === '1'; SND.lang = localStorage.getItem('mj2_lang') || 'zh'; SND.gender = localStorage.getItem('mj2_gender') || 'f'; } catch (e) { SND.rate = 1; SND.callTiles = true; }
 const SPEAK_NUM = '一二三四五六七八九', SPEAK_HON = ['東風', '南風', '西風', '北風', '紅中', '青發', '白板'];
 const speakTile = k => k < 27 ? SPEAK_NUM[k % 9] + '萬筒條'[Math.floor(k / 9)] : SPEAK_HON[k - 27] || '';
 function audioUnlock() {
   try { if (!SND.ctx) SND.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => { }); } catch (e) { }
   try { if (SND.gender === 'm') maleLoad(); } catch (e) { }
+  try { if (SND.bgm) bgmStart(); } catch (e) { }
   if (window.speechSynthesis && !SND.spoke) { SND.spoke = true; pickVoice(); try { const u = new SpeechSynthesisUtterance('開始'); u.lang = 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.volume = 0.01; speechSynthesis.speak(u); } catch (e) { } }
 }
 function zhVoices() {
@@ -2114,7 +2142,7 @@ async function histDetail(mid) {
     const can = fk.has(h.key);
     const res = h.old ? '' : h.w < 0 ? '流局' : h.sp ? `${nm(h.w)} ${h.sp}` : h.p < 0 ? `${nm(h.w)} 自摸 ${h.t}台` : `${nm(h.w)} 胡 ${h.t}台・${nm(h.p)} 放槍`;
     const md = !h.old && m.me >= 0 ? h.x[m.me] : null;
-    return `<div class="hh"><div class="hn">${h.old ? '' : W[h.rw] + '風 '}第${h.n}局${h.old ? '' : `<small>${nm(h.d)}莊${h.l ? ' 連' + h.l : ''}${h.tm ? '・' + hmTime(h.tm) : ''}</small>`}</div><div class="hr">${res}</div><div class="hx ${md === null ? '' : scl(md)}">${md === null || !md ? '' : sgn(md)}</div>${can ? `<button class="hp" data-m="${200 + i}">▶ 重播</button>` : '<span class="hp off">無錄影</span>'}</div>`;
+    return `<div class="hh"><div class="hn">${h.old ? '' : W[h.rw] + '風 '}第${h.n}局${h.old ? '' : `<small>${nm(h.d)}莊${h.l ? ' 連' + h.l : ''}${h.tm ? '・' + hmTime(h.tm) : ''}</small>`}</div><div class="hr">${res}</div><div class="hx ${md === null ? '' : scl(md)}">${md === null || !md ? '' : sgn(md)}</div>${can ? `<button class="hp" data-m="${200 + i}">▶ 重播</button><button class="hp hs" data-m="${300 + i}">分享</button>` : '<span class="hp off">無錄影</span>'}</div>`;
   }).join('');
   const live = G && G.mid === mid && G.phase !== 'over';
   const end = m.done ? `${hmDate(m.t1 || m.last).slice(5)} ${hmTime(m.t1 || m.last)}` : live ? '進行中' : '未打完';
@@ -2123,7 +2151,31 @@ async function histDetail(mid) {
     <table class="htab"><tr class="hth"><td>名次</td><td class="n">分數</td><td class="n">自摸 / 胡 / 放槍</td></tr>${players}</table>
     <h3>每局明細（共 ${m.hands} 局）</h3><div class="hhs">${hr || '<p class="sub">還沒有打完的局。</p>'}</div>`, ['返回列表', '關閉']);
   if (i === 0) return histList();
+  if (i >= 300) { const h = hands[i - 300], arr = await HDB.get('f', h.key); if (arr && arr.length > 1) shareReplay(arr, `${W[h.rw] || ''}風 第${h.n}局 ${h.old ? '' : (h.w < 0 ? '流局' : h.sp ? nm(h.w) + ' ' + h.sp : h.p < 0 ? nm(h.w) + ' 自摸' : nm(h.w) + ' 胡')}`.replace(/&[a-z]+;/g, '')); return; }
   if (i >= 200) { const h = hands[i - 200], arr = await HDB.get('f', h.key); if (arr && arr.length > 1) { UI.replayBack = mid; startReplay(h.key, arr); } }
+}
+// ---- 重播分享：把一局的重播存到雲端，產生連結傳到 LINE ----
+async function shareReplay(arr, label) {
+  if (!SRV.on) { await showModal('<h2>分享重播</h2><p class="sub">要在線上版才能分享。</p>', ['知道了']); return; }
+  showModal('<h2>分享重播</h2><p class="sub">產生連結中…</p>', ['取消']);
+  let id = '';
+  try { const t = window.__SRVTEST; const o = await srvPost('/share', { session: srvSession(), fr: arr, label, ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) }); if (o && o.ok) id = o.id; } catch (e) { }
+  if (!id) { await showModal('<h2>分享重播</h2><p class="sub">產生連結失敗，請確認網路後再試一次。</p>', ['知道了']); return; }
+  const url = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}?rep=${id}` : location.origin + location.pathname + '?rep=' + id;
+  const text = `🀄 麻將重播：${label}\n${url}`;
+  try { if (window.liff && liff.isApiAvailable && liff.isApiAvailable('shareTargetPicker')) { $('modal').className = ''; await liff.shareTargetPicker([{ type: 'text', text }]); return; } } catch (e) { }
+  const i = await showModal(`<h2>分享重播</h2><p class="sub">連結做好了，朋友點開就能看這一局（所有人的牌都打開）。</p><p class="note" style="word-break:break-all">${esc(url)}</p>`, ['傳到 LINE', '複製連結', '關閉']);
+  if (i === 0) location.href = 'https://line.me/R/share?text=' + encodeURIComponent(text);
+  if (i === 1) { try { await navigator.clipboard.writeText(text); } catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (x) { } ta.remove(); } showModal('<h2>分享重播</h2><p class="sub">已複製，貼到 LINE 群組就可以了。</p>', ['好']); }
+}
+async function openShared(id) {
+  showModal('<h2>重播</h2><p class="sub">讀取朋友分享的重播…</p>', ['取消']);
+  try {
+    const o = await (await fetch(SRV.http + '/rep?id=' + encodeURIComponent(id))).json();
+    if (!o || !o.ok || !Array.isArray(o.fr) || o.fr.length < 2) throw 0;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { }
+    $('modal').className = ''; startReplay('share-' + id, o.fr);
+  } catch (e) { showModal('<h2>重播</h2><p class="sub">找不到這個重播，可能連結打錯或已經過期。</p>', ['知道了']); }
 }
 
 async function pickReplay() {
@@ -2271,6 +2323,126 @@ if (!HEADLESS) document.addEventListener('click', e => {
   if (MODE === 'client' && !(troom && troom.srv)) return;
   propPick(+av.id.slice(2));
 });
+// ---- 震動提醒 ----
+function buzz(p) { if (SND.vib && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { } } }
+function vibCheck() {
+  const w = G && G.wait, me = mySeat();
+  if (!w || me < 0 || UI.replay || !w.seats || !w.seats.includes(me) || UI.vibW === w.id || UI.deal) return;
+  UI.vibW = w.id;
+  if (w.kind === 'claim') { const o = w.opts && w.opts[me]; buzz(o && o.win ? [90, 60, 90] : [40, 50, 40]); }
+  else if (w.kind === 'turn') buzz(35);
+}
+// ---- 背景音樂：用程式即時合成的五聲音階古箏風，不用下載音檔 ----
+const BGM = { on: false, timer: 0, t: 0, step: 0, bar: 0, gain: null, mel: 7 };
+function bgmStart() {
+  if (BGM.on || !SND.bgm || !SND.on || HEADLESS) return;
+  const ac = SND.ctx; if (!ac) return;
+  BGM.on = true; BGM.t = ac.currentTime + .1; BGM.step = 0;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+  BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.055, ac.currentTime + 2);
+  lp.connect(BGM.gain); BGM.gain.connect(ac.destination); BGM.out = lp;
+  const tick = () => { if (!BGM.on) return; while (BGM.t < ac.currentTime + .6) bgmNote(ac); };
+  BGM.timer = setInterval(tick, 200); tick();
+}
+if (!HEADLESS) document.addEventListener('visibilitychange', () => { if (document.hidden) { if (BGM.on) { bgmStop(); BGM.resume = true; } } else if (BGM.resume) { BGM.resume = false; setTimeout(bgmStart, 400); } });
+function bgmStop() { BGM.on = false; clearInterval(BGM.timer); try { const ac = SND.ctx; BGM.gain.gain.linearRampToValueAtTime(0, ac.currentTime + .8); const g = BGM.gain; setTimeout(() => { try { g.disconnect(); } catch (e) { } }, 1000); } catch (e) { } }
+function bgmPluck(ac, f, t, v, d) {
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2.01;
+  const g2 = ac.createGain(); g2.gain.value = .35;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0005, t + d);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(BGM.out);
+  o.start(t); o2.start(t); o.stop(t + d + .05); o2.stop(t + d + .05);
+}
+function bgmNote(ac) {
+  const beat = 60 / 76 / 2, t = BGM.t;
+  const scale = [146.83, 164.81, 185, 220, 246.94, 293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.26];
+  const bass = [73.42, 61.74, 98, 110][BGM.bar % 4];
+  if (BGM.step % 8 === 0) { bgmPluck(ac, bass, t, .5, 3.2); bgmPluck(ac, bass * 1.5, t + beat * 4, .25, 2.4); }
+  if (Math.random() < .62) {
+    BGM.mel = Math.max(2, Math.min(scale.length - 1, BGM.mel + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
+    bgmPluck(ac, scale[BGM.mel], t, BGM.step % 4 === 0 ? .42 : .3, 1.6);
+    if (Math.random() < .18) bgmPluck(ac, scale[BGM.mel] * 2, t + beat * .5, .14, .8);
+  }
+  BGM.t += beat; BGM.step++; if (BGM.step % 8 === 0) BGM.bar++;
+}
+// ---- 大牌胡牌特效 ----
+const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
+function bigWinCheck() {
+  const r = G && G.result; if (!r || r.draw || G.phase !== 'result' || UI.replay) return;
+  const key = G.mid + '-' + G.S.hands; if (UI.bigKey === key) return; UI.bigKey = key;
+  const items = (r.res && r.res.items || []).filter(x => BIG_SET.has(x[0])).sort((a, b) => b[1] - a[1]);
+  const tai = Math.max(0, ...(r.pays || []).map(x => x.tai));
+  if (!items.length && tai < 8) return;
+  const name = items.length ? items.slice(0, 2).map(x => x[0]).join('・') : `${tai} 台大牌`;
+  const big = r.special || tai >= 8 || (items[0] && items[0][1] >= 8);
+  let el = $('bigWin'); if (!el) { el = document.createElement('div'); el.id = 'bigWin'; $('stage').appendChild(el); }
+  const conf = Array.from({ length: big ? 36 : 20 }, (_, i) => `<i style="--x:${Math.round(Math.random() * 100)}%;--d:${(Math.random() * .6).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${['#ffd76a', '#ff5a4d', '#7be3b3', '#8fc3ff', '#fff'][i % 5]}"></i>`).join('');
+  el.innerHTML = `<div class="bw-rays"></div><div class="bw-box"><small>${esc(nameOf(r.w))}</small><b>${esc(name)}</b><em>${tai} 台</em></div>${conf}`;
+  el.className = 'on' + (big ? ' big' : '');
+  clearTimeout(bigWinCheck.t); bigWinCheck.t = setTimeout(() => { el.className = ''; el.innerHTML = ''; }, big ? 3200 : 2500);
+  try { tones(big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { }
+  buzz(big ? [100, 60, 100, 60, 200] : [80, 60, 80]);
+}
+// ---- 戰績排行（雲端記錄每個人打過的每一局） ----
+async function statsShow() {
+  showModal('<h2>戰績排行</h2><p class="sub">讀取中…</p>', ['關閉']);
+  let list = [];
+  try {
+    const t = window.__SRVTEST;
+    const o = await srvPost('/stats', { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
+    if (!o || !o.ok) throw 0; list = o.list || [];
+  } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
+  list.sort((a, b) => b.sc - a.sc);
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="nm">${x.p ? `<img src="${esc(x.p)}" alt="">` : ''}${esc(x.n || '玩家')}</td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
+  $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><p class="sub">線上打過的每一局都會自動記錄（單機不算）。依總輸贏排名。</p>${list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>總輸贏</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="note">還沒有紀錄，打完一局就會出現。</p>'}<div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
+}
+// ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
+const PHRASES = ['快點啦～', '等我一下', '好牌！', '又放槍了', '運氣真好', '我要胡了喔', '不好意思', '謝謝大家'];
+const EMOJIS = ['😀', '😂', '😭', '😡', '👍', '🙏', '😱', '🤑'];
+let chatCool = 0;
+function chatOpen() {
+  let box = $('chatBox'); if (!box) { box = document.createElement('div'); box.id = 'chatBox'; $('stage').appendChild(box); }
+  const log = (UI.chatLog || []).slice(-6).map(c => `<div class="cl"><b>${esc(c.n)}</b>${c.k === 'e' ? `<span class="ce">${c.v}</span>` : esc(c.v)}</div>`).join('');
+  box.innerHTML = `<div class="cbx-h">聊天<button type="button" data-cx="close">✕</button></div>
+    <div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>
+    <div class="cbx-p">${PHRASES.map((t, i) => `<button type="button" data-cp="${i}">${t}</button>`).join('')}</div>
+    <div class="cbx-e">${EMOJIS.map((t, i) => `<button type="button" data-ce="${i}">${t}</button>`).join('')}</div>
+    <form class="cbx-t"><input maxlength="40" placeholder="輸入文字（最多 40 字）" autocomplete="off"><button type="submit">送出</button></form>`;
+  box.className = 'on';
+  box.onclick = e => {
+    const b = e.target.closest('[data-cx],[data-cp],[data-ce]'); if (!b) return;
+    if (b.dataset.cx) { box.className = ''; return; }
+    if (b.dataset.cp) chatSend('p', +b.dataset.cp, '');
+    if (b.dataset.ce) chatSend('e', +b.dataset.ce, '');
+    box.className = '';
+  };
+  box.querySelector('form').onsubmit = e => { e.preventDefault(); const inp = box.querySelector('input'), v = inp.value.trim(); if (!v) return; chatSend('t', 0, v); inp.value = ''; box.className = ''; };
+}
+function chatSend(k, i, v) {
+  if (now() < chatCool) return; chatCool = now() + 1000;
+  const me = mySeat(); if (me < 0) return;
+  if (troom && troom.srv && troom.sendChat) troom.sendChat(k, i, v);
+  else chatShow(me, k, i, v);
+}
+function chatRecv(m) { if (!G || !G.players || !(m.from >= 0 && m.from < 4)) return; chatShow(m.from, m.k, m.i, m.v); }
+function chatShow(seat, k, i, v) {
+  const txt = k === 'p' ? PHRASES[i] : k === 'e' ? EMOJIS[i] : String(v || '').slice(0, 40);
+  if (!txt) return;
+  (UI.chatLog = UI.chatLog || []).push({ n: nameOf(seat), k, v: txt }); if (UI.chatLog.length > 30) UI.chatLog.shift();
+  const el = avEl(seat), st = $('stage'); if (!el || !st) return;
+  const [x, y] = stageXY(el), W = st.offsetWidth, H = st.offsetHeight;
+  const old = st.querySelector(`.cbub[data-s="${seat}"]`); if (old) old.remove();
+  const b = document.createElement('div'); b.className = 'cbub' + (k === 'e' ? ' emo' : ''); b.dataset.s = seat; b.textContent = txt;
+  const r = (seat - Math.max(0, mySeat()) + 4) % 4;
+  // 泡泡往桌子中間那一側冒出來，不擋頭像
+  if (r === 1) { b.style.right = (W - x + 62) + 'px'; b.style.top = (y - 20) + 'px'; b.classList.add('tr'); }
+  else if (r === 2) { b.style.left = (x - 40) + 'px'; b.style.top = (y + 58) + 'px'; b.classList.add('tt'); }
+  else { b.style.left = (x + 62) + 'px'; b.style.top = (y - 20) + 'px'; b.classList.add('tl'); }
+  st.appendChild(b); setTimeout(() => b.classList.add('out'), k === 'e' ? 2200 : 3200); setTimeout(() => b.remove(), k === 'e' ? 2600 : 3600);
+  try { if (k === 'p') say(txt.replace(/[～！!]/g, '')); else tones([880, 1320], .06, 'sine', .07, .05); } catch (e) { }
+}
 // ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
 const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
 const LOOK_BACK = [['green', '綠', '#23a95d', '#12773d', [.10, .58, .31], 'none', '#7be3b3'], ['blue', '藍', '#2f7fd8', '#17509a', [.10, .36, .74], 'hue-rotate(70deg)', '#8fc3ff'], ['red', '紅', '#e0413a', '#a3201c', [.74, .14, .12], 'hue-rotate(215deg) saturate(1.3)', '#ff9b8f'], ['gold', '金', '#e3ac2f', '#a8740c', [.86, .62, .14], 'hue-rotate(255deg) saturate(1.2) brightness(1.15)', '#ffe08a'], ['purple', '紫', '#9a5ad6', '#62309a', [.46, .22, .68], 'hue-rotate(125deg)', '#d2a8ff'], ['black', '黑', '#4a4d52', '#25272b', [.15, .16, .18], 'saturate(0) brightness(.62)', '#8a8e95']];
@@ -2283,6 +2455,7 @@ function applyLook() {
   const d = document.documentElement.style, f = lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
   d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]); d.setProperty('--bkHi', b[6]);
+  if ((LOOK.face || 'orig') !== FACE.set) faceSet(LOOK.face || 'orig');
   try { localStorage.setItem('mj2_look', JSON.stringify(LOOK)); } catch (e) { }
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
@@ -2292,12 +2465,16 @@ function lookSettings() {
       $('card').innerHTML = `<div class="setp"><h2>外觀設定</h2>
         <div class="srow2" style="display:block"><span class="lb">桌布顏色</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
         <div class="srow2" style="display:block"><span class="lb">牌背顏色</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
-        <p class="note">只會改這支手機的畫面，其他人看到的不受影響。</p>
+        <div class="srow2" style="display:block"><span class="lb">牌面樣式</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
+        <div class="srow2"><span class="lb">畫面模式</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small class="snote">手機會燙、比較耗電或比較舊的手機，選 2D 省電。</small></div>
+        <p class="note">只會改這支手機的畫面，其他人看到的不受影響。新牌面取自 KDE 開源麻將牌組（GPL 授權）。</p>
         <div class="btns"><button type="button" data-done="1">完成</button></div></div>`;
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
-      const b = e.target.closest('[data-felt],[data-back],[data-done]'); if (!b) return;
+      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done]'); if (!b) return;
+      if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
+      if (b.dataset.face) LOOK.face = b.dataset.face;
       if (b.dataset.done) { $('modal').className = ''; $('card').onclick = null; done(); return; }
       if (b.dataset.felt) LOOK.felt = b.dataset.felt;
       if (b.dataset.back) LOOK.back = b.dataset.back;
@@ -2306,7 +2483,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261203234533';
+const BUILD_ID = '20261204080845';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2321,7 +2498,7 @@ function boot() {
   applyLook();
   setTimeout(checkUpdate, 2500); setInterval(updMaybe, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-  buildFaces(); try { if (!/[?&]flat\b/.test(location.search)) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
+  buildFaces(); try { if (!/[?&]flat\b/.test(location.search) && !LOOK.lite) R3D.init(); } catch (e) { } fit(); addEventListener('resize', fit);
   // 切到別的 App 再回來（或轉向、網址列收合）時，畫面尺寸會晚一點才穩定：歸位捲動並重新排版幾次
   const refit = () => { try { scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) { } fit(); };
   const refitSoon = () => { refit(); [80, 250, 600, 1200, 2000].forEach(t => setTimeout(refit, t)); };
@@ -2342,6 +2519,7 @@ function boot() {
     if (act === 'create') return showSetup('create');
     if (act === 'help') return showModal(HELP(), ['知道了']);
     if (act === 'looks') return lookSettings();
+    if (act === 'stats') return statsShow();
     if (act === 'sharecode' && G) {
       const link = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : location.origin + location.pathname, txt = `來打麻將！房號 ${G.code}\n${link}`;
       try { if (navigator.share) { await navigator.share({ title: '台灣十六張麻將', text: txt }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -2435,6 +2613,7 @@ function boot() {
   $('bHelp').onclick = () => showModal(HELP(), ['知道了']);
   $('card').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; const i = b.dataset.htab; $('card').querySelectorAll('[data-htab]').forEach(x => x.classList.toggle('on', x === b)); $('card').querySelectorAll('[data-hsec]').forEach(x => x.hidden = x.dataset.hsec !== i); });
   $('bPool').onclick = () => { if (G && G.players) showModal(poolHTML(), ['關閉']); };
+  $('bChat').onclick = () => { if (!G || !G.players || G.phase === 'lobby' || mySeat() < 0) return; const b = $('chatBox'); if (b && b.className === 'on') b.className = ''; else chatOpen(); };
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
@@ -2468,6 +2647,8 @@ async function afterLogin() {
       room = { srv: true, peers: () => [], onPeers: () => () => { }, presence: async () => { } };
       if (UI.paired) return;
       if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
+      const rep = new URLSearchParams(location.search).get('rep');   // 朋友分享的重播連結
+      if (rep && /^[A-Za-z0-9]{6,16}$/.test(rep)) { openShared(rep); return; }
       const saved = lsGet(ROOM_KEY, null);
       if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
       try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
@@ -2529,7 +2710,8 @@ const R3D = (() => {
     if (mkBox._h !== html) { mkBox._h = html; mkBox.innerHTML = html; }
   }
   const st = { prevLen: [0, 0, 0, 0], anim: [], hold: false, holdLen: -1, last: null, cmpKey: '', dl: 0 };
-  const api = { on: false };
+  const api = { on: false, faces() { if (api.on) try { buildAtlas(); } catch (e) { } },
+    stop() { if (!api.on) return; api.on = false; try { cancelAnimationFrame(raf); } catch (e) { } try { gl.getExtension('WEBGL_lose_context').loseContext(); } catch (e) { } try { cv.remove(); } catch (e) { } document.getElementById('stage').classList.remove('r3d'); const mk = document.getElementById('r3dmk'); if (mk) mk.innerHTML = ''; } };
 
   // ---- 矩陣 ----
   const m4 = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
@@ -2673,10 +2855,13 @@ const R3D = (() => {
     } catch (e) { try { console.warn('3D off', e); } catch (_) { } api.on = false; if (cv) cv.remove(); return false; }
   }
   function buildAtlas() {
-    const c = document.createElement('canvas'); c.width = 144 * ATC; c.height = 192 * ATR; const x = c.getContext('2d');
+    const c = document.createElement('canvas'); c.width = 216 * ATC; c.height = 288 * ATR; const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-    let left = PHOTO_FACES.length;
-    PHOTO_FACES.forEach((u, k) => { const im = new Image(); im.onload = im.onerror = () => { try { x.drawImage(im, (k % ATC) * 144, Math.floor(k / ATC) * 192, 144, 192); } catch (e) { } if (--left === 0) upload(); }; im.src = u; });
+    if (FACE.img) { x.drawImage(FACE.img, 0, 0, c.width, c.height); upload(); }
+    else {
+      let left = PHOTO_FACES.length;
+      PHOTO_FACES.forEach((u, k) => { const im = new Image(); im.onload = im.onerror = () => { try { x.drawImage(im, (k % ATC) * 216, Math.floor(k / ATC) * 288, 216, 288); } catch (e) { } if (--left === 0) upload(); }; im.src = u; });
+    }
     function upload() {
       gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
       gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -3030,6 +3215,26 @@ export class Room {
       if (!k) { const a = new Uint8Array(32); crypto.getRandomValues(a); k = b64u(a); await this.state.storage.put('k', k); }
       return json({ k });
     }
+    if (url.pathname === '/rep') {   // 分享的重播（每個分享一個實例）
+      if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('rep', { fr: b.fr, label: b.label || '', by: b.by || '', t: Date.now() }); return json({ ok: true }); }
+      const r = await this.state.storage.get('rep'); return json(r ? { ok: true, fr: r.fr, label: r.label } : { ok: false });
+    }
+    if (url.pathname === '/stats') {   // 戰績（只在名為 stats 的那一個實例裡用）
+      const all = (await this.state.storage.get('stats')) || {};
+      if (req.method === 'POST') {
+        const b = await req.json();
+        for (const e of (b.hand || [])) {
+          const r = all[e.uid] || (all[e.uid] = { n: '', p: '', h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.n = e.n || r.n; r.p = e.p || r.p; r.h++; r.w += e.win; r.z += e.zimo; r.d += e.deal; r.sc += e.dx;
+          if (e.win && e.tai > r.mt) { r.mt = e.tai; r.mtn = e.best || ''; }
+          r.t = Date.now();
+        }
+        for (const e of (b.match || [])) { const r = all[e.uid]; if (!r) continue; r.m++; if (e.first) r.f++; }
+        await this.state.storage.put('stats', all);
+        return json({ ok: true });
+      }
+      return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
+    }
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
       let m = await this.state.storage.get('mine'); if (m && !(m.t >= RESET_AT)) m = null; return json({ ok: !!m, code: m && m.code, t: m && m.t });
@@ -3050,6 +3255,19 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
   send(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) { } }
+  chat(s, m) {
+    const G = this.c && this.c.G; if (!G || !G.seats) return;
+    const from = G.seats.findIndex(x => x && x.key === s.key); if (from < 0) return;
+    const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
+    const k = m.k, i = Math.floor(+m.i) || 0;
+    let o;
+    if (k === 'p' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
+    else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
+    else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
+    if (!o) return;
+    const str = JSON.stringify(o);
+    for (const x of this.socks.values()) if (x.key) { try { x.ws.send(str); } catch (e) { } }
+  }
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
@@ -3080,7 +3298,8 @@ export class Room {
       const fr = this.frames[m.k];
       if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
     }
-    if (m.t === 'prop') this.prop(s, m);   // 丟小道具：只轉播給同桌的人看，不影響牌局
+    if (m.t === 'prop') this.prop(s, m);
+    if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
   }
   async hello(s, m) {
@@ -3159,9 +3378,27 @@ export class Room {
       }
     });
     const G = this.c.G;
-    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); }
+    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); try { this.statHook(); } catch (e) { } }
     if (G.seq !== seq0 || G.mid !== mid0 || conn) this.broadcast();
     if (wake < Infinity) this.timer = setTimeout(() => this.changed(false), Math.max(15, wake - Date.now() + 5));
+  }
+  // 每局結束、每將結束：把戰績送到戰績資料庫（重開伺服器也不會重複記）
+  statHook() {
+    const G = this.c && this.c.G; if (!G || !G.seats || !G.S) return;
+    const U = this.c.UI, post = body => { try { this.env.ROOM.get(this.env.ROOM.idFromName('stats')).fetch('https://do/stats', { method: 'POST', body: JSON.stringify(body) }).catch(() => { }); } catch (e) { } };
+    if (G.phase === 'result' && G.result) {
+      const key = G.mid + '-' + G.S.hands; if (U.statKey === key) return; U.statKey = key;
+      const h = (G.S.hist || [])[G.S.hist.length - 1], r = G.result; if (!h) return;
+      const best = !r.draw && r.res && r.res.items ? (r.res.items.slice().sort((a, b) => b[1] - a[1])[0] || [''])[0] : '';
+      post({ hand: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, n: st.nick, p: st.pic || '', dx: (h.x && h.x[i]) || 0, win: !r.draw && r.w === i ? 1 : 0, zimo: !r.draw && r.w === i && (r.payer === null || r.payer === undefined) ? 1 : 0, deal: !r.draw && r.payer === i && !r.special ? 1 : 0, tai: !r.draw && r.w === i ? (h.t || 0) : 0, best: !r.draw && r.w === i ? best : '' } : null).filter(Boolean) });
+      this.save();
+    }
+    if (G.phase === 'over' && U.statOver !== G.mid) {
+      U.statOver = G.mid;
+      const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
+      post({ match: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean) });
+      this.save();
+    }
   }
   record() {
     const G = this.c.G;
@@ -3177,7 +3414,7 @@ export class Room {
     const g = JSON.stringify(this.run(() => M.pack()));
     const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
     if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
+    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' }, fr }).catch(() => { });
   }
   broadcast() {
     const G = this.c.G;
@@ -3243,6 +3480,31 @@ export default {
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
         const r = await env.ROOM.get(env.ROOM.idFromName('user:' + prof.uid)).fetch('https://do/user');
         return cors(env, req, r);
+      }
+      if (url.pathname === '/share' && req.method === 'POST') {   // 產生重播分享連結
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        if (!Array.isArray(b.fr) || b.fr.length < 2 || b.fr.length > 2000 || !b.fr.every(x => typeof x === 'string')) return cors(env, req, json({ ok: false }, 400));
+        if (b.fr.reduce((a, x) => a + x.length, 0) > 1800000) return cors(env, req, json({ ok: false, e: 'big' }, 413));
+        const a = new Uint8Array(8); crypto.getRandomValues(a);
+        const id = [...a].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('') + 'r';
+        await env.ROOM.get(env.ROOM.idFromName('rep:' + id)).fetch('https://do/rep', { method: 'POST', body: JSON.stringify({ fr: b.fr, label: String(b.label || '').slice(0, 60), by: prof.uid }) });
+        return cors(env, req, json({ ok: true, id }));
+      }
+      if (url.pathname === '/rep' && req.method === 'GET') {   // 看分享的重播（拿到連結的人都能看；牌局已經結束）
+        const id = url.searchParams.get('id') || '';
+        if (!/^[A-Za-z0-9]{6,16}$/.test(id)) return cors(env, req, json({ ok: false }, 400));
+        return cors(env, req, await env.ROOM.get(env.ROOM.idFromName('rep:' + id)).fetch('https://do/rep'));
+      }
+      if (url.pathname === '/stats' && req.method === 'POST') {   // 戰績排行：登入的玩家才看得到
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
+        return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }
       if (url.pathname === '/pair') {
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
