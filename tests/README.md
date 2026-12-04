@@ -6,6 +6,7 @@
 |---|---|
 | `node tests/run_rules.js` | 規則（吃碰槓、過水、天聽地聽眼牌、天胡地胡、計分）＋北部／南部各 6 將電腦對打模擬＋吃碰順序 |
 | `python3 tests/server_test.py` | 雲端裁判：本機模擬 Cloudflare，四個瀏覽器實際連線，檢查只收到自己的牌、攻擊、斷線重連、伺服器重啟、重播 |
+| `python3 tests/idle_test.py` | 房間閒置自動暫停（等待室、牌局中）、按「回到房間」接回、一個房間只打一將（打完不能再加入、不會自動接回） |
 | `python3 tests/online_test.py` | 舊的公開連線伺服器版本：只有把 index.html 的 `SRV_DEFAULT` 改回 `false` 時才適用 |
 
 結果標示：PASS 通過／FAIL 失敗（不能上線）／OPEN 已知問題，排在後續階段處理。

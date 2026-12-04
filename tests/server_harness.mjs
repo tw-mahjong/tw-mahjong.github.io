@@ -54,7 +54,7 @@ const storeFor = id => {
   };
 };
 const insts = new Map();
-const env = { SESSION_KEY: process.env.NO_SKEY ? undefined : 'harness-session-key', TEST_KEY: 'harness-test-key', ALLOW_ORIGINS: ORIGIN, STALE_MS: String(20000 * FAST) };
+const env = { SESSION_KEY: process.env.NO_SKEY ? undefined : 'harness-session-key', TEST_KEY: 'harness-test-key', ALLOW_ORIGINS: ORIGIN, STALE_MS: String(20000 * FAST), IDLE_LOBBY_MS: process.env.IDLE_LOBBY_MS, IDLE_GAME_MS: process.env.IDLE_GAME_MS };
 env.ROOM = {
   idFromName: n => n,
   get: id => ({ fetch: (req, init) => inst(id).fetch(req instanceof Request ? req : new Request(req, init)) })
