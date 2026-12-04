@@ -3075,8 +3075,10 @@ function fit() {
 const PROPS = [['rose', '🌹', '送花'], ['tomato', '🍅', '番茄'], ['bomb', '💣', '炸彈']];
 let propCool = 0;
 function stageXY(el) {
-  const st = $('stage'), sr = st.getBoundingClientRect(), k = sr.width / st.offsetWidth, r = el.getBoundingClientRect();
-  return [(r.left + r.width / 2 - sr.left) / k, (r.top + r.height / 2 - sr.top) / k];
+  // 用版面位置算（不受整個畫面旋轉、縮放影響；手機直拿時畫面會轉 90 度）
+  let x = el.offsetWidth / 2, y = el.offsetHeight / 2, e = el;
+  while (e && e.id !== 'stage') { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+  return [x, y];
 }
 function avEl(seat) { const r = (seat - Math.max(0, mySeat()) + 4) % 4, a = $('av' + r); return a && (a.querySelector('.avb') || a); }
 function propPick(r) {
@@ -3292,7 +3294,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204085730';
+const BUILD_ID = '20261204090534';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3582,7 +3584,7 @@ const R3D = (() => {
       float fx=uHalf.x*.9, fy=uHalf.y*.92;
       if(vX.x>=0. && vL.z>uHalf.z-.03 && abs(vL.x)<fx && abs(vL.y)<fy){
         vec2 uv=vec2(vL.x/fx*.5+.5, .5-vL.y/fy*.5); float c=mod(vX.x,8.), r=floor(vX.x/8.);
-        vec3 t=texture(uTex,(vec2(c,r)+uv)/vec2(8.,6.)).rgb; base*=t;
+        vec3 t=texture(uTex,(vec2(c,r)+uv)/vec2(8.,6.),-.9).rgb; base*=t;
       }
     } else {
       base=vec3(.20,.22,.22); sp=.25;
