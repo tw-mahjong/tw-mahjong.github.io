@@ -750,6 +750,30 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #av2 .avt,#av2 .avf,#av2 .lianb{grid-column:2!important}
 #stage.compact #av0{bottom:128px!important}#stage.compact #av1{bottom:128px!important}#stage.compact #av3{top:138px!important}
 #stage.compact .avb{width:78px!important;height:78px!important}#stage.compact .scb{width:78px!important}
+/* ---- 頭像縮小、移到桌角（不擋任何一家的牌） ---- */
+.av{width:auto!important;display:grid!important;grid-template-columns:64px auto!important;grid-template-rows:auto auto auto 1fr!important;column-gap:6px!important;align-items:start!important}
+.av .avb{grid-row:1/5!important;grid-column:1!important;width:64px!important;height:64px!important;padding:2px!important;border-radius:10px!important;margin:0!important}
+.av .face span{font-size:30px!important}
+.av .nm{font-size:12px!important;padding:1px 1px 2px!important}
+.av .sw{transform:scale(.8);transform-origin:top right}
+.av .scb{grid-column:2!important;width:auto!important;min-width:58px!important;margin:0!important;padding:0 6px!important;font-size:16px!important;line-height:22px!important}
+.av .avt,.av .avf,.av .lianb{grid-column:2!important;justify-content:flex-start!important;margin:3px 0 0!important}
+.av .avt{min-height:0!important}
+.av .avf{--w:17px!important;max-width:80px}
+.av .lianb{font-size:12px!important;padding:2px 6px!important;white-space:nowrap}
+.av .zhuang{width:30px!important;height:30px!important;font-size:19px!important;left:-12px!important;top:-12px!important}
+#av1,#av2{grid-template-columns:auto 64px!important;justify-items:end!important}
+#av1 .avb,#av2 .avb{grid-column:2!important}
+#av1 .scb,#av1 .avt,#av1 .avf,#av1 .lianb,#av2 .scb,#av2 .avt,#av2 .avf,#av2 .lianb{grid-column:1!important;justify-content:flex-end!important}
+#av1 .zhuang,#av2 .zhuang{left:auto!important;right:-12px!important}
+#av0{left:12px!important;right:auto!important;top:auto!important;bottom:150px!important}
+#av3{left:118px!important;right:auto!important;top:8px!important;bottom:auto!important}
+#av2{right:250px!important;left:auto!important;top:8px!important;bottom:auto!important}
+#av1{right:12px!important;left:auto!important;top:auto!important;bottom:150px!important}
+#stage.compact #av0,#stage.compact #av1{bottom:146px!important}
+#stage.compact #av3{top:6px!important}
+#stage.compact .avb{width:58px!important;height:58px!important}
+#stage.compact .av{grid-template-columns:58px auto!important}#stage.compact #av1,#stage.compact #av2{grid-template-columns:auto 58px!important}
 </style>
 </head>
 <body>
@@ -3268,7 +3292,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204080845';
+const BUILD_ID = '20261204085730';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
