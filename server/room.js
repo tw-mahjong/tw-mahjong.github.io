@@ -157,6 +157,26 @@ export class Room {
       if (!k) { const a = new Uint8Array(32); crypto.getRandomValues(a); k = b64u(a); await this.state.storage.put('k', k); }
       return json({ k });
     }
+    if (url.pathname === '/rep') {   // 分享的重播（每個分享一個實例）
+      if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('rep', { fr: b.fr, label: b.label || '', by: b.by || '', t: Date.now() }); return json({ ok: true }); }
+      const r = await this.state.storage.get('rep'); return json(r ? { ok: true, fr: r.fr, label: r.label } : { ok: false });
+    }
+    if (url.pathname === '/stats') {   // 戰績（只在名為 stats 的那一個實例裡用）
+      const all = (await this.state.storage.get('stats')) || {};
+      if (req.method === 'POST') {
+        const b = await req.json();
+        for (const e of (b.hand || [])) {
+          const r = all[e.uid] || (all[e.uid] = { n: '', p: '', h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.n = e.n || r.n; r.p = e.p || r.p; r.h++; r.w += e.win; r.z += e.zimo; r.d += e.deal; r.sc += e.dx;
+          if (e.win && e.tai > r.mt) { r.mt = e.tai; r.mtn = e.best || ''; }
+          r.t = Date.now();
+        }
+        for (const e of (b.match || [])) { const r = all[e.uid]; if (!r) continue; r.m++; if (e.first) r.f++; }
+        await this.state.storage.put('stats', all);
+        return json({ ok: true });
+      }
+      return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
+    }
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
       let m = await this.state.storage.get('mine'); if (m && !(m.t >= RESET_AT)) m = null; return json({ ok: !!m, code: m && m.code, t: m && m.t });
@@ -177,6 +197,19 @@ export class Room {
     return new Response(null, { status: 101, webSocket: client });
   }
   send(s, o) { try { s.ws.send(JSON.stringify(o)); } catch (e) { } }
+  chat(s, m) {
+    const G = this.c && this.c.G; if (!G || !G.seats) return;
+    const from = G.seats.findIndex(x => x && x.key === s.key); if (from < 0) return;
+    const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
+    const k = m.k, i = Math.floor(+m.i) || 0;
+    let o;
+    if (k === 'p' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
+    else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
+    else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
+    if (!o) return;
+    const str = JSON.stringify(o);
+    for (const x of this.socks.values()) if (x.key) { try { x.ws.send(str); } catch (e) { } }
+  }
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
@@ -207,7 +240,8 @@ export class Room {
       const fr = this.frames[m.k];
       if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
     }
-    if (m.t === 'prop') this.prop(s, m);   // 丟小道具：只轉播給同桌的人看，不影響牌局
+    if (m.t === 'prop') this.prop(s, m);
+    if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
   }
   async hello(s, m) {
@@ -286,9 +320,27 @@ export class Room {
       }
     });
     const G = this.c.G;
-    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); }
+    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); try { this.statHook(); } catch (e) { } }
     if (G.seq !== seq0 || G.mid !== mid0 || conn) this.broadcast();
     if (wake < Infinity) this.timer = setTimeout(() => this.changed(false), Math.max(15, wake - Date.now() + 5));
+  }
+  // 每局結束、每將結束：把戰績送到戰績資料庫（重開伺服器也不會重複記）
+  statHook() {
+    const G = this.c && this.c.G; if (!G || !G.seats || !G.S) return;
+    const U = this.c.UI, post = body => { try { this.env.ROOM.get(this.env.ROOM.idFromName('stats')).fetch('https://do/stats', { method: 'POST', body: JSON.stringify(body) }).catch(() => { }); } catch (e) { } };
+    if (G.phase === 'result' && G.result) {
+      const key = G.mid + '-' + G.S.hands; if (U.statKey === key) return; U.statKey = key;
+      const h = (G.S.hist || [])[G.S.hist.length - 1], r = G.result; if (!h) return;
+      const best = !r.draw && r.res && r.res.items ? (r.res.items.slice().sort((a, b) => b[1] - a[1])[0] || [''])[0] : '';
+      post({ hand: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, n: st.nick, p: st.pic || '', dx: (h.x && h.x[i]) || 0, win: !r.draw && r.w === i ? 1 : 0, zimo: !r.draw && r.w === i && (r.payer === null || r.payer === undefined) ? 1 : 0, deal: !r.draw && r.payer === i && !r.special ? 1 : 0, tai: !r.draw && r.w === i ? (h.t || 0) : 0, best: !r.draw && r.w === i ? best : '' } : null).filter(Boolean) });
+      this.save();
+    }
+    if (G.phase === 'over' && U.statOver !== G.mid) {
+      U.statOver = G.mid;
+      const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
+      post({ match: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean) });
+      this.save();
+    }
   }
   record() {
     const G = this.c.G;
@@ -304,7 +356,7 @@ export class Room {
     const g = JSON.stringify(this.run(() => M.pack()));
     const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
     if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0 }, fr }).catch(() => { });
+    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' }, fr }).catch(() => { });
   }
   broadcast() {
     const G = this.c.G;
@@ -370,6 +422,31 @@ export default {
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
         const r = await env.ROOM.get(env.ROOM.idFromName('user:' + prof.uid)).fetch('https://do/user');
         return cors(env, req, r);
+      }
+      if (url.pathname === '/share' && req.method === 'POST') {   // 產生重播分享連結
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        if (!Array.isArray(b.fr) || b.fr.length < 2 || b.fr.length > 2000 || !b.fr.every(x => typeof x === 'string')) return cors(env, req, json({ ok: false }, 400));
+        if (b.fr.reduce((a, x) => a + x.length, 0) > 1800000) return cors(env, req, json({ ok: false, e: 'big' }, 413));
+        const a = new Uint8Array(8); crypto.getRandomValues(a);
+        const id = [...a].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('') + 'r';
+        await env.ROOM.get(env.ROOM.idFromName('rep:' + id)).fetch('https://do/rep', { method: 'POST', body: JSON.stringify({ fr: b.fr, label: String(b.label || '').slice(0, 60), by: prof.uid }) });
+        return cors(env, req, json({ ok: true, id }));
+      }
+      if (url.pathname === '/rep' && req.method === 'GET') {   // 看分享的重播（拿到連結的人都能看；牌局已經結束）
+        const id = url.searchParams.get('id') || '';
+        if (!/^[A-Za-z0-9]{6,16}$/.test(id)) return cors(env, req, json({ ok: false }, 400));
+        return cors(env, req, await env.ROOM.get(env.ROOM.idFromName('rep:' + id)).fetch('https://do/rep'));
+      }
+      if (url.pathname === '/stats' && req.method === 'POST') {   // 戰績排行：登入的玩家才看得到
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
+        return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }
       if (url.pathname === '/pair') {
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
