@@ -360,7 +360,9 @@ export class Room {
   }
   broadcast() {
     const G = this.c.G;
-    const base = this.run(() => M.pack(true));
+    // 進行中：牌牆只送排序過、而且會被蓋住的版本；一局結束（牌庫要攤開）才送真正的摸牌順序
+    const reveal = G.phase === 'result' || G.phase === 'over';
+    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
     const own = this.ownerKey();
     const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null } }])).values()];
     const views = new Map();
