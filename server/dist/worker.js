@@ -695,7 +695,7 @@ function srvRoom(code, createCfg) {
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
-      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
+      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code'; if (api.onErr) api.onErr(m.e); }
     };
     ws.onclose = () => { if (me !== ws) return; clearInterval(api.hb); list = []; fire(); retry(); };
@@ -788,10 +788,14 @@ function lineGate() {
   if (sa) { let p = lsGet('mj_pair', null); if (!p || now() - p.t > 10 * 60e3) { p = { code: newCode(), t: now() }; lsSet('mj_pair', p); } code = p.code; }
   // 手機：直接用 LINE App 開（LINE 會自動帶入帳號）；主畫面捷徑多帶一個配對碼，登入後自動回到捷徑
   const liffUrl = `https://liff.line.me/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}` + (sa ? `?pair=${code}` : '');
-  const main = sa || mob
-    ? `<a class="lbtn line" href="${liffUrl}"${sa ? ' target="_blank" rel="noopener"' : ''}><b>LINE</b> 用 LINE 開啟登入</a>`
+  // 主畫面捷徑：iPhone 用 https 連結開新視窗常常「閃一下就跳回來」，改用 line:// 直接切到 LINE App
+  const lineScheme = `line://app/${LIFF_ID}${BASE_PATH.replace(/\/$/, '')}?pair=${code}`;
+  const main = sa
+    ? `<a class="lbtn line" href="${lineScheme}"><b>LINE</b> 用 LINE 開啟登入</a><a class="lalt" href="${liffUrl}" target="_blank" rel="noopener">上面沒反應？改用這個連結開 LINE</a>`
+    : mob
+    ? `<a class="lbtn line" href="${liffUrl}"><b>LINE</b> 用 LINE 開啟登入</a>`
     : `<button class="lbtn line" data-act="linelogin"><b>LINE</b> 使用 LINE 登入</button>`;
-  const note = sa ? `按上面的按鈕會打開 LINE，在 LINE 裡登入後回到這個捷徑，就會自動進入遊戲（只要做這一次）。<br>沒反應的話：直接在 LINE 裡打開遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b>`
+  const note = sa ? `按上面的按鈕會切到 LINE，登入後回到這個捷徑就會自動進入遊戲（只要做這一次）。<br>還是不行：自己打開 LINE 裡的遊戲，點右上角你的名字，輸入配對碼 <b class="pcode">${esc(code)}</b><br>最穩的方法：刪掉這個圖示，在 LINE 裡打開遊戲按「加到主畫面」重新加一次。`
     : mob ? '按上面的按鈕會打開 LINE App，LINE 會自動帶入你的帳號，直接在 LINE 裡玩。'
     : '用 LINE 帳號進遊戲。電腦上的 LINE 登入頁可以選「QR code 登入」，用手機 LINE 掃描就好。';
   const alt = mob && !sa ? '<a class="lalt" data-act="linelogin">改在這個瀏覽器登入（要輸入 LINE 的 Email 和密碼）</a>' : '';
@@ -990,7 +994,12 @@ function onTablePeers() {
 // 一局打完：向伺服器要這一局的完整紀錄（四家的牌都打開），給重播用
 function srvAfterState() {
   if (!G || !G.mid || !G.S) return;
-  if (G.phase === 'result' || G.phase === 'over') { const k = G.mid + '-' + G.S.hands; if (UI.recAsked !== k) { UI.recAsked = k; troom.getRec(k); } }
+  if (G.phase === 'result' || G.phase === 'over') {
+    // 送出去才算要過；還沒收到完整紀錄（斷線、送失敗）就隔幾秒再要一次
+    const k = G.mid + '-' + G.S.hands;
+    if (UI.recGot === k || (UI.recAsked === k && (G.phase === 'over' || now() - (UI.recAskT || 0) < 4000))) return;
+    if (troom.getRec(k)) { UI.recAsked = k; UI.recAskT = now(); }
+  }
 }
 const isOwner = () => !!(troom && troom.srv && G && G.ownerNow && G.ownerNow === myKey);
 function onNewState() {
@@ -1296,15 +1305,31 @@ function handView(s) {
 }
 const diceSVG = n => { const pos = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[25, 25], [50, 50], [75, 75]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n] || []; return `<svg viewBox="0 0 100 100" class="die"><rect x="4" y="4" width="92" height="92" rx="20" fill="#fbfaf2"/>${pos.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n === 1 ? 16 : 10}" fill="${n === 1 || n === 4 ? '#c8161d' : '#222'}"/>`).join('')}</svg>`; };
 
+// 電腦頭像：三張畫像（中／發／東），同一桌的電腦不會重複
+const AIPIC = { '阿美': 'zhong', '阿華': 'fa', '阿明': 'dong' }, AIPIC_ALL = ['dong', 'zhong', 'fa'];
+function aiPic(s) {
+  if (HEADLESS) return '';
+  const used = new Set(); let res = '';
+  for (let i = 0; i < 4; i++) {
+    const t = G.seats[i]; if (!t || t.type !== 'ai') continue;
+    let k = AIPIC[nameOf(i)]; if (!k || used.has(k)) k = AIPIC_ALL.find(x => !used.has(x));
+    if (k) used.add(k); if (i === s) res = k || '';
+  }
+  return res ? location.origin + '/ai-' + res + '.webp' : '';
+}
+// 截圖用：先載好電腦頭像的圖片
+const AIIMG = {};
+if (!HEADLESS) AIPIC_ALL.forEach(k => { const im = new Image(); im.onload = () => AIIMG[k] = im; im.src = location.origin + '/ai-' + k + '.webp'; });
+const aiImg = s => { const u = aiPic(s), k = u && u.match(/ai-(\w+)\.webp/); return k ? AIIMG[k[1]] || null : null; };
 function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
-  const off = MODE !== 'solo' && st.type === 'human' && !connectedKeys().has(st.key);
+  const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
   const tag = st.type === 'ai' ? '電腦' : off ? '斷線中' : st.auto ? '托管' : '';
   const tingTag = pl.ting ? `<span class="tag tingt">${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
-    <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
+    <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : st.type === 'ai' && aiPic(s) ? `<img class="pic" src="${aiPic(s)}" alt="">` : `<span>${esc(ch)}</span>`}</div>
     <div class="nm">${esc(nick)}</div><i class="sw">${W[seatWind(s)]}</i>
     ${dealer ? `<i class="zhuang">莊</i>` : ''}${isHost ? '<i class="hostb">房主</i>' : ''}
   </div><div class="scb ${G.S.scores[s] < 0 ? 'neg' : ''}">${G.S.scores[s] > 0 ? '+' : ''}${G.S.scores[s]}</div>
@@ -1342,13 +1367,15 @@ function compassHTML(view, rep) {
   return `${h}<div class="cc">${center}</div>`;
 }
 function render() {
-  if (HEADLESS || MODE === 'home' || UI.setup) return;
-  if (!G) return;
-  if (UI.replay) {
+  if (HEADLESS) return;
+  // 重播只需要影格：在大廳（沒有進行中的牌局）也要畫得出來
+  if (UI.replay && !UI.setup) {
     const live = G; G = UI.replay.frames[UI.replay.i];
     try { drawTable(true); const f = G.fx; if (f && f.n !== UI.replay.lastFx) { UI.replay.lastFx = f.n; toastShow(f.seat, f.text, f.sub); } } finally { G = live; }
     drawReplayBar(); $('rp').className = ''; return;
   }
+  if (MODE === 'home' || UI.setup) return;
+  if (!G) return;
   $('rbar').className = '';
   if (G.phase === 'lobby') { UI.primed = true; showScreen(waitroomHTML()); return; }
   hideScreen();
@@ -1425,7 +1452,7 @@ function dealAnim(me, rep, list) {
 function drawTable(rep) {
   const s0 = mySeat(), view = Math.max(0, s0);
   const roundNo = Math.min(G.cfg.rounds, Math.floor(G.S.moves / 4) + 1);
-  setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${G.code ? esc(G.code) : '單機'}</b></div>
+  setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${UI.replay ? '重播' : G.code ? esc(G.code) : '單機'}</b></div>
     <div class="ib r"><small>圈數</small><b>${roundNo}/${G.cfg.rounds}</b></div>
     <div class="ib wind">${G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`}</div>
     <div class="ib zhline">莊 ${esc(nameOf(G.S.dealer))}${G.S.lian ? `<br><b>連${G.S.lian}拉${G.S.lian}</b>` : ''}</div>
@@ -1543,7 +1570,8 @@ const picOk = u => typeof u === 'string' && /^https:\/\/[a-z0-9.-]*line-scdn\.ne
 function faceHTML(s) {
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   const pic = G && G.seats && G.seats[s] && G.seats[s].pic;
-  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(pic) ? `<img class="pic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>`;
+  const st = G && G.seats && G.seats[s], ap = st && st.type === 'ai' && !picOk(pic) ? aiPic(s) : '';
+  return `<div class="rface" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(pic) ? `<img class="pic" src="${esc(pic)}" alt="" referrerpolicy="no-referrer">` : ap ? `<img class="pic" src="${ap}" alt="">` : `<span>${esc(ch)}</span>`}</div>`;
 }
 function overInfo() {
   const c = G.cfg, on = MODE === 'host' || MODE === 'client';
@@ -1566,7 +1594,9 @@ function overImage() {
     // 頭像
     g = x.createLinearGradient(X + 24, y0 + 24, X + 124, y0 + 124); g.addColorStop(0, SEATCOL[s]); g.addColorStop(1, '#1b1b1b'); x.fillStyle = g; rr(X + 24, y0 + 26, 100, 100, 12); x.fill();
     const nick = nameOf(s), chs = [...nick], c1 = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-    x.fillStyle = '#fff'; x.font = F(900, 58); x.fillText(c1, X + 74, y0 + 98);
+    const ai1 = G.seats[s] && G.seats[s].type === 'ai' && aiImg(s);
+    if (ai1) { x.save(); rr(X + 24, y0 + 26, 100, 100, 12); x.clip(); x.drawImage(ai1, X + 24, y0 + 26, 100, 100); x.restore(); }
+    else { x.fillStyle = '#fff'; x.font = F(900, 58); x.fillText(c1, X + 74, y0 + 98); }
     x.textAlign = 'left'; x.font = F(900, 36); x.fillText(chs.slice(0, 6).join(''), X + 140, y0 + 72);
     x.font = F(500, 24); x.fillStyle = '#ffe0e6'; x.fillText((G.seats[s] && G.seats[s].type === 'ai') ? '電腦' : W[seatWind(s)] + '家', X + 140, y0 + 112);
     x.fillStyle = 'rgba(0,0,0,.22)'; rr(X + 24, y0 + 160, cw - 48, 230, 14); x.fill();
@@ -1603,7 +1633,10 @@ async function resultImage() {
     x.fillStyle = i % 2 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.05)'; x.fillRect(30, Y, W0 - 60, 160);
     g = x.createLinearGradient(60, Y + 30, 160, Y + 130); g.addColorStop(0, SEATCOL[s]); g.addColorStop(1, '#1b1b1b'); x.fillStyle = g; rr(60, Y + 30, 96, 96, 12); x.fill();
     const nick = nameOf(s), chs = [...nick], c1 = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
-    x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = F(900, 54); x.fillText(c1, 108, Y + 98);
+    const ai1 = G.seats[s] && G.seats[s].type === 'ai' && aiImg(s);
+    x.textAlign = 'center';
+    if (ai1) { x.save(); rr(60, Y + 30, 96, 96, 12); x.clip(); x.drawImage(ai1, 60, Y + 30, 96, 96); x.restore(); }
+    else { x.fillStyle = '#fff'; x.font = F(900, 54); x.fillText(c1, 108, Y + 98); }
     if (s === G.S.dealer) { x.fillStyle = '#ffd54a'; x.font = F(900, 28); x.fillText('莊', 160, Y + 40); }
     x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = F(900, 30); x.fillText(chs.slice(0, 6).join(''), 176, Y + 70);
     let tag = '';
@@ -1747,7 +1780,7 @@ function waitroomHTML() {
     const me = st.key === myKey, isHost = st.key && (st.key === G.host || st.key === G.owner);
     const ready = srv ? (st.type === 'human' && !online.has(st.key) ? '<i class="wt">離線中</i>' : '') : (c.manual || G.server) && st.type === 'human' ? ((i === 0 && !G.server) || st.ready ? '<i class="wt ok">已準備</i>' : '<i class="wt">未準備</i>') : '';
     return `<div class="wcard ${me ? 'me' : ''}"><span class="wwind">${W[i]}</span>
-      <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : `<span>${esc(ch)}</span>`}</div>
+      <div class="wav" style="background:linear-gradient(135deg,${SEATCOL[i]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : st.type === 'ai' && aiPic(i) ? `<img class="pic" src="${aiPic(i)}" alt="">` : `<span>${esc(ch)}</span>`}</div>
       <div class="winfo"><b>${esc(st.nick)}</b><small>${st.type === 'ai' ? '<i class="wt ai">電腦</i>' : ''}${me ? '<i class="wt you">你</i>' : ''}${isHost && st.type === 'human' ? '<i class="wt host">房主</i>' : ''}${ready}</small></div>
       ${host && st.type === 'ai' ? `<button class="wbtn" data-act="rm" data-s="${i}">移除</button>` : ''}</div>`;
   };
@@ -2200,7 +2233,7 @@ const HELP = () => {
   const row = (n, t) => `<tr><td>${n}</td><td class="n">${t}台</td></tr>`;
   const tabs = ['基本規則', '基本台數', '特殊規則', '遊戲結算'];
   const sec = [
-    `<h4>遊戲牌數</h4><p>共 144 張：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張；春夏秋冬、梅蘭菊竹各一張。</p>
+    `<h4>遊戲牌數</h4><p>${c.south ? '共 136 張（南部不打花牌）：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張。' : '共 144 張：萬、筒、條各 1～9 各四張；東南西北各四張；中、發、白各四張；春夏秋冬、梅蘭菊竹各一張。'}</p>
      <h4>定莊</h4><p>每將第一局由東座擲三顆骰子，從東座起逆時針數到的位子坐莊。莊家胡牌或流局就連莊，否則換下家坐莊。</p>
      <h4>門風</h4><p>莊家是東，下家南、對家西、上家北。有自己門風的刻子或槓加 1 台。</p>
      <h4>風圈</h4><p>從東風圈開始，四家都當過一次莊就換下一圈（東→南→西→北）。有本圈風的刻子或槓加 1 台，門風和圈風可以疊加。</p>
@@ -2226,7 +2259,7 @@ const HELP = () => {
      <p>報了眼牌的人，別人胡牌時再多付胡牌者 1 台。</p>
      <p>每局結束要四家都按「同意」才開下一局。</p>`
   ];
-  return `<h2>遊戲規則</h2><p class="sub">北部麻將</p><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
+  return `<h2>遊戲規則</h2><p class="sub">${c.south ? '南部麻將' : '北部麻將'}</p><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
 };
 function showModal(html, buttons, list = false) {
   return new Promise(res => {
@@ -2247,7 +2280,7 @@ function poolHTML() {
   if (end && wl.length && wl.every(t => t >= 0)) {
     const n = wl.length, ironFrom = Math.max(0, n - LEAVE);
     const tl = wl.map((t, i) => `<div class="pw${i >= ironFrom ? ' iron' : ''}">${tileHTML(t)}</div>`).join('');
-    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張，照摸牌順序排（下一張會摸到的在最前面）；<span class="ironl">紅框</span>是最後的鐵八墩。</p><div class="pwall">${tl}</div></div>`;
+    return `<div class="poolw"><h2>牌庫</h2><p class="sub">這一局結束時牌牆裡剩下的牌：共 <b>${n}</b> 張，照牌牆順序排：一般摸牌從最前面拿，補花、補槓從最後面拿；<span class="ironl">紅框</span>是最後的鐵八墩（16 張）。</p><div class="pwall">${tl}</div></div>`;
   }
   return `<h2>牌庫</h2><p class="sub">${end ? '這一局結束時，牌牆裡還沒被摸到的牌（每種還剩幾張）。' : '每種牌還有幾張沒出現（扣掉河裡、明牌和你的手牌）。'}</p>${rows}`;
 }
@@ -2495,7 +2528,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261204091725';
+const BUILD_ID = '20261205004041';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2673,6 +2706,15 @@ function a2hsManifest(urlToo) {
     const u = new URL(location.href); u.searchParams.set('tk', srvSession()); u.searchParams.delete('a2hs'); u.searchParams.delete('openExternalBrowser');
     // 網址列只有在「加到主畫面」流程裡才帶憑證（平常複製網址分享出去也不會洩漏登入）
     if (urlToo) history.replaceState(null, '', u.pathname + u.search); else if (/[?&]tk=/.test(location.search)) { const c = new URL(location.href); c.searchParams.delete('tk'); history.replaceState(null, '', c.pathname + c.search); }
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+    if (ios && urlToo) {
+      // iPhone：拿掉 manifest，讓「加入主畫面」直接記住目前網址（帶登入憑證），再用 Apple 自己的標籤開成全螢幕
+      document.querySelectorAll('link[rel=manifest]').forEach(l => l.remove());
+      [['apple-mobile-web-app-capable', 'yes'], ['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-status-bar-style', 'black-translucent'], ['apple-mobile-web-app-title', '麻將']].forEach(([n, v]) => {
+        let m = document.querySelector(`meta[name="${n}"]`); if (!m) { m = document.createElement('meta'); m.name = n; document.head.appendChild(m); } m.content = v;
+      });
+      UI.a2hsIOS = true; return;
+    }
     fetch('manifest.webmanifest').then(r => r.json()).then(m => {
       m.start_url = u.pathname + u.search; m.scope = u.pathname;
       const link = document.querySelector('link[rel=manifest]') || document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'manifest' }));
@@ -2728,7 +2770,7 @@ if (!HEADLESS) {   // 不要連點兩下放大、不要兩指縮放（打牌常�
 }
 if (!HEADLESS) { addEventListener('error', e => { try { const sc = document.getElementById('screen'); if (sc && !sc.className.includes('open')) { sc.className = 'open'; sc.innerHTML = `<div style="color:#fff;padding:30px;font-size:18px">載入時發生問題，請關掉重開。<br><small>${String(e.message || e).replace(/</g, '&lt;')}</small></div>`; } } catch (x) { } }); }
 // 主畫面捷徑：Android 加到主畫面後一打開就是橫向全螢幕；iPhone 用這個圖示
-if (!HEADLESS && !window.claude && /github\.io$/.test(location.hostname)) try {
+if (!HEADLESS && !window.claude && /github\.io$/.test(location.hostname) && !(/[?&]a2hs=1\b/.test(location.search) && /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent))) try {
   [['link', { rel: 'manifest', href: 'manifest.webmanifest' }], ['link', { rel: 'apple-touch-icon', href: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAfvElEQVR42u19aZRcZ3nm87zfvbV0qRe1WrslW8YGY4MMJsMWYmI8MHY4gYQJZmKCwTEYCCQzk8xJmJNzZs7Mj5kzZzJzskEgzCQkJ2EZAiHGDknsmDVxABOwzWZLWF60WLKWllrqpep+7zM/7q3q6m5JBltdVeq+r+v0Kbequ7q++97ne753eV5e+bE/RGmlnc4SSeUqlHZ650DpHKWdwaxcgtJK5CitRI7SSkJaWm+2lXIRSjuTc5TeUVqJHKWVyFHauSSk5SKUViJHaWUQrLSSkJZWbiullYS0tBI5Sis5R2klcpRWIkdpZZyjtNIWn1bKNShthSDHCsY5cgAJaekHA/x5++oxA4kc0n03v321YfiVf/Th0/hEfnX65CID5hzSfb/4jtW5wecffOeHPwQW3sCOW/TJRQaGkEr3r1a36Lb73/FOAM//ww+CEAjrp4sMBnJID7zzV3I8zW+Y9vet+F/GVcQ9sukHbn3X8z74fpIQBcK4wEV65R82EJhxy60lZiyyb7/rPcqiokMOd0mSiju5V/dzv5Fj/t1ZOsQSCMlgBiPMSAMpI3Pk6Al+WN894/63v7NrQ1n6gbVqsz/f+bf/XlmmLCpGeQ4hXbfy8t/V/et4+2Hel77KwcObLYZANwXRjEGAiWRP+IcVd2afHg+8410LPcagDpg5Vn1W8Pu/8T61MmURWVR0RSEKLrh6cHX6lLL/YeGqZCTwrGVwQIREgKJMNHZWctnAo08pey11EZ71pavXOdTM3GV5aIwRYHFfc9ljHv0q9hEWkZ353aTMEy86s7QAFRGf3CEIEqJxmTlHP5CjOKz3IbUmQARVRNbmoRtGOAfSL9VsARQJGGikgwbm4LG8tDRRP7wjhw7IT3cw0XIfszMLJoRoBkZCwFziiZC4CA2aoI3HzKK50YIhmhvpzN1jnnmsnCBYJ8znOh33XEYjCDFxN8AgIZgIwISBZb6KUVkGozJDMLrBHU6AoFZWDWnHMzrB4N6aiYYoZQhwEEg8ohINBGGDyHiiy5zRFZz5cxMcoOBtWro8O0vvCak6u3+P429UsVVFOtWiFDIgtZiILip0XjRoyMFg8kCP8ABJcsolLjdJSvrnG712SxEQRNFkM63Ju/9h8v5d4y/YOXLty7xaycwJmg9ihZhcdMmLJ3BJ4vIvYO8JaZuNQkKvL4WY0Txk2ZFP/uW3f/v/2OTUIxvGXpC9b+z1P5XGTAgavHiKXDlaQC7li5bvyPnWsowsqX/hc+/DOcnE4Mwee2TXxz42cujgFsTq3scPfeozmDpJgMoGtLY0J+/evqE6sfNlDqJbPzMrPSekBJHp0Oc/748+Wg2xGZujFqa+993siSdhdA5m/C0PGKr9JEcOh5b9AvU58dbLwv8sRiaWPbpr36c+U5ueDRSpCmlHjpy4/wG4BjNIX/iAdyBkCW9bRuTonCr78ugRYMCAaqU6ff/93/8v/y0+8FCddSkB5IRi3H/nXTo+JQtLzjenKTHpdSS1WKg+XJ3+FBirV2EvihSZmI4eOfDpT+/56MfD7t0NUfK8epdAXTz2hc8/+fGLN9z6rpgOsdmk0ZE4gwMGmSLhRb6LBOAGSqalTrhcy8UuqNWKLTAuDisqniz7ZkI64qN7v/dbv3Xsc58bmZlNDCTBCEGggwmwbra554Mfnj524sK3vJXbtwmQsyuuROVxpoLVdtZMPfCMDu1oo33X6s3np7gci7nChfEj5FNTe373/Sdvv2N9lFkACGMe9nDSyUgEcXiyufdDf/T1X37vkU98EkeOJ2BiICV5/rIchiiYI3EElb2yy4gcveAcwRI/fuKJ+74ZmqeytAIL3ScSE4IAIqNS2ATCyXu/+dC3d4/c/vebbrhh3ct/zMbWKFQIgwx5FacVGY3eHcQXULSl5KN0jqcPHTFsmth24+v3/dmp6b0HKy15FhOAdIAtU6RXMojmEGmNSq2Vxakvf3HqgW8d2LG9sW1rfdPmyuZNydYt6bZL6lu3o5YqsJUgh5BeOccSL+mNc6xsQupwS8OFb7lp+0tfcXLv/uaTk0f//guTn7+7HmcSAIRydgmBEgExBUcBnzwS79l/7B+4N7GsMRTqDa6f2HjNNRf/wk3JhRcAsU0Te8FGu79ydRDSniAHIZhY5eXPG77iSgDrXvnK3e+bmfzSXQ0Ec5DqXNji5Cp3hxHVUDGqYfC5zKcnZw8f3HXk4NqdV66/aDvhvaVr3adZ9HBbWR2mGIUoxbBptH7Nyw9/7cuayWQMRX6HnYxsXiqWOFv0GYutNI21GutrbLhx2dWvGH3eFRKoBGoBKgnp+YwceTJ2wdtbdcfFIaknflJmS14pOCIwF3AqrTd2Pm/i1dcMX/bcxsTmZHzMRkdQqSFmibn3zDW6QaLHnAOryYwEWVu7oVWpR8yY2E0VooFCSjapE2O1HW+9ecvPvYlbNqI41KbRzeCUoEC4WCLHeY4ci4VyDPWNa8PEWHbkaFLklop4jyACDk0juejnb9z6nl/ytO5090gj6W4UZCra/3nm3v9zWsfUHf7CEghZSfLWmk8m9d43HCIUxkc2Pu85h3c/nHjMr2LeXRgEILaExuYLNl//M6oNu7cAgvkqyRCL3YcRAs92QtE5XjGA3RHRniQv+5qy7zmhkyAZqvXRnS+cTcKi96dAoSWvTKwNE+NQzL9j+cPF/KFOc0NPeyp6/1hFZYIAyDzvauHS52B4WLOHidAJUuSX3AkfHUIlie5cfH0EgPNgw546Bnp9f/Wl461vyNHprqtu2lobX6eDTyCxjs8yr9k12tphVFOawb2bRqidzDtL7pTCua417Bv0ri7kkEQJ8urYWHV0bYwIyXwEMrNiXw8T61Bd4zJjuwcxP/R6BINAF+SCOcm8KMuNKCJqxS9ZxrupZ8ih/vRDdmh3zzmpZHBWQjo2Nk2rLKSrACmmTAAjaCLlmJlpPvLwiQe/P3f8RH39puHLrkh3XCQzd0SLJgVXNIpmavsHzhl+aEnDTy+RYzUdZYtSLoVaJawfa4VcBaSwNBJCRj/19W9l9/1z8oKdODl96r5v7bvj9sP/8I86eCCdaXFoTNu3b3zta7Zef11yyUWhVkEkIhMqJgIk2jkOf0jzZ7xeB8FW+rbSfakIiDQQSRibmJhMrPs4miWEUFGY+d6D3/2N/zx+yUWTTz5xYs8jOH68FlVHklqi6eaphx7c99juQ3fctu7yy0ee+/zaVT+25orL2aix5TI6vatXuycnlZKQ/igFozke8GyhMAdOnkojEOZ/KppcqkZU42xr93eO7L7PpGEmtMAQJGSUUXUqbTWz3buP7tqz9/a/a63fcOFrrt3x3l+yrVtja84TOhC6nVLtpvhztlwrlZACz7wY0iRnoUAgIJryUITThWAeyAi4k0DCQuZVUjQi0NDyua989cDdX6qok3YnAHMYYA4pJpUsyC1iVq1TsRVhNXk9JIklggir0mrSkLdah/bv+5OPTB07/Pz/8GvJJZe0PEogApX/DQigP8NVXuoYi3L5y5PI7y8hfdprxXarF0WJLkj5c0ikAUB0Jk4zJ+DBnYFG0979Bz792Sc//knt+UFaCdHVkX9NRciMgMORTCna6Ej90osuvHhHSKuTP/jB0fvuG5pt1sDgVBudUmnC7MQdd9z72J5L3/HO8WuuDcOjkKi8p5+MoD19ftq++lKu/FSIjHRETlYkcjxNUKTDEJjGfH08wNNMeY4k9w5KogFV82CwBGLeAjQ9d+Keex79gw/NfPWBFFmlmmZa0GYgwKnMAKYnLV1z7Su3v/mGNVddjjUNerJp6uQTt31q1+/8Dg+drFoqxVxXOT/rjiCdue873/7N/zj2qmsvufnWxpWXIUnkleACW88oXNa/CHOf9Dme/mlFAc5mbO095LPTrBmHKpZWLCRWHcLQGsBjjJBBChYttvzE9OzBg3po19EvfHH/l/4+eXL/sFVgAXnXAkNnjc0FKiNOuK1/w+sv+dX3YuM6IE+4BR8b3XTTTaE+/NB//x0eOlYLiIhmJgnw1FsVWnVq5ugdn/vm/d+99HWvH3n1tfUdF3J4CHD6M6hHPvtpBWXKvotLWnNm7223PfZnn/ETR1GNqFpSadQrI43N29a9+MVrr3ll2DAhiLGJ/Xv33XbH/s/fM7N3f3XyRDg2uSZkliBaDMoPnBTnE+9uImJLsXLZJRfderNvnpBnjIGySMs8hrS6/uf+zdC6jd/9vd8/9Y1/Hit63XNBJodUgW3I4tzDux75/Q+1PvGX4y954bbrrxu++mUYagBlyn65kYNEKzv81a9lX//qRLAmZh2ZRSZembLqgb/67PrXvGrHW99S3TJx6rvfe/Ajfzr1lXvG51prkjRNK14JIqPEDMw7QZk3sLFT7COoZZXxa65OLtyeIQgymhMOJ82zrEU2Xv2TL3zWlj3/838dvePOYacBRHQaaOYwqGaox2bcv3/uU/u+ddeXt97whh2/8m5btzZ6LjKlM2g1n71ppcPTFhb+lMjRFcBy1IYu+Imrv3/nl5pHj1WtClWQAmBVSOdmpm77q+9/9Sv1ibHjBw770alxR61qQGvWfRqpVxuhPqqZGZw6VaNSGl1CQWHNAYVYGxm54iqExKMHGQAikjmfgaC5GNOLn33pr/3qt/Yf8nu/nTADW0IK0POXK4BuiVJH4+Sxx//kI9ywYcetNyOlS4SzMw1i4MeV9yPDIRVfn1bZ38R11+3Yf3T37/7u2pPHU1qndN+A4ZDOHTo6deDJJK1UEQLDHDkd5+KFWzb89M9ueNFLauvWtqaOHbjzc0f+4tOVU3NgWHSXmiVD4+MIIXgRyfL2rs954dhoOy7d/MIXH/za/QrMmHJBySFz9b9AHyK81Xrsts/ueN1P2fZtLbkpIX6UIsNOez3agxOKtvsSOU4T/Dar1La+7a2mbPf7PzB6ciZBqwtZvCobgmUIEQ7oRKjUr3v1znffWrv8uUirYJpCz7ryOXboyPHb76wlC9yOUCCTEOBOsrsUyIrEKwkwGE7NTh2ZjNEVQmaWePelEqjoMctacGSu+ugwArLYItIkSqbzosTwvDutAAoZLFRt8y/elDDs/r33rzk5GdjNSgSCrZghTo2sedYtN2+55a1xfHzOm8GjwxLR1o7XLn7WYd5VW/LrQ34QziNsRZ2H5mvTXS4lIT1179cf/9LdE2kgcrHY+UCXyw8j8/HR6roNNrp+bPv2C3/+X2NiHeQeYkTGH6nPpbvRDUs67kvnWDpKQYheqa2/6S1Tu3cf+8Qn6iZKJsubnrMQGcNMtXbpu9+x6e1vU6MRYwwyQqI5zNxizBYFphwiEQM8BMCdilRw645BGikyPnlw90f+b+PIwUpaQwtBMoGCG6N0sjGy5Wd+av31r6lecGFojIbRUa8HjyLgzFohJm4m/uhd1KcrQC+3lcW1OogAojJbM7T+X77qyGduQzZNeeIBsGaSCd5y1K64auPP/gzqtehKREMmMhFMREzZSoKT9Pm7WGy6Y6xRGV8rqIWWA6ZgssyM8ESiwBCevP2zU1+5Zz0TupOWiqDcLDpOhLDjHe/a/O5bMFSBK2+8lEtGgImDbfHTkpCeETn0jB0/WABQ3b69MjzKY3NgbAWnzAQIc4o2WsWaitAKnjqtaQQYIkTQAuv1uLCmK4FHj9XhYYwMu4yq5rPVBIgxL0y3gPjww0/8+adGTs5ZGiQoRzIlhKYtW/OyF296y5tUrylm7fqieTWDH21DWbCriG35JypXE1T+u7WSZ7zhmSgseLKmwYnxzEkimrtFE0RUkjD30IPZ9x6g5d0ECZWaQq436abhDetQSTQ/IYoykR6mZzh5JCQW6IyZI7p5cAswhzh5fN8f/nFr166hpDvoyYDEos1Vh7a88Y2aWB9jPG2+OC9OPl/sPJZ9kgS5ja4JF28/lWVyGTIgy8wjCY+2d9/uP/4zP3gYBgr0BAqFMgdYWzdm1UreaFBcOLolbO4/8OgH/uDUl+5OHt9TPTVZYSuFA5aRCcKRv/vC/r/4ZENNLDwCZ1lz0psbX3Xtup98dczHGpyhnoBPL7nSD+Wn87zjzR1rGuuufsWRu78Y504lgtMzI2UG1YLt++I/jt9+18ab3wxXlhAg5GI0wGdmlMV53yiC82az04c/c/u+u78QtmxILtiy4aU/vu011ydbtioY9x78wUc/nU6fiCEy1MUEkoGET5vzBVfs+Hfv4eha0Ds55/O6Ke48PK0s+mVJuvG66w/+9V2nvvjlUXMwSxwAaAHA2pOz+z7x8Q2vegW3PTuJ0VKLdIPr8Ucf/9u7KqdmmXbfoanAQK9HT44ej4cP877v7Pvbf5q648ubb/jZxrYN+2776+Z931xrwdBqKkJpkJGca87ObL/gBb/5vvSyS6NipAcnxe5O3afvJd0TQ3uceFOfUvadXOMz9jS38dGL3viGXd+6n5NH250pEAChnvDE7l37PvaXF9zydhta0zp8cm7Pw/Eb9z7+xbunv/HAeKXSVLNrEyDEvHCrCjdLKNTVmvnnr+958LuVRv3U4cPDHt2CqWICkMGSWWBuuPGcX/7F+kuvit4igpG5TiHPBXLkC8W2JxALBUhRlgme7Xe5DKNXv7z67Eub9/xTapar/DGvBzJrCPv//KOth3aFtaNH9x6afPiR5NCBupojlkQYlkwsYTGEINf6kSEbgeLkdJzUaBJklOBM6UqC5nx2Mq1vf/ON4294gywxmYQk0sHTxkA7Kg/nrqxjpRb7nKs2YzonRjdcc/Uj935jIqjlsTgyEi6ziJHJqZN33pnRjel6VAKDggktISmGJXRXIBdBeoIwyQS5IxBBGbPgqIoZIdpsxNTY2kve/Aub3v5WDY1HeZBTEvIzUVzeziaUyPHDVJQ6YVr7qp/c8/H/13xsj5l1jckzUzC0EgZjhXRjyzxhlsTgKmqBO6FXghQceWUZ8xAWIZPAaMGiwenRGU9aUnvuzitufefYT78WiWUIkWZomSOzc3tPL1qrVYIcOnch0yypXHrJs978xh/8799e28wizSiwZVLwQEYyMnMHZ6zZIuqyChMyKDoBFtkUNpVZvYImsrlTDmUhWAhIEgc8y6xFujUJrR9f99o3XPy2m5NnX5QpCzGaikkXDqcTPP3W8XQ2lG6cUI/LBM9z73BGmeTBqun6m97UnD6+/48+NjQ3Y94yd3MEzUlQWp0LmB4ZaVy1MxmutB58OHvksaFW1n2xorJoGNm+LVxwyQl5K0mGRsYa69eObNnotSTOtmYOHpk+fHxiYmzdS17YeNFVGB7JkLUIGEze5hN540PP2mXL8DnO1qbiVCtkBqsMj259z7vSev2hD3x47MRcklRlUOZBPNnU7HMuvfy9vzR69U+gmmS7vrf7f/zWzD1fq9O6Dz4OiyNj2264YevOnWgMIQ2oJUhC0SuZAdGRBCTIkDmauWxG5HKGNIoCjvb4BC3sGiy3ladSN09ESnAPYWhkwy1vQ7Xx0Ic+wsOHUsWhNJ1uNnXRjst+/ddHr7s2o1uEvWjnha977QPfuK/WanbKBM3MMj966NjmdWtrmzfIomILyJh5UcETLKYGKG+c8S7d/GUfubCUipbbylOWhTlTlyXuoLtJEayu2XDLzdXnXv7kX312dtdDHrPRbRdtuvHG0Ze8PHNliSMkgWmyZbOvGdLRZifSbWDFOTN5PGZzMMmjKOaj1PKmEXrePYWi9wmZtacyqF/KLSVynBk3rDhceI7wMCMpYvQVrxh90Ys0O+PRQ62GRkOUCdUsxCAgeCta1iKto7dBKaXYmm5NHUcWYVYUH7cbqAqWqY7ql4LgXFbP6G/fynl/XClE37q3/HybRmMIjUaeaoc7upNsUGvyuOZa3UosFIySZ83paQhyIuQl6cDSufGd76vHHaQ9JaTnd/j8KdJyS06STjiQADMnpmIWlwzbk6S55iwCFwzMfqrG7WWf1JRXpmLJ8K4y8XYO3TK260Oz2blF20FRE58vOQ3onzDVGQUYsThxj+VVE1xF1t0am/fUn26TYqXegBEQVretPORY1A7DblZhKua95dF1LhzyHYMRZpamtZE8pmCLdWeFPuljnkYPv0QOnPNJgO1CPV+yayjPt1lIGg3wjKqBqwg5zvcI6TOYAe6LJC5IOqF6pTI8VCT9pcEYHSqgqCguWxN6seStrAUViXW2g+gO1NeNVcfH8oNLyTlW0WllnvxH97m5xfuGK3MfGhtFo+7wgSGkZxrDU3a8nWMRUi+yIZI3M0XvLiIn0kxWndjM6pDnQkuDQDs60qMdhe3yKLtMjNQluCAUXxftNRZqm7eoUpVWPR1dnYS0GMHD09Qqe1oJGzewKEAdGPeYX7GyV3YZgaP9nzEXq21jpwEwGmvVsH5dW72SoEpCunqkz882LUcQK6lNjIORPVByfBoSDAvE4/J/WsZI7mpFDnKpRrkQUU+T4WHA4Oz9yJ0SOdCz6O+Z/EMgyVBJl04oZi21WgXM9WUHh3CcQZxDy4tuySqcxZPPiQyV6pIMv0KaWC0FkevbDwwhba9Vj4t91B/v6Iw87Nt6VyspO7LTtPwWDbVqUk0AKtAlG4TwOXBW1yiR49xO2CDAEGpVLemETGtVJkk+k0XQ4JRz9H5MUx/LBNEn73BQotGZpjWGVD7fuiJXsIqxBjFIDgzSpqISOXrx3rkwnFWrnhiaCzK1FiqwKsBcDNI5qIQDK7lMsD1iuS/hUQEWUK9GLv6npFpBYsWEv8E5yOpMJT/LW6622ghpIS4qAEPVLAGaXcNBKVZSBHO5w4mBEKHWabCi7FtZlnemkEvZC9Wq0kRSp+JLgFUrSEInAsOBohxYLX0r6F+gI0+6GaoNpkPAVBdyJOnwGCqJCA5QVrZv3rFag2CCDY2mQ2uEg51eWQ/p0MTGGAI8mg9OhPSpmGmJHOeYd8BteCgZqkHI52oIiInVN4wDRkUMnJ3lNFt2vJ2bvhUyF21gQL0S0xA9psHyP8hrCdetzSNghkFK2LdXLG/c1QrveAP64x2AE4kT0ZHQk1DI08pd8kqCoZq1h1RrkCp9Fhb4tFNuub+oLPY5RxsKi4V1BmOygFawXsOa4XwgB8qGtz4jR8/futPRBDPQ2lOLc3lJeFrHUIMIBoFRA8JIT9Mli4UQUhYYn2NGulgQtI0UBEEJolgix2pCjvk4uSKlEIK3R80JSiupVSpySa6iDJkDc5rtyjksJh/LGD4flBLOvkTDFs2shXUGZXBwAqSLBHR7RodWIXKoPV3FEEJb6IdR+RTIBS8a0NNKz5Cjb86BvjiHRBEkyIRIkzzdkk8NVFdDzfxUyEGJcnQx045zsCSky7Wl2JLG+0IWUMWYIpaEdNURUgF0J5mmKeSCk1SuPWz5UCczhHwM5cAU+3RvJT2bt7LqCKkBBopkvVZvQpLLCfdKpWJJoIpWNw1SWqVEjt6W3aWpjQxHGmQkI+iNuqVJvr1EizYgPU3dINFbCQZbfVyDhaRkpTJ8yaUzST6y3mbTpPasHWGk4UBmyEzRSvGWVcg5JBACx3c+/9Ht25qP7p3z1smxkWe/8idQr7IYCigOymFWpwmcawUL4/eznKMt9uWxdsVl22+68Qd/+lF33/LT16992Yvdo2iF6KAPcCEHyo635f476vWtb75x3ZVX0ax6+bN9TV1Q7jv54OoB8Y12SHTeO9il91Mix7JYjLDh8epLXwbI4bnc+cANjV4EFatgpEbPvENnkS6iUZ51Tx23dt+6aDgPOt5K5CgNfZn/tzpT9uedWyw4qixM3JeEdHX7htpp+nJbKe3shLTsWynth5j9VyJHaX3raYI91UlpWR9Y91/fVF73s1h7fc7kF8t7gUrkOG8wo8j19BI51CfrTFMrweOpYKNzelX7xNJ+uszXaFA63pRNl95wWs/AwnKDXPwQ7E1Z1FmKm3vwONNClHbaHgqhl1eH46+/rl8RUklwjy8oRp4c+U+fKP1g0a3if/MEgjEEhMAkMITiuRmMJIvRDstTJ5/0J4Y9r+u+eFFWuYssBlEWF56LZ2F3BU7JZbqIXPu6f9Wn5mDkyAGXX7WY+qxCF1m6t8a/eQJmLJDD2rBhtIAOcmAZ58L0DzmA9vBF/VB0bJVZ/NwBGJkjRz7HtHACtqUPsRJrSNG1oeT9Q/fO+Y9VS7axuJiRhFnhFjlKFFjRbvPWMu4p/RNvaX8kEhJB8utz+helf+S7yQGQBeU0woxmKBqu2o7ClVp9vlj8qY2VX52Bu17WWN2e8QRpMLb9w1g8zzeX7rJSLf8AwP7BZns2p4rQsFEw3HNK7vzx4VXnFn93EABCDhJE7iJmMqOZaKSp4B9tmrbMAJL0d2b4It1pUiJJ6isn8oJf+RK5gfZPaSVFt3KcyA+tbM8nNLK9lRQyiJ0f6clVS/q6xm3mIbQFuIx00WgEXMo7nLsGZ3aPnl9xDLRgnB1iUVCNfJBlW0kEbdyYB5AVVeyzRJ6LHTcBnLR87CEpwCEQEhcce7XyBhN2nizwj2KLaSdW2P7s7IW8TzIA68zCFzrko1gtCoKJ6A6nakX6xjwOFtsHaR13YGdBeoYZg4Ec3eGO9v3TkUAoBP3EtrJKPmFkpebW2Nlbuv2h+GZvMaN/8tZnYmbq1kNj20VYjGXrfBsreertwmNIQUPmuVavMGOgkGOhPCg76aV8z5nXCMWqGAPMBYHyecDo9YaaDNj+vQhCeoyjA3RsWagyyb6sQDK4bWfCAGmW9jr8wwXn9T5do2Rwl54Dqm3bk887EJ8zKftVV7ss3HmJHKUNgCZYuQillchRWokcpZ1DQlp6R2koRWpLWzFBsNJK5CitRI7Szj/7/xBkEugodoQzAAAAAElFTkSuQmCC' }], ['meta', { name: 'theme-color', content: '#0e4842' }], ['meta', { name: 'apple-mobile-web-app-title', content: '麻將' }]]
     .forEach(([t, a]) => { const el = document.createElement(t); for (const k in a) el.setAttribute(k, a[k]); document.head.appendChild(el); });
 } catch (e) { }
@@ -3466,7 +3508,9 @@ export class Room {
   }
   broadcast() {
     const G = this.c.G;
-    const base = this.run(() => M.pack(true));
+    // 進行中：牌牆只送排序過、而且會被蓋住的版本；一局結束（牌庫要攤開）才送真正的摸牌順序
+    const reveal = G.phase === 'result' || G.phase === 'over';
+    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
     const own = this.ownerKey();
     const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null } }])).values()];
     const views = new Map();
