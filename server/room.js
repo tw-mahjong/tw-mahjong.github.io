@@ -110,6 +110,7 @@ export class Room {
     this.code = '';
     this.timer = 0; this.hk = 0; this.sid = 0;
     this.frames = {}; this.full = {};   // 每局的完整紀錄（打完才給大家看）
+    this.lastAct = Date.now();   // 最後一次有人動作（出牌、按鈕、進出房間、聊天）：太久沒動作就暫停連線
     this.loaded = this.state.blockConcurrencyWhile(() => this.load());
   }
   async load() {
@@ -229,7 +230,8 @@ export class Room {
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
       const p = m.p;
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
-      const keys = ['ans', 'ready', 'again']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');
+      const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
+      if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
       for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
       if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
@@ -240,6 +242,7 @@ export class Room {
       const fr = this.frames[m.k];
       if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
     }
+    if (m.t === 'prop' || m.t === 'chat') this.lastAct = Date.now();
     if (m.t === 'prop') this.prop(s, m);
     if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
@@ -258,18 +261,36 @@ export class Room {
       this.run(() => { M.mkLobby(code, cfg, true); M.G.owner = prof.uid; });
     } else if (!this.c || !this.c.G) {
       this.send(s, { t: 'err', e: 'notfound' }); try { s.ws.close(4004, 'notfound'); } catch (e) { } return;
+    } else if (this.c.G.phase === 'over' && !(this.c.G.seats || []).some(x => x && x.key === prof.uid)) {
+      // 一將打完房間就結束：不讓新的人進來（同桌的人還可以回來看總成績）
+      this.send(s, { t: 'err', e: 'ended' }); try { s.ws.close(4005, 'ended'); } catch (e) { } return;
     }
     s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
     this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
-    try { await this.env.ROOM.get(this.env.ROOM.idFromName('user:' + s.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: this.code }) }); } catch (e) { }
+    this.lastAct = Date.now();
+    // 記下這個帳號在哪一桌（換手機自動接回）；已經打完的房間不用再接回
+    const done = this.c.G.phase === 'over';
+    try { await this.env.ROOM.get(this.env.ROOM.idFromName('user:' + s.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: done ? '' : this.code }) }); } catch (e) { }
     if (!this.hk) this.hk = setInterval(() => {
       // 手機切到背景、網路斷掉時連線可能不會馬上關閉：太久沒收到訊息就當作離線
       const stale = +this.env.STALE_MS || 35000; let gone = false;
       for (const [id, x] of this.socks) if (Date.now() - x.last > stale) { try { x.ws.close(4000, 'stale'); } catch (e) { } this.socks.delete(id); gone = true; }
       if (!this.socks.size) { clearInterval(this.hk); this.hk = 0; }
       this.changed(gone);
+      this.idleCheck();
     }, 5000);
     this.changed(true);
+  }
+  // 太久沒人動作：暫停連線（斷開大家，房號、座位、牌局都保留，按一下就回來），省免費額度
+  // 等待室、打完的總成績畫面 6 分鐘；牌局中 10 分鐘（照樣等人，不會代打）
+  idleCheck() {
+    const G = this.c && this.c.G; if (!G || !this.socks.size) return;
+    const lobby = G.phase === 'lobby' || G.phase === 'over';
+    const lim = lobby ? (+this.env.IDLE_LOBBY_MS || 6 * 60e3) : (+this.env.IDLE_GAME_MS || 10 * 60e3);
+    if (Date.now() - this.lastAct < lim) return;
+    const p = G.phase === 'lobby' ? 'lobby' : G.phase === 'over' ? 'over' : 'game';
+    for (const x of this.socks.values()) { this.send(x, { t: 'idle', p }); try { x.ws.close(4010, 'idle'); } catch (e) { } }
+    this.socks.clear(); clearInterval(this.hk); this.hk = 0; clearTimeout(this.timer); this.timer = 0;
   }
   // 按「離開房間」：等待室裡才讓出座位（牌局中離開，座位保留、牌局等他回來）
   leaveSeat(key) {
@@ -320,7 +341,7 @@ export class Room {
       }
     });
     const G = this.c.G;
-    if (G.seq !== seq0 || G.mid !== mid0) { this.record(); this.save(); try { this.statHook(); } catch (e) { } }
+    if (G.seq !== seq0 || G.mid !== mid0) { this.lastAct = Date.now(); this.record(); this.save(); try { this.statHook(); } catch (e) { } }
     if (G.seq !== seq0 || G.mid !== mid0 || conn) this.broadcast();
     if (wake < Infinity) this.timer = setTimeout(() => this.changed(false), Math.max(15, wake - Date.now() + 5));
   }
@@ -337,6 +358,8 @@ export class Room {
     }
     if (G.phase === 'over' && U.statOver !== G.mid) {
       U.statOver = G.mid;
+      // 房間打完就結束：大家的「自動接回」清掉，下次打開遊戲回到大廳
+      for (const st of G.seats || []) if (st && st.type === 'human') { try { this.env.ROOM.get(this.env.ROOM.idFromName('user:' + st.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: '' }) }).catch(() => { }); } catch (e) { } }
       const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
       post({ match: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean) });
       this.save();
