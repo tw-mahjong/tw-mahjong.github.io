@@ -524,8 +524,11 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .statw th{position:sticky;top:0;background:#5a2a10;color:#ffe2a0;padding:8px 6px;font-weight:800;white-space:nowrap}
 .statw td{padding:7px 6px;border-bottom:1px solid rgba(0,0,0,.08);text-align:center;white-space:nowrap}
 .statw td small{display:block;font-size:11px;color:#8a7350;font-weight:500}
-.statw td.nm{text-align:left;display:flex;align-items:center;gap:8px}
-.statw td.nm img{width:30px;height:30px;border-radius:8px;object-fit:cover}
+/* 玩家欄不能用 .nm（牌桌頭像的名字樣式是絕對定位＋白字，會讓名字看不見） */
+.statw td.pn{text-align:left;color:#3a2410}
+.statw td.pn span{display:flex;align-items:center;gap:8px}
+.statw td.pn b{font-weight:800;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.statw td.pn img{width:30px;height:30px;border-radius:8px;object-fit:cover;flex:none}
 .statw td.rk{font-size:20px;width:40px}
 .statw td.sc{font:900 18px "Noto Sans TC",sans-serif}.statw td.pos{color:#1b8a3a}.statw td.neg{color:#c62828}
 .statw tr.me td{background:rgba(255,215,106,.25)}
@@ -3248,7 +3251,7 @@ async function statsShow() {
   } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
   list.sort((a, b) => b.sc - a.sc);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
-  const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="nm">${x.p ? `<img src="${esc(x.p)}" alt="">` : ''}${esc(x.n || '玩家')}</td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
+  const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="pn"><span>${x.p ? `<img src="${esc(x.p)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(x.n || '玩家')}</b></span></td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
   $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><p class="sub">線上打過的每一局都會自動記錄（單機不算）。依總輸贏排名。</p>${list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>總輸贏</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="note">還沒有紀錄，打完一局就會出現。</p>'}<div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
 }
 // ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
@@ -3336,7 +3339,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205004041';
+const BUILD_ID = '20261205010647';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
