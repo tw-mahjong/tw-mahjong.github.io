@@ -1132,12 +1132,14 @@ function claimOpts(q, k, from) {
 const WAIT_MS = { turn: 30000, claim: 10000, rob: 10000, ready: 12000 };
 /* 公平：連線時每打出一張牌，不管有沒有人能吃碰胡，都固定等一樣久，別人看不出誰在考慮 */
 const CLAIM_WINDOW = 0;   // 打出牌後等吃碰槓的最短時間：使用者 2026-12-06 決定拿掉（原 0.25 秒），能吃碰的人一按就處理
+// 節奏：線上（伺服器）不加任何表演用的停頓，狀態一變就馬上往下走，打牌＋下一家摸牌會在同一則訊息送出；單機保留短停頓讓動畫看得清楚
+const PACE = (solo, net) => MODE === 'host' ? net : solo;
 function mkWait(kind, seats, extra = {}) {
   const t = now();
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
   if (MODE === 'host' && (kind === 'claim' || kind === 'rob')) G.wait.minAt = t + CLAIM_WINDOW;
   // 出牌、吃碰槓胡都不計時：時間到也不會幫玩家決定，一律等玩家自己按
-  aiAt = t + ({ turn: 750, claim: 500, rob: 400, ready: 200 }[kind]) / SPEED;
+  aiAt = t + ({ turn: 550, claim: 350, rob: 300, ready: 200 }[kind]) / SPEED;
   // 強制胡：房間開了「強制胡牌」，或這個人已經報了眼牌 → 能自摸就自摸、能胡就胡，不能放棄
   {
     for (const s of seats) {
@@ -1181,7 +1183,7 @@ function stepPhase() {
     G.allow = true;
     if (G.peiHua && G.peiHua.winner === cur) return settlePei();
     openTurn();
-    return r.flowers ? 500 : 0;
+    return r.flowers ? PACE(400, 0) : 0;
   }
   return 0;
 }
@@ -1200,13 +1202,13 @@ function applyTurn(a) {
     for (let i = 0; i < 4; i++) pl.hand = removeOne(pl.hand, a.k);
     pl.melds.push({ type: 'agang', tiles: [a.k, a.k, a.k, a.k] });
     G.noClaim = false; G.drawn = null; fx(cur, '暗槓');
-    G.ctx = { back: true, lingshang: true }; G.phase = 'draw'; return 700;
+    G.ctx = { back: true, lingshang: true }; G.phase = 'draw'; return PACE(500, 0);
   }
   if (a.type === 'jiakong') {
     fx(cur, '加槓');
     const robbers = [1, 2, 3].map(i => (cur + i) % 4).filter(q => !G.players[q].passWin && canWin([...G.players[q].hand, a.k], G.players[q].melds.length));
-    if (robbers.length) { G.phase = 'rob'; mkWait('rob', robbers, { k: a.k, from: cur, opts: Object.fromEntries(robbers.map(q => [q, { win: true }])) }); return 500; }
-    completeJia(cur, a.k); return 700;
+    if (robbers.length) { G.phase = 'rob'; mkWait('rob', robbers, { k: a.k, from: cur, opts: Object.fromEntries(robbers.map(q => [q, { win: true }])) }); return PACE(350, 0); }
+    completeJia(cur, a.k); return PACE(500, 0);
   }
   const k = a.k;
   if (a.ting && a.ting === tingOption(cur, k)) { pl.ting = a.ting; fx(cur, { tian: '天聽', di: '地聽', eye: '眼牌' }[a.ting], '報聽'); }
@@ -1214,7 +1216,7 @@ function applyTurn(a) {
   const opts = {};
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
   const seats = Object.keys(opts).map(Number);
-  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }   // 沒人能吃碰槓胡：跟單機一樣等 0.3 秒
+  if (!seats.length) { G.cur = (cur + 1) % 4; G.ctx = {}; G.phase = 'draw'; return PACE(200, 0); }   // 沒人能吃碰槓胡：線上直接摸下一張（和打牌同一則訊息送出），單機等 0.2 秒
   // 照鬥陣：一層一層問。先問能胡的人（他能碰能吃也一起給），都不胡才問能碰／槓的人，再沒人要才問只能吃的下家
   const winS = seats.filter(q => opts[q].win);
   const pgS = seats.filter(q => !winS.includes(q) && (opts[q].pong || opts[q].gang));
@@ -1223,7 +1225,7 @@ function applyTurn(a) {
   const stages = [winS, pgS].filter(a => a.length).map(a => ({ seats: a, opts: pk(a) }));
   if (chS.length) stages.push({ seats: chS, opts: pk(chS), stage2: true });
   const first = stages.shift();
-  G.phase = 'claim'; mkWait('claim', first.seats, { k, from: cur, opts: first.opts, chiLater: stages, ...(first.stage2 ? { stage2: true } : {}) }); return 250;
+  G.phase = 'claim'; mkWait('claim', first.seats, { k, from: cur, opts: first.opts, chiLater: stages, ...(first.stage2 ? { stage2: true } : {}) }); return PACE(150, 0);
 }
 function completeJia(cur, k) {
   const pl = G.players[cur];
@@ -1236,7 +1238,7 @@ function applyRob(w) {
   const order = [1, 2, 3].map(i => (w.from + i) % 4);
   for (const q of order) if (w.ans[q] && w.ans[q].type === 'win') { G.players[w.from].hand = removeOne(G.players[w.from].hand, w.k); return settle(q, w.from, w.k, { qianggang: true }); }
   for (const q of w.seats) G.players[q].passWin = true;
-  completeJia(w.from, w.k); return 600;
+  completeJia(w.from, w.k); return PACE(450, 0);
 }
 function applyClaim(w) {
   const from = w.from, k = w.k, order = [1, 2, 3].map(i => (from + i) % 4);
@@ -1252,9 +1254,9 @@ function applyClaim(w) {
   // 這一層都不要：換下一層（能碰／槓的人，最後是只能吃的下家）
   const later = !w.chiLater ? [] : Array.isArray(w.chiLater) ? w.chiLater : [{ seats: [w.chiLater.q], opts: { [w.chiLater.q]: w.chiLater.o }, stage2: true }];   // 舊存檔的格式
   if (!pick && later.length) {
-    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return 150;
+    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return PACE(100, 0);
   }
-  if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return 300; }
+  if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return PACE(200, 0); }
   const q = pick.p, pl = G.players[q];
   G.players[from].river.pop(); G.last = null; G.noClaim = false;
   if (pick.type === 'pong') { pl.hand = removeOne(removeOne(pl.hand, k), k); pl.melds.push({ type: 'pong', tiles: [k, k, k], from, ck: k }); }
@@ -1273,7 +1275,7 @@ function applyClaim(w) {
     }
     openTurn();
   }
-  return 650;
+  return PACE(400, 0);   // 吃碰後：線上馬上可以出牌
 }
 function settlePei() {
   const r = G.peiHua; G.peiHua = null;
@@ -3363,7 +3365,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205193141';
+const BUILD_ID = '20261205194843';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
