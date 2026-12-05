@@ -19,3 +19,8 @@
 
 ## 志明、家豪（voice/zh-m3.mp3、zh-m4.mp3）
 - 同上 Kokoro-82M v1.1-zh，男聲 `zm_009`（志明）、`zm_014`（家豪），使用者從 6 個男聲試聽挑的；`build_voice.py k2 zh-m3`、`k3 zh-m4`。
+
+## 2026-12-06 新增 8 句快捷語與 3 種道具音效
+- `phrases.py` 加了 8 句（牌好爛喔、穩了穩了、手氣好背、你在聽什麼、別放槍喔、再來一將、大牌來了、恭喜恭喜），六種聲音都重做 sprite（新句子接在原本 72 句後面，舊句子位置不變）。PrimeTTS 的 lang 全部填 0（ZH），tone 用 `ids.json` 的 b 版本。
+- `sfx.py` 加了 slap（拖鞋）、egg（雞蛋）、clink（乾杯），接在最後，舊音效位置不變。
+- 改完檔案記得 `python3 tools/stamp_assets.py`。

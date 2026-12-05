@@ -125,7 +125,7 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, ORIGIN);
     if (u.pathname === '/' || u.pathname === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(testPage()); return; }
     // 網站上的靜態檔（語音、音效、牌面圖），跟 GitHub Pages 一樣直接給
-    const ST = { '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.png': 'image/png' };
+    const ST = { '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.png': 'image/png', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json' };
     const ext = path.extname(u.pathname);
     if (ST[ext] && /^\/[\w\-\/.]+$/.test(u.pathname) && !u.pathname.includes('..')) {
       const f = path.join(HERE, '..', u.pathname);

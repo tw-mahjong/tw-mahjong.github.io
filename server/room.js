@@ -251,6 +251,7 @@ export class Room {
       if (req.method === 'POST') { const b = await req.json(); list.unshift(b); await this.state.storage.put('nl', list.slice(0, 60)); return json({ ok: true }); }
       return json({ ok: true, list });
     }
+    if (url.pathname === '/errlog') return this.errReq(req);   // 錯誤回報（只在名為 errlog 的那一個實例裡用）
     if (url.pathname === '/mem') return this.memReq(req);   // 好友名單（只在名為 members 的那一個實例裡用）
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
@@ -278,7 +279,7 @@ export class Room {
     const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
     const k = m.k, i = Math.floor(+m.i) || 0;
     let o;
-    if (k === 'p' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
+    if (k === 'p' && i >= 0 && i < 16) o = { t: 'chat', from, k, i };
     else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
     else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
     if (!o) return;
@@ -288,7 +289,7 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb'].includes(m.kind)) return;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper'].includes(m.kind)) return;
     const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
     const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
     for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }
@@ -597,6 +598,27 @@ export class Room {
       try { s.ws.send(out); s.dn++; s.lv = v; } catch (e) { }   // dn：已送幾則（s.n 是收到幾則，防灌爆用）
     }
   }
+  /* ---------- 錯誤回報：同一種錯誤合併計數，第一次出現時用 LINE 通知房主 ---------- */
+  async errReq(req) {
+    const st = this.state.storage;
+    if (!this.errC) this.errC = (await st.get('errs')) || {};
+    const E = this.errC;
+    if (req.method !== 'POST') return json({ ok: true, list: Object.values(E).sort((a, b) => b.last - a.last) });
+    const b = await req.json(), t = Date.now();
+    // 太多回報（一分鐘超過 30 筆）就先不收，避免被灌爆
+    if (!this.errW || t - this.errW.t > 60000) this.errW = { t, n: 0 };
+    if (++this.errW.n > 30) return json({ ok: false, e: 'busy' });
+    const sig = (b.msg + '|' + b.src + ':' + b.line + ':' + b.col).slice(0, 400);
+    let e = E[sig], isNew = false;
+    if (!e) {
+      const keys = Object.keys(E); if (keys.length >= 200) { const old = keys.sort((x, y) => E[x].last - E[y].last)[0]; delete E[old]; }
+      e = E[sig] = { sig, msg: b.msg, src: b.src, line: b.line, col: b.col, n: 0, first: t, last: t, who: {} }; isNew = true;
+    }
+    e.n++; e.last = t; e.stack = b.stack; e.bid = b.bid; e.mode = b.mode; e.phase = b.phase; e.ua = b.ua;
+    if (b.name && Object.keys(e.who).length < 10) e.who[b.name] = (e.who[b.name] || 0) + 1;
+    await st.put('errs', E);
+    return json({ ok: true, isNew });
+  }
   /* ---------- 好友名單 ---------- */
   async memReq(req) {
     const b = await req.json(), st = this.state.storage, env = this.env;
@@ -707,6 +729,31 @@ export default {
         if (!botOn(env)) return cors(env, req, json({ ok: false, e: 'off' }));
         const op = b.op === 'set' ? 'set' : 'list';
         return cors(env, req, json(await memCall(env, { op, by: prof.uid, uid: String(b.who || ''), st: b.st })));   // who＝要審核的人（uid 欄位在測試身分裡代表登入的人）
+      }
+      if (url.pathname === '/err' && req.method === 'POST') {   // 手機畫面出錯的自動回報（沒登入也收，房主會收到 LINE 通知）
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        const raw = await req.text(); if (raw.length > 4000) return cors(env, req, json({ ok: false }, 413));
+        let b; try { b = JSON.parse(raw); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session).catch(() => null);
+        const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n);
+        const rec = { msg: str(b.msg, 300), src: str(b.src, 120), line: +b.line || 0, col: +b.col || 0, stack: str(b.stack, 900).replace(/ {2,}/g, ' '), bid: str(b.bid, 20), mode: str(b.mode, 10), phase: str(b.phase, 10), ua: str(b.ua, 160), name: prof ? str(prof.name || '玩家', 20) : '沒登入的人' };
+        if (!rec.msg) return cors(env, req, json({ ok: false }, 400));
+        const r = await (await env.ROOM.get(env.ROOM.idFromName('errlog')).fetch('https://do/errlog', { method: 'POST', body: JSON.stringify(rec) })).json();
+        if (r.isNew && botOn(env)) {
+          const dev = /iPhone|iPad/.test(rec.ua) ? 'iPhone' : /Android/.test(rec.ua) ? 'Android' : /Windows|Macintosh/.test(rec.ua) ? '電腦' : '手機';
+          const text = clip(`麻將畫面出錯了（新的錯誤）\n誰：${rec.name}（${dev}）\n在：${rec.mode === 'client' ? '連線牌局' : rec.mode === 'solo' ? '單機' : rec.mode === 'home' ? '大廳' : rec.mode || '不明'}${rec.phase ? '・' + rec.phase : ''}\n錯誤：${rec.msg}\n位置：${rec.src || '網頁'} 第 ${rec.line} 行\n版本：${rec.bid}\n\n把這則轉給 Claude 就能修；同一種錯誤之後不會再通知。`, 1900);
+          try { await memCall(env, { op: 'notify', text }); } catch (e) { }
+        }
+        return cors(env, req, json({ ok: true }));
+      }
+      if (url.pathname === '/errlog' && req.method === 'POST') {   // 房主看錯誤紀錄
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const mc = await memberCheck(env, prof);
+        if (!mc.owner) return cors(env, req, json({ ok: false, e: 'owner' }, 403));
+        return cors(env, req, await env.ROOM.get(env.ROOM.idFromName('errlog')).fetch('https://do/errlog'));
       }
       if (url.pathname === '/netlog' && req.method === 'POST') {   // 房主看連線報告
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });

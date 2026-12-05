@@ -108,8 +108,25 @@ def boom():
     place(0, x, noise(.25, 1500, 7000, .04, .6))
     return x
 
+def slap():   # 拖鞋：啪！（寬頻的拍擊＋低頻悶響）
+    d = 0.35; x = np.zeros(int(d * SR)); place(0, x, noise(.18, 700, 7000, 0.018, 2.2)); place(0, x, modes([140, 210], [0.04, 0.03], [1.0, .5], .2))
+    place(.004, x, noise(.1, 2000, 9000, 0.008, .8))
+    return x
+def egg():   # 雞蛋：蛋殼喀啦裂開＋蛋液啪嘰
+    d = 0.6; x = np.zeros(int(d * SR))
+    for i in range(5): place(i * .012 + rng.uniform(0, .004), x, noise(.02, 2500, 9000, .003, rng.uniform(.5, 1.0)))
+    place(.06, x, noise(.4, 150, 2200, 0.07, 1.2)); place(.06, x, modes([120], [0.04], [.6], .15))
+    for _ in range(4): place(rng.uniform(.1, .35), x, noise(.04, 500, 3000, .01, rng.uniform(.1, .25)))
+    return x
+def clink():   # 乾杯：兩聲玻璃杯碰撞＋氣泡
+    d = 1.3; x = np.zeros(int(d * SR))
+    place(0, x, modes([2350, 3810, 5620, 7400], [0.5, 0.35, 0.22, 0.12], [1, .6, .35, .2], 1.0))
+    place(.11, x, .8 * modes([2480, 4010, 5900], [0.45, 0.3, 0.2], [1, .55, .3], 1.0))
+    for _ in range(40): place(rng.uniform(.15, 1.15), x, modes([rng.uniform(3000, 7000)], [0.008], [rng.uniform(.03, .08)], .03))
+    return x
+
 FX = {'discard': (discard, 5), 'slam': (slam, 3), 'click': (click, 4), 'draw': (draw, 3), 'meld': (meld, 2), 'shuffle': (shuffle, 1), 'dice': (dice, 2),
-      'win': (win, 1), 'bigwin': (bigwin, 1), 'turn': (turn, 1), 'tap': (tap, 2), 'flower': (flower, 1), 'splat': (splat, 1), 'boom': (boom, 1)}
+      'win': (win, 1), 'bigwin': (bigwin, 1), 'turn': (turn, 1), 'tap': (tap, 2), 'flower': (flower, 1), 'splat': (splat, 1), 'boom': (boom, 1), 'slap': (slap, 1), 'egg': (egg, 1), 'clink': (clink, 1)}
 out, off, pos = [], {}, 0.0
 GAP = 0.12
 for name, (fn, n) in FX.items():

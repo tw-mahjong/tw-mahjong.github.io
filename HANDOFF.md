@@ -67,6 +67,7 @@ Cloudflare Worker「mj」＋ Durable Object「Room」（SQLite，一桌一個 DO
 `index.html` 主要區段（搜尋 `/* ---------- `）：大廳、等待室、牌的工具、電腦 AI、一局的流程、牌局引擎（狀態機）、房主迴圈（`hostTick`）、同步、連線、雲端裁判（`srvRoom`）、LINE 登入、牌面圖、畫面（`render`）、聲音、重播、歷史紀錄、版面縮放（固定 1280×720 橫式）、3D 牌桌（WebGL2 自繪）。
 
 ## 5. 修改與上線流程
+（改了語音、音效、牌面圖檔：先 `python3 tools/stamp_assets.py`）
 
 1. 改 `index.html`（和／或 `server/room.js`）。
 2. `python3 server/build.py`（產生 worker.js）。
@@ -145,3 +146,11 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 每一將記在 `this.nl`：每人延遲（中位數／95%／最大）、變慢（>600ms）、沒回應（>4.8 秒）、斷線重連、在背景；伺服器端：計時器延遲（伺服器忙）、`changed()` 最長處理時間、「兩人以上同一輪一起變慢」次數、牌局中途重新啟動、伺服器所在機房（colo）。
 - 一將打完（`statHook` 的 over）呼叫 `nlReport()`：存到名為 `netlog` 的 DO（留最近 60 將），有卡頓才用 LINE 推一則中文報告給房主（members DO 的 `notify`，一天最多 6 則）。
 - 房主可用 `POST /netlog`（帶 session）拿全部報告；非房主 403。測試：`tests/netlog_test.py`（7 項）。
+
+## 2026-12-06 新增：道具、快捷語、錯誤回報、離線快取
+- **道具**（`PROPS`）：送花、乾杯🍻、番茄、雞蛋🥚、拖鞋🩴、炸彈，挑選框 3×2。伺服器白名單在 `prop()`。音效 `slap`／`egg`／`clink` 在 sfx.mp3（`tools/audio/sfx.py`）。
+- **快捷語**（`PHRASES`，16 句）：線上用編號傳，**新句子只能加在最後**（伺服器 `chat()` 收 0～15）。8 句新的也有 6 種聲音的錄音（`VP_T` 第 73～80 句）。
+- **錯誤自動回報**：手機的 `error`／`unhandledrejection` → `POST /err` → 名為 `errlog` 的 DO（同一種錯誤合併計數，最多 200 種）→ 第一次出現用 LINE 通知房主（和連線報告共用每天 6 則上限）。房主 `POST /errlog` 看全部。每支手機每次最多回報 5 種，伺服器每分鐘最多收 30 筆。
+- **離線快取**（`sw.js`，根目錄）：網頁先用快取秒開、背景確認新版；帶 `?v=` 的語音／音效／牌面永久快取。**改了語音、音效、牌面檔後要執行 `python3 tools/stamp_assets.py`**（更新網址指紋），否則手機會一直用舊檔。網頁檢查新版用 `cache:'reload'`，會直接上網。本機測試預設不啟用（`window.__SWTEST` 才啟用），測試：`tests/sw_test.py`。
+- 手機最近 7 秒內有送過東西就不再送 ping（牌局中每 5 秒回答延遲量測），省伺服器請求數。
+- 沒做：WebSocket 休眠。因為牌局中本來就每 5 秒要量延遲、閒置 6～10 分鐘伺服器會自動斷線，休眠省不到什麼，反而要大改連線程式。

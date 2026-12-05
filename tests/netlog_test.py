@@ -70,6 +70,26 @@ async def main():
             rec(len(push) == 1 and push[0]['body']['to'] == 'ua', '用 LINE 推一則報告給房主', str(push[:1])[:200])
             st2, _ = http('/netlog', {'test': 'harness-test-key', 'uid': 'ub', 'name': '小華'})
             rec(st2 == 403, '不是房主看不到報告', str(st2))
+            # ---- 錯誤自動回報 ----
+            for pg in (A,):
+                await pg.evaluate("setTimeout(() => { throw new Error('測試錯誤 boom-1') }, 0)")
+            await A.wait_for_timeout(1500)
+            await A.evaluate("setTimeout(() => { throw new Error('測試錯誤 boom-1') }, 0)")   # 同一支手機同一個錯誤：不重送
+            await A.evaluate("__errReport('測試錯誤 boom-1', '/x.js', 5, 7, '')")
+            await A.evaluate("__errReport('測試錯誤 boom-1', '/x.js', 5, 7, '')")
+            await A.evaluate("setTimeout(() => Promise.reject(new Error('測試錯誤 promise-2')), 0)")
+            await A.wait_for_timeout(1500)
+            for _ in range(2): http('/err', {'test': 'harness-test-key', 'uid': 'uc', 'name': '阿美', 'msg': '測試錯誤 boom-1', 'src': '/x.js', 'line': 5, 'col': 7})   # 別支手機遇到同一種錯誤
+            lg = json.loads(http('/__linelog')[1])
+            ep = [x for x in lg if x['path'] == '/v2/bot/message/push' and '畫面出錯' in json.dumps(x['body'], ensure_ascii=False)]
+            txt = json.dumps([x['body'] for x in ep], ensure_ascii=False)
+            rec(len(ep) == 3 and 'boom-1' in txt and 'promise-2' in txt and '阿明' in txt, '畫面出錯：每種新錯誤用 LINE 通知房主一次（含是誰、在哪裡）', f'{len(ep)} {txt[:160]}')
+            st, body = http('/errlog', {'test': 'harness-test-key', 'uid': 'ua', 'name': '阿明'})
+            el = json.loads(body).get('list', []) if st == 200 else []
+            rec(st == 200 and len(el) == 3 and sorted(x['n'] for x in el) == [1, 1, 3], '房主看得到錯誤紀錄（同一種錯誤合併計數）', f'{st} {[(x["msg"], x["n"]) for x in el]}')
+            st3, _ = http('/errlog', {'test': 'harness-test-key', 'uid': 'ub', 'name': '小華'})
+            rec(st3 == 403, '不是房主看不到錯誤紀錄', str(st3))
+            errs[:] = [e for e in errs if '測試錯誤' not in e]
             rec(not errs, '沒有網頁錯誤', str(errs[:3]))
             await b.close()
     finally:

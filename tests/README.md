@@ -16,3 +16,4 @@
 需要：Node 22 以上、Python 3、playwright（`pip install playwright`）和 Chrome。
 
 - `python3 tests/netlog_test.py`：連線品質紀錄（量延遲、出報告、LINE 推給房主、只有房主看得到），約 1 分鐘。
+- `python3 tests/sw_test.py`：離線快取（第二次打開由快取接手、斷網也打得開、語音音效有快取、檢查新版會上網），約 20 秒。
