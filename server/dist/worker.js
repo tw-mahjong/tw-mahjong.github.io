@@ -315,7 +315,7 @@ function claimOpts(q, k, from) {
 }
 const WAIT_MS = { turn: 30000, claim: 10000, rob: 10000, ready: 12000 };
 /* 公平：連線時每打出一張牌，不管有沒有人能吃碰胡，都固定等一樣久，別人看不出誰在考慮 */
-const CLAIM_WINDOW = 250;   // 打出牌後等吃碰槓的最短時間（使用者定 0.25 秒）
+const CLAIM_WINDOW = 0;   // 打出牌後等吃碰槓的最短時間：使用者 2026-12-06 決定拿掉（原 0.25 秒），能吃碰的人一按就處理
 function mkWait(kind, seats, extra = {}) {
   const t = now();
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
@@ -2547,7 +2547,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205160045';
+const BUILD_ID = '20261205193141';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
