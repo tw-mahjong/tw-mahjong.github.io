@@ -672,6 +672,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .ltitle p{margin:6px 0 0;color:#f3dca0;font:700 16px/1 "Noto Sans TC",sans-serif;letter-spacing:.55em;opacity:.85}
 .lwarn{margin:0;text-align:center;color:#ffd0c8;font-weight:700;z-index:2}
 .lgate2{color:#ffe7a8;font-size:20px;max-width:900px;margin:0 auto}
+.vrow{flex-wrap:wrap}.vrow .seg{flex-wrap:wrap;row-gap:6px}
 .memw .mlist{max-height:330px;overflow:auto;margin-top:8px}.mrow{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.12)}
 .mrow b{flex:1;font-size:19px;text-align:left}.mpic{width:38px;height:38px;border-radius:50%;overflow:hidden;background:#444;flex:none}.mpic img{width:100%;height:100%;object-fit:cover}
 .mst{font-style:normal;font-size:15px;padding:2px 8px;border-radius:10px;background:#555}.mst.pend{background:#b8860b}.mst.ok{background:#2e7d32}.mst.no{background:#8b2b2b}
@@ -2666,7 +2667,7 @@ function voiceOf(seat) {
   const map = UI.vcMap || (UI.vcMap = {});
   try { const pp = troom && troom.peers().find(x => x.by === key && !x.isMe); if (pp && pp.presence && pp.presence.vc) map[key] = pp.presence.vc; } catch (e) { }
   const v = map[key];
-  if (v && v !== 'dev') { vpLoad(v); return v; }
+  if (v) { if (v === 'dev') return 'd1'; vpLoad(v); return v; }
   return mine;   // 對方用手機語音、或還不知道：用自己的設定
 }
 function sayPack(t, g) {
@@ -2711,7 +2712,7 @@ function say(t, gv) {
   const g = gv || SND.gender || 'f';
   if (vpId(g)) { vpLoad(g); if (sayPack(t, g)) return; }
   if (!window.speechSynthesis) return;   // 預錄的台灣口音語音；這句沒有預錄（或還在下載）才用手機語音
-  const male = g !== 'f' && g !== 'dev';
+  const male = g === 'd2';   // 手機語音：怡君（d1）＝手機的中文女聲、志明（d2）＝手機的中文男聲（沒有男聲就把女聲壓低）
   const mv = male ? maleVoice() : null;
   try {
     if (!SND.voice) pickVoice();
@@ -2809,6 +2810,8 @@ function tickSound() {
 }
 
 
+// 喊牌聲音：六個有名字的聲音放在一起選（前四個是預錄的 AI 語音，後兩個用手機內建語音）
+const VOICE_OPTS = [['f', '欣然'], ['f2', '小晴'], ['m1', '安辰'], ['m2', '柏文'], ['d1', '怡君'], ['d2', '志明']];
 async function voiceSettings() {
   SND.on = true; try { localStorage.setItem('mj2_snd', '1'); } catch (e) { }
   audioUnlock(); pickVoice();
@@ -2818,23 +2821,16 @@ async function voiceSettings() {
     const draw = () => {
       const seg = (key, cur, opts) => `<div class="seg">${opts.map(([v, l]) => `<button type="button" data-set="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
       const tog = (key, on) => `<button type="button" class="tog ${on ? 'on' : ''}" data-set="${key}"><i></i></button>`;
-      const list = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a)), cur = SND.voice ? SND.voice.name : '';
-      const mv = maleVoice();
       $('card').innerHTML = `<div class="setp">
         <h2>聲音設定</h2>
         <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
         <div class="srow2"><span class="lb">背景音樂</span>${tog('bgm', SND.bgm)}</div>
         <div class="srow2"><span class="lb">震動</span>${tog('vib', SND.vib)}</div>
         <p class="note">iPhone 開著靜音（側邊開關）時，背景音樂和牌聲不會響；iPhone 也不支援網頁震動，震動只有 Android 手機有。</p>
-        <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', vpId(SND.gender) || (SND.gender === 'dev' ? 'dev' : 'f'), [['f', '欣然'], ['f2', '小晴'], ['m1', '安辰'], ['m2', '柏文'], ['dev', '手機']])}</div>
-        <p class="note">${vpId(SND.gender) || !SND.gender ? (VPS.buf[vpId(SND.gender) || 'f'] ? '台灣口音的 AI 語音（PrimeTTS），每句都照台灣注音念。欣然、小晴是女聲，安辰、柏文是男聲。同桌的人會聽到你選的聲音。' : '聲音下載中…（第一次約 300KB）') : '用手機內建的語音（每支手機不一樣）。'}</p>
-        <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
-          <div class="vlist">${list.map((v, i) => `<button type="button" data-set="voice" data-v="${i}" class="${v.name === cur ? 'on' : ''}">${esc(v.name)}<small>${esc(v.lang)}</small></button>`).join('') || '<p class="note">這台裝置找不到中文語音。</p>'}</div>
-          <p class="note">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載加強版聲音，回來這裡選它。</p>
-        </details>
+        <div class="srow2 vrow"><span class="lb">喊牌聲音</span>${seg('gender', vpId(SND.gender) || (SND.gender === 'd2' ? 'd2' : SND.gender === 'd1' || SND.gender === 'dev' ? 'd1' : 'f'), VOICE_OPTS)}</div>
+        <p class="note">${vpId(SND.gender) || !SND.gender ? (VPS.buf[vpId(SND.gender) || 'f'] ? '欣然、小晴（女）、安辰、柏文（男）是台灣口音的 AI 語音，每句都照台灣注音念。' : '聲音下載中…（第一次約 300KB）') : '怡君（女）、志明（男）用手機內建的語音，每支手機聽起來不一樣。'}同桌的人會聽到你選的聲音。</p>
         <div class="btns"><button type="button" class="alt" data-set="test">試聽</button><button type="button" data-set="done">完成</button></div>
       </div>`;
-      $('card').__list = list;
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
@@ -2849,8 +2845,7 @@ async function voiceSettings() {
       if (k === 'gender') { SND.gender = v; save('mj2_gender', v); try { if (troom && troom.srv) troom.presence({ vc: v }).catch(() => { }); } catch (e) { } if (vpId(v)) { vpLoad(v); const t0 = Date.now(); const wait = () => { if (VPS.buf[vpId(v)]) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
       if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
       if (k === 'rate') { SND.rate = +v; save('mj2_rate', v); SND.lastT = ''; say('二條，東風'); }
-      if (k === 'voice') { const vv = $('card').__list[+v]; if (vv) { SND.voice = vv; save('mj2_voice', vv.name); demo(); } }
-      const open = $('card').querySelector('details[open]'); draw(); if (open) { const d = $('card').querySelector('details'); if (d) d.open = true; }
+      draw();
     };
   });
 }
@@ -3368,7 +3363,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205145030';
+const BUILD_ID = '20261205150547';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
