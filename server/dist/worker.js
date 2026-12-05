@@ -633,17 +633,12 @@ function commit() {
   render();
   if (HEADLESS) return;
   if (MODE === 'solo') { try { localStorage.setItem(SOLO_KEY, JSON.stringify(pack())); } catch (e) { } }
-  if (MODE === 'host') {
-    try { localStorage.setItem('mj_st_' + G.code, JSON.stringify(pack())); } catch (e) { }   // 房主自己存完整順序（重新整理可接回）
-    if (troom) troom.presence({ st: pack(true) }).catch(e => console.warn(e));            // 傳給大家的只有剩哪些牌，沒有順序
-    advertise(); advertiseSeats();
-  }
 }
 
 /* ---------- 連線（房間） ---------- */
 let MODE = 'home', myKey = 'local', room = null, troom = null, userCap = null;
-const SOLO_KEY = 'mj2_solo', ROOM_KEY = 'mj2_room', CFG_KEY = 'mj2_cfg', NICK_KEY = 'mj2_nick', SERVER_KEY = 'mj2_server';
-const UI = { sel: -1, setup: null, cfg: null, lastFx: 0, hostMissing: 0, adv: '', server: false, lid: '' };
+const SOLO_KEY = 'mj2_solo', ROOM_KEY = 'mj2_room', CFG_KEY = 'mj2_cfg', NICK_KEY = 'mj2_nick';
+const UI = { sel: -1, setup: null, cfg: null, lastFx: 0, server: false, lid: '' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
@@ -663,11 +658,11 @@ function myNick() { if (LINE.name) return cleanNick(LINE.name); const el = docum
 
 /* ---------- 雲端裁判（Cloudflare）：洗牌發牌都在伺服器，手機只收到自己看得到的牌 ---------- */
 const SRV_URL = 'https://mj.j601102001.workers.dev';
-const SRV_DEFAULT = true;    // 正式網址使用雲端裁判（改回 false 就回到舊的公開連線方式）
+// 線上對打一律走雲端裁判（舊的公開 MQTT 連線、手機當房主的方式已移除）；claude.ai 裡只能單機
 const SRV = { on: false, http: '' };
 if (!HEADLESS) {
   const local = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && window.__SRVTEST;
-  SRV.on = !window.claude && (local || SRV_DEFAULT || /\/beta\//.test(location.pathname));
+  SRV.on = !window.claude;
   SRV.http = local ? location.origin : SRV_URL;
 }
 const BASE_PATH = HEADLESS ? '/' : location.pathname.replace(/[^/]*$/, '');
@@ -693,21 +688,25 @@ async function srvLogin(idToken) {
 }
 // 跟 claude 的 room 一樣的用法：presence / peers / onPeers / leave
 function srvRoom(code, createCfg) {
-  let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0;
+  let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0, lastRx = 0, probe = 0;
   const fire = () => { if (fq) return; fq = setTimeout(() => { fq = 0; const a = api.peers(); subs.forEach(f => { try { f({ peers: a }); } catch (e) { console.warn(e); } }); }, 0); };
   const sendRaw = o => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); return true; } catch (e) { } } return false; };
   function open() {
     if (closed) return;
     clearTimeout(timer);
     try { ws = new WebSocket(SRV.http.replace(/^http/, 'ws') + '/ws?room=' + code); } catch (e) { retry(); return; }
-    const me = ws;
+    const me = ws; lastRx = Date.now();
+    // 一直連不上（卡在連線中）：9 秒後放棄這次，照重試間隔再連
+    setTimeout(() => { if (me === ws && me.readyState !== 1) { me.onclose = me.onmessage = me.onerror = null; try { me.close(); } catch (e) { } ws = null; retry(); } }, 9000);
     ws.onopen = () => {
       const t = window.__SRVTEST;
       sendRaw({ t: 'hello', room: code, session: srvSession(), create: first && createCfg ? createCfg : undefined, ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
     };
     ws.onmessage = e => {
+      if (me !== ws) return;
+      lastRx = Date.now(); clearTimeout(probe); probe = 0;
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => sendRaw({ t: 'ping' }), 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
+      if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => { if (Date.now() - lastRx > 20000) return redial(); sendRaw({ t: 'ping' }); }, 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
       else if (m.t === 'peers') { list = m.peers || []; fire(); }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
@@ -719,6 +718,13 @@ function srvRoom(code, createCfg) {
     ws.onerror = () => { };
   }
   function retry() { if (closed) return; tries++; clearTimeout(timer); timer = setTimeout(open, Math.min(8000, 400 * tries)); }
+  // 手機切到背景、換 Wi-Fi／行動網路後，連線常常「看起來還在、其實已經斷了」：丟掉舊連線馬上重連
+  function redial() {
+    if (closed || api.paused) return;
+    const old = ws; ws = null; clearInterval(api.hb); clearTimeout(probe); probe = 0;
+    if (old) { old.onclose = old.onmessage = old.onerror = null; try { old.close(); } catch (e) { } }
+    tries = 0; open();
+  }
   const api = {
     srv: true, ok: false, err: '', onErr: null, paused: '', onIdle: null,
     resume: () => { api.paused = ''; tries = 0; if (!closed) open(); },
@@ -728,7 +734,12 @@ function srvRoom(code, createCfg) {
     join: async () => api,
     leave: async () => { closed = true; clearTimeout(timer); clearInterval(api.hb); try { ws && ws.close(); } catch (e) { } },
     connected: () => !!ws && ws.readyState === 1,
-    wake: () => { if (!closed && !api.paused && (!ws || ws.readyState > 1)) { tries = 0; open(); } },   // 從背景切回來：馬上重連
+    // 從背景切回來：連線已關就馬上重連；看起來還連著就送一次 ping，2.5 秒內沒回應就當作斷線重連
+    wake: () => {
+      if (closed || api.paused) return;
+      if (!ws || ws.readyState > 1) { tries = 0; clearTimeout(timer); open(); return; }
+      if (ws.readyState === 1 && !probe) { const t0 = lastRx; sendRaw({ t: 'ping' }); probe = setTimeout(() => { probe = 0; if (lastRx === t0) redial(); }, 2500); }
+    },
     getRec: k => sendRaw({ t: 'rec', k }),
     sendProp: (to, kind) => sendRaw({ t: 'prop', to, kind }),
     sendChat: (k, i, v) => sendRaw({ t: 'chat', k, i, v })
@@ -753,8 +764,7 @@ const isStandalone = () => { try { return !!(navigator.standalone || matchMedia(
 const inLineApp = () => /\bLine\//i.test(navigator.userAgent);
 function lineSet(p) { LINE.uid = p.uid; LINE.name = cleanNick(p.name); LINE.pic = picOk(p.pic) ? p.pic : ''; LINE.ok = true; lsSet('mj_line', { uid: LINE.uid, name: LINE.name, pic: LINE.pic, t: now() }); }
 async function lineInit() {
-  const hostOnly = /[?&]host=1\b/.test(location.search) || !!lsGet(SERVER_KEY, null);
-  LINE.need = !window.claude && !!LIFF_ID && !hostOnly;
+  LINE.need = !window.claude && !!LIFF_ID;
   if (SRV.on && window.__SRVTEST) { const t = window.__SRVTEST; LINE.ok = true; LINE.uid = 'T' + t.uid; LINE.name = cleanNick(t.name); return true; }
   if (!LINE.need) return true;
   const saved = lsGet('mj_line', null), pair = new URLSearchParams(location.search).get('pair');
@@ -771,32 +781,18 @@ async function lineInit() {
     return true;
   } catch (e) { console.warn(e); if (saved && saved.uid && (!SRV.on || srvSession())) { lineSet(saved); return true; } LINE.err = e && e.message ? String(e.message) : '連不上 LINE，請確認網路後重新整理'; return false; }
 }
-/* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過連線伺服器交給捷徑 */
-async function pairClient() { await loadMqtt(); return mqtt.connect(NET.urls[0], { clientId: 'twmj_p' + Math.random().toString(36).slice(2, 10), keepalive: 30, reconnectPeriod: 2000, connectTimeout: 8000, clean: true }); }
+/* 主畫面捷徑配對：捷徑開不了 LINE 登入，改成在瀏覽器／LINE 登入後，把身分透過雲端伺服器交給捷徑 */
 async function pairPublish(code) {
-  if (SRV.on) { try { await fetch(SRV.http + '/pair?code=' + code, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: srvSession() }) }); } catch (e) { console.warn('pair', e); } return; }
-  try {
-    const c = await pairClient(); await new Promise((ok, no) => { c.on('connect', ok); setTimeout(no, 9000); });
-    await new Promise(r => { c.publish(NET.base + '/pair/' + code, JSON.stringify({ uid: LINE.uid, name: LINE.name, pic: LINE.pic, t: Date.now() }), { retain: true, qos: 1 }, () => r()); setTimeout(r, 2000); });
-    setTimeout(() => { try { c.end(); } catch (e) { } }, 1500);
-  } catch (e) { console.warn('pair', e); }
+  try { await fetch(SRV.http + '/pair?code=' + code, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: srvSession() }) }); } catch (e) { console.warn('pair', e); }
 }
 async function pairListen(code) {
-  if (SRV.on) {
-    if (UI.pairC) return; let stop = false; UI.pairC = { end() { stop = true; } };
-    for (let i = 0; i < 400 && !stop && !LINE.ok; i++) {
-      try { const o = await (await fetch(SRV.http + '/pair?code=' + code)).json(); if (o && o.ok && o.session) { lsSet('mj_tok', o.session); lineSet({ uid: o.uid, name: o.name, pic: o.pic }); lsSet('mj_pair', null); UI.pairC = null; MODE = 'home'; showHome(); afterLogin(); return; } } catch (e) { }
-      await new Promise(r => setTimeout(r, 2500));
-    }
-    UI.pairC = null; return;
+  if (!SRV.on) return;
+  if (UI.pairC) return; let stop = false; UI.pairC = { end() { stop = true; } };
+  for (let i = 0; i < 400 && !stop && !LINE.ok; i++) {
+    try { const o = await (await fetch(SRV.http + '/pair?code=' + code)).json(); if (o && o.ok && o.session) { lsSet('mj_tok', o.session); lineSet({ uid: o.uid, name: o.name, pic: o.pic }); lsSet('mj_pair', null); UI.pairC = null; MODE = 'home'; showHome(); afterLogin(); return; } } catch (e) { }
+    await new Promise(r => setTimeout(r, 2500));
   }
-  const c = await pairClient(), topic = NET.base + '/pair/' + code;
-  c.on('connect', () => c.subscribe(topic, { qos: 1 }));
-  c.on('message', (t, b) => {
-    const str = b ? b.toString() : ''; if (!str) return;
-    try { const o = JSON.parse(str); if (o.uid && Date.now() - (o.t || 0) < 15 * 60e3 && !LINE.ok) { c.publish(topic, '', { retain: true }); lineSet(o); lsSet('mj_pair', null); setTimeout(() => { try { c.end(); } catch (e) { } UI.pairC = null; }, 500); MODE = 'home'; showHome(); afterLogin(); } } catch (e) { }
-  });
-  UI.pairC = c;
+  UI.pairC = null;
 }
 function lineGate() {
   MODE = 'home';
@@ -836,93 +832,9 @@ function pairedScreen() {
   <div class="lgate"><p style="font-size:22px">請回到手機主畫面的麻將遊戲，它會自動帶入你的 LINE 身分。</p>
   <button class="lbtn gold" style="width:360px" data-act="pairstay">在這裡直接玩</button></div><div></div></div>`);
 }
-/* 斷線、換手機回來：房主在大廳放「誰在哪一桌」的暗號（只有本人認得出來） */
 const newCode = () => { const u = new Uint32Array(1); crypto.getRandomValues(u); return String(100000 + u[0] % 900000); };   // 6 位數房號，用加密等級亂數
 const CODE_RE = /^\d{6}$/;
-// 房號不直接當頻道名稱：先用 PBKDF2 雜湊，連線伺服器上只看得到亂碼，看不出房號
-const roomTagCache = {};
-async function roomTag(code) {
-  if (roomTagCache[code]) return roomTagCache[code];
-  let t;
-  try {
-    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode('twmj16-room-v2'), iterations: 60000, hash: 'SHA-256' }, km, 128);
-    t = [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
-  } catch (e) { t = 'f' + keyTag(code, 'room-a') + keyTag(code, 'room-b'); }
-  return roomTagCache[code] = t;
-}
-// 換手機接回牌局的提示：只有本人（知道自己的帳號）算得出是哪一桌，房號也經過加密
 const fnv = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-const resumeId = k => fnv(k + '|rid1').toString(36) + fnv('rid2|' + k).toString(36);
-const codeMask = (code, k, dir) => [...code].map((d, i) => String((+d + dir * (fnv(k + '|rc|' + i) % 10) + 10) % 10)).join('');
-const keyTag = (k, code) => { let h = 2166136261; for (const c of k + '|' + code) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
-function advertiseSeats() {
-  if (!room || MODE !== 'host' || !G || !G.code) return;
-  const live = G.phase !== 'over' && G.phase !== 'lobby';
-  const e = live ? G.seats.filter(x => x && x.type === 'human' && x.key).map(x => [resumeId(x.key), codeMask(G.code, x.key, 1)]) : [];
-  const j = JSON.stringify(e); if (j === UI.advSeats) return; UI.advSeats = j;
-  room.presence({ resume: e.length ? { v: 2, e } : null }).catch(() => { });
-}
-function findMyTable() {
-  if (!room || !myKeyForResume()) return null;
-  const k = myKeyForResume(), id = resumeId(k);
-  for (const p of room.peers()) { const r = p.presence && p.presence.resume; if (p.sameTab || !r || r.v !== 2 || !Array.isArray(r.e)) continue; const hit = r.e.find(x => Array.isArray(x) && x[0] === id && /^\d{6}$/.test(x[1])); if (hit) return codeMask(hit[1], k, -1); }
-  return null;
-}
-const myKeyForResume = () => LINE.uid || (window.claude ? '' : devId());
-
-/* ---------- 不用 claude.ai 時的連線：公開 MQTT 伺服器（免帳號），用法跟 claude 的 room 一樣 ---------- */
-const NET = { urls: ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'], base: 'twmj16-k7q2', stale: 50000 };
-function devId() { if (LINE.uid) return LINE.uid; let d = lsGet('mj_dev', ''); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6); lsSet('mj_dev', d); } return d; }
-function loadMqtt() {
-  if (window.mqtt) return Promise.resolve();
-  const srcs = ['https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js', 'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js'];
-  return srcs.reduce((pr, src) => pr.catch(() => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => window.mqtt ? ok() : no(); sc.onerror = no; document.head.appendChild(sc); })), Promise.reject());
-}
-async function netRoom(name) {
-  await loadMqtt();
-  const id = 'c' + Math.random().toString(36).slice(2, 10), by = name === 'lobby' ? 'h' + resumeId(devId() + '|lobby') : devId(), pre = NET.base + '/' + name + '/', myT = pre + id;
-  let mine = {}, subs = [], fq = 0, hb = 0, closed = false;
-  const peers = new Map();
-  const list = () => [...peers.values(), { peer: id, by, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: mine, updatedAt: Date.now() }];
-  const fire = () => { if (fq) return; fq = setTimeout(() => { fq = 0; const a = list(); subs.forEach(f => { try { f({ peers: a }); } catch (e) { console.warn(e); } }); }, 0); };
-  let url = NET.urls[0];
-  const mk = u => mqtt.connect(u, { clientId: 'twmj_' + id, keepalive: 15, reconnectPeriod: 2000, connectTimeout: 8000, clean: true, will: { topic: myT, payload: '', retain: true, qos: 0 } });
-  let cl = mk(url);
-  const pub = () => { if (cl && cl.connected && !closed) cl.publish(myT, JSON.stringify({ by, p: mine, t: Date.now() }), { retain: true, qos: 0 }); };
-  const wire = c => {
-    c.on('connect', () => { c.subscribe(pre + '+', { qos: 0 }); pub(); });
-    c.on('message', (t, b, pk) => {
-      const pid = t.slice(pre.length); if (pid === id || pid.includes('/')) return;
-      const str = b ? b.toString() : '';
-      if (!str) { if (peers.delete(pid)) fire(); return; }
-      let o; try { o = JSON.parse(str); } catch (e) { return; }
-      if (pk && pk.retain && Date.now() - (o.t || 0) > NET.stale) { c.publish(t, '', { retain: true, qos: 0 }); return; }   // 留下來的舊資料：清掉
-      peers.set(pid, { peer: pid, by: o.by || pid, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: o.p || {}, updatedAt: Date.now() });
-      fire();
-    });
-  };
-  wire(cl);
-  // 第一台連不上就換第二台
-  setTimeout(() => { if (!cl.connected && !closed) { const alt = NET.urls.find(u => u !== url); if (alt) { try { cl.end(true); } catch (e) { } url = alt; cl = mk(url); wire(cl); } } }, 9000);
-  hb = setInterval(() => {
-    pub(); const n = Date.now(); let ch = false;
-    for (const [k, v] of peers) if (n - v.updatedAt > NET.stale) { peers.delete(k); ch = true; }
-    if (ch) fire();
-  }, 15000);
-  for (let i = 0; i < 100 && !cl.connected; i++) await new Promise(r => setTimeout(r, 100));
-  const api = {
-    presence: async p => { mine = { ...mine, ...p }; for (const k in mine) if (mine[k] === null) delete mine[k]; pub(); fire(); },
-    peers: list,
-    onPeers: f => { subs.push(f); fire(); return () => { subs = subs.filter(x => x !== f); }; },
-    join: async n => netRoom(n),
-    leave: async () => { closed = true; clearInterval(hb); try { cl.publish(myT, '', { retain: true, qos: 0 }); } catch (e) { } await new Promise(r => setTimeout(r, 150)); try { cl.end(); } catch (e) { } },
-    connected: () => cl.connected
-  };
-  addEventListener('pagehide', () => { try { cl.publish(myT, '', { retain: true, qos: 0 }); } catch (e) { } });
-  if (!cl.connected) console.warn('MQTT not connected yet');
-  return api;
-}
 
 function pullRemote() {
   if (!troom) return false;
@@ -985,13 +897,6 @@ function serverHousekeep() {
   if (now() - UI.srvSeen > 30 * 60e3) back = true;
   if (back) { UI.overAt = 0; UI.srvSeen = now(); mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); }
 }
-function advertise() {
-  return;   // 房間不公開：只有知道房號的人才能進來
-  if (!room || MODE !== 'host' || !G) return;
-  const t = { code: G.code, host: G.server ? '麻將主機' : nameOf(0), n: G.seats.filter(s => s && s.type === 'human').length, phase: G.phase === 'lobby' ? 'wait' : 'play', rounds: G.cfg.rounds, base: G.cfg.base, per: G.cfg.per };
-  const j = JSON.stringify(t); if (j === UI.adv) return; UI.adv = j;
-  room.presence({ table: t }).catch(() => { });
-}
 function onTablePeers() {
   if (!troom) return;
   const ps = troom.peers();
@@ -999,15 +904,8 @@ function onTablePeers() {
   let best = null;
   for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && (!st.code || st.code === UI.code) && (!best || st.seq > best.seq)) best = st; }
   if (best && (!G || best.seq > G.seq)) {
-    if (MODE === 'host' && best.host !== myKey) MODE = 'client';
-    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; UI.lastSt = best; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); if (UI.server && G.host === myKey && G.phase !== 'lobby' && G.phase !== 'over') { G.server = true; becomeHost(); return; } }
+    if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; UI.lastSt = best; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); }
   }
-  // 主機電腦回來了：玩家手機把房主交還給主機
-  if (MODE === 'host' && !UI.server && G && G.server && G.phase !== 'lobby') {
-    const sp = ps.find(p => !p.sameTab && p.kind === 'viewer' && p.presence && p.presence.srv);
-    if (sp) { G.host = peerKey(sp); commit(); MODE = 'client'; render(); return; }
-  }
-  if (MODE === 'host' && G) { if (G.phase === 'lobby') lobbySeats(); else if (pullRemote()) commit(); }
   render();
 }
 // 一局打完：向伺服器要這一局的完整紀錄（四家的牌都打開），給重播用
@@ -1051,67 +949,20 @@ async function enterSrvRoom(code, asHost) {
   troom.onPeers(onTablePeers);
   hideScreen(); render();
 }
-async function enterRoom(code, asHost, server = false) {
-  if (!room) return;
+async function enterRoom(code, asHost) {
+  if (!room || !SRV.on) return;
   UI.code = code; lsSet(ROOM_KEY, { code, t: now() });
   showScreen(`<div class="home"><h1>連線中…</h1><p>房號 ${esc(code)}</p></div>`);
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
-  if (SRV.on) return enterSrvRoom(code, asHost);
-  try { troom = await room.join('mj-' + await roomTag(code)); } catch (e) { showHome('無法加入房間，請再試一次。'); return; }
-  troom.presence({ nick: myNick(), pic: LINE.pic || null, auto: false, srv: server || null }).catch(() => { });
-  troom.onPeers(onTablePeers);
-  for (let i = 0; i < 30 && !troom.peers().some(p => p.sameTab); i++) await new Promise(r => setTimeout(r, 100));
-  const me = troom.peers().find(p => p.sameTab); if (me) myKey = peerKey(me);
-  UI.server = server;
-  if (server) {
-    // 主機：先看看這桌是不是有人正在打（主機關機時由玩家手機接手），有就接回來當房主
-    MODE = 'client'; hideScreen(); onTablePeers();
-    await new Promise(r => setTimeout(r, 3000));
-    const saved = lsGet('mj_st_' + code, null);
-    if (saved && saved.host === myKey && saved.phase !== 'over' && saved.phase !== 'lobby' && (!G || saved.seq >= G.seq)) G = unpack(saved);
-    if (MODE === 'host') return;   // 已經由玩家手機交接回來了
-    if (G && G.phase !== 'over' && G.phase !== 'lobby') {
-      if (G.host !== myKey && connectedKeys().has(G.host)) return;   // 有玩家手機正在當房主：等它交接
-      G.server = true; becomeHost(); return;
-    }
-    MODE = 'host'; mkLobby(code, UI.cfg, true); G.seq += 10; commit(); lobbySeats(); render(); return;
-  }
-  if (asHost) {
-    MODE = 'host'; G = null; mkLobby(code, UI.cfg, false);
-    hideScreen(); commit(); lobbySeats(); return;
-  }
-  hideScreen(); onTablePeers(); render();
-  await new Promise(r => setTimeout(r, 2500));
-  const saved = lsGet('mj_st_' + code, null);
-  if (saved && saved.host === myKey && (!G || saved.seq >= G.seq) && saved.phase !== 'over') { G = unpack(saved); becomeHost(); return; }
-  if (!G) { await leaveRoom(); showHome(`找不到房號 ${code} 的房間（房主可能已離開）。`); }
-}
-function becomeHost() {
-  if (!G.wallOrdered) shuffle(G.wall);   // 接手的房主只知道剩哪些牌：重新洗一次當作新的牌牆順序
-  G.wallOrdered = false;
-  MODE = 'host'; G.host = myKey;
-  if (G.wait && G.wait.dl) G.wait.dl = now() + WAIT_MS[G.wait.kind];
-  aiAt = now() + 800; busyUntil = 0; G.seq += 5;
-  commit(); if (!UI.server) toastShow(-1, '你接手當房主', '牌局繼續');
+  return enterSrvRoom(code, asHost);
 }
 async function leaveRoom() {
   lsSet(ROOM_KEY, null); UI.server = false;
-  if (room) room.presence({ table: null }).catch(() => { });
   if (troom && troom.srv) { try { await troom.presence({ leave: true }); await new Promise(r => setTimeout(r, 250)); } catch (e) { } }
   if (troom) { try { await troom.leave(); } catch (e) { } }
   troom = null; UI.adv = '';
 }
-if (!HEADLESS) setInterval(() => {
-  if (MODE !== 'client' || !G || !troom || troom.srv) return;
-  const keys = connectedKeys();
-  if (keys.has(G.host)) { UI.hostMissing = 0; return; }
-  if (!UI.hostMissing) { UI.hostMissing = now(); return; }
-  if (now() - UI.hostMissing < 8000) return;
-  const c = [0, 1, 2, 3].filter(s => G.seats[s] && G.seats[s].type === 'human' && keys.has(G.seats[s].key));
-  if (c.length && G.seats[c[0]].key === myKey) { UI.hostMissing = 0; becomeHost(); }
-}, 1000);
 if (!HEADLESS) setInterval(hostTick, 60);
-if (!HEADLESS) setInterval(serverHousekeep, 2000);
 // 背景分頁的計時器會被瀏覽器放慢；另外開一個 Worker 打拍子，主機縮到背景也照常運作
 if (!HEADLESS) try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' }))); let n = 0; wk.onmessage = () => { if (document.hidden) { hostTick(); if (++n % 20 === 0) serverHousekeep(); } }; } catch (e) { }
 if (!HEADLESS) setInterval(() => tickDl(), 500);
@@ -1708,7 +1559,17 @@ async function overShot(share) {
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toastShow(-1, share ? '已存成圖片' : '截圖已保存', share ? '這個瀏覽器不支援直接分享' : ''); }
   catch (e) { showModal(`<h2>長按圖片即可保存</h2><img src="${cv.toDataURL('image/png')}" style="width:100%;border-radius:8px">`, ['關閉']); }
 }
+// 這一局打完整將就結束（不連莊、而且是最後一圈的最後一個莊）
+const isFinalHand = () => !!(G && G.phase === 'result' && G.result && !G.result.stay && G.cfg && G.S.moves + 1 >= G.cfg.rounds * 4);
 function renderResult() {
+  // 最後一局：自己按「總結算」就先看總成績，不用等其他三家
+  if (G && G.phase === 'result' && UI.showOver && UI.showOver === G.mid + '-' + G.S.hands && isFinalHand()) {
+    const live = G; G = { ...G, phase: 'over', S: { ...G.S, hands: G.S.hands + 1, t1: G.S.t1 || Date.now() } };
+    try { return renderResultNow(); } finally { G = live; }
+  }
+  return renderResultNow();
+}
+function renderResultNow() {
   const rp = $('rp');
   if (G.phase !== 'result' && G.phase !== 'over') { UI.peek = false; rp.className = ''; setH(rp, ''); return; }
   if (G.phase === 'result' && busyUntil > now() && MODE !== 'client') { rp.className = ''; setTimeout(render, busyUntil - now() + 30); return; }
@@ -1790,10 +1651,12 @@ function renderResult() {
     }).join('');
     const need = w && w.kind === 'ready' ? w.seats.length : 0, got = w && w.kind === 'ready' ? w.seats.filter(s => w.ans[s]).length : 0;
     const mine = myWait();
-    const cont = mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
+    const fin = isFinalHand();
+    const cont = fin ? `<button class="rb gold" data-act="ready">總結算</button>`
+      : mine ? `<button class="rb gold" data-act="ready">${need > 1 ? '同　意' : '繼　續'}</button>` : `<span class="rwait">${need > 1 ? `已同意 ${got}/${need}，等待其他玩家…` : '準備下一局…'}</span>`;
     const offR = offSeats(w);
     const subBtns = '';
-    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
+    bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 && !fin ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
   setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
@@ -1824,7 +1687,7 @@ function waitroomHTML() {
   const rules = [`底 ${c.base}／台 ${c.per}`, `${c.rounds}圈`, c.south ? '南部（無花）' : '北部（有花）', c.cap ? c.cap + '台滿' : '無限台', c.lilgu ? '嚦咕嚦咕' : '', c.eye ? '眼牌' : '', c.forceWin ? '強制胡' : '', c.manual ? '手動準備' : ''].filter(Boolean).map(x => `<i>${x}</i>`).join('');
   return `<div class="lobby wroom">
   <div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>等待室</span></div>
-    ${MODE === 'host' && G.server ? '<button class="lsm" data-act="stopsrv">停止麻將主機</button>' : '<button class="lsm" data-act="home">離開房間</button>'}</div>
+    <button class="lsm" data-act="home">離開房間</button></div>
   <div class="wmain">
     <div class="wleft"><div class="wcode"><small>房號</small><b>${esc(G.code)}</b><button class="lbtn ghost wshare" data-act="sharecode">分享房號給朋友</button></div>
       <div class="wrules">${rules}</div><p class="wcount">已入座 <b>${humans}</b> 位玩家${G.seats.filter(x => x && x.type === 'ai').length ? `、${G.seats.filter(x => x && x.type === 'ai').length} 位電腦` : ''}</p></div>
@@ -1862,21 +1725,13 @@ function showHome(msg = '') {
   <div id="tables"></div>
   <p class="lnote" id="onote">${room ? (window.claude ? '朋友要先能打開這個頁面（在 claude.ai 用「分享」邀請他們），再輸入同一個房號。' : '把這個網址傳給朋友，打開後輸入同一個房號就能一起玩，不用註冊帳號。') : (window.claude ? '正在連線… 若一直無法連線，請在 claude.ai 上打開這個頁面。' : '正在連線伺服器…')}</p>
   </div>`);
-  updateTables();
-}
-function updateTables() {
-  const el = $('tables'); if (!el || MODE !== 'home') return;
-  setH(el, ''); return;   // 不列出別人的桌
-  if (!room) { setH(el, ''); return; }
-  const ts = room.peers().filter(p => !p.sameTab && p.presence && p.presence.table && CODE_RE.test(p.presence.table.code)).map(p => p.presence.table);
-  setH(el, ts.length ? `<p class="sub">正在開的桌：</p>` + ts.map(t => `<button class="tbl" data-act="jointbl" data-code="${esc(t.code)}"><b>${esc(t.code)}</b> ${esc(cleanNick(t.host))} 的桌　${+t.n || 0}人　${t.phase === 'wait' ? '等待中' : '遊戲中'}　底${+t.base || 0}/${+t.per || 0}</button>`).join('') : '');
 }
 function setupHTML() {
   const c = UI.cfg, kind = UI.setup;
   const radio = (key, val, label) => `<button class="rd ${c[key] === val ? 'on' : ''}" data-act="set" data-k="${key}" data-v="${val}"><i></i>${label}</button>`;
   const check = (key, label) => key === 'lilgu' && c.south ? `<button class="ck off" data-act="tog" data-k="${key}" disabled style="opacity:.4;filter:grayscale(1)"><i></i>${label}</button>`   // 南部不玩嚦咕嚦咕
     : `<button class="ck ${c[key] ? 'on' : ''}" data-act="tog" data-k="${key}"><i></i>${label}</button>`;
-  return `<div class="setup"><div class="stitle">${kind === 'solo' ? '單機設定' : kind === 'server' ? '麻將主機設定' : '創建房間'}</div>
+  return `<div class="setup"><div class="stitle">${kind === 'solo' ? '單機設定' : '創建房間'}</div>
   <div class="srow"><span class="lab">底分：</span><div class="step"><button data-act="base-">‹</button><b>${c.base}</b><button data-act="base+">›</button></div>
   <span class="lab">台數：</span><div class="step"><button data-act="per-">‹</button><b>${c.per}</b><button data-act="per+">›</button></div></div>
   <div class="srow"><span class="lab">圈數：</span>${radio('rounds', 1, '1圈')}${radio('rounds', 2, '2圈')}${radio('rounds', 4, '4圈')}</div>
@@ -1885,7 +1740,7 @@ function setupHTML() {
   <div class="srow"><span class="lab">封頂：</span>${radio('cap', 4, '4台滿')}${radio('cap', 8, '8台滿')}${radio('cap', 0, '無限台')}</div>
   ${kind === 'solo' ? `<div class="srow"><span class="lab">電腦：</span>${radio('ai', 1, '新手')}${radio('ai', 2, '普通')}${radio('ai', 3, '高手')}${check('coach', '練習提示')}</div>` : ''}
   <div class="sfoot">${kind !== 'create' ? '<span></span>' : check('manual', '手動準備開局')}<div><button class="sbtn alt" data-act="home">返回</button><button class="sbtn" data-act="confirm">確　定</button></div></div>
-  <p class="snote">南部（無花）＝不打花牌（136 張），台數和北部相同（莊家、獨聽各 1 台，碰碰胡、混一色 4 台，清一色 8 台），只是沒有花的台；封頂只限牌型台數，莊家、連莊拉莊另外加。4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : (kind === 'server' ? '麻將主機＝這台電腦只負責開桌、洗牌、發牌和計分，不入座；房號固定，電腦開著、這個頁面開著，朋友隨時可以進來打。玩家都按「準備」就自動開局；主機關掉時，正在打的牌局由玩家手機接手。' : '手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
+  <p class="snote">南部（無花）＝不打花牌（136 張），台數和北部相同（莊家、獨聽各 1 台，碰碰胡、混一色 4 台，清一色 8 台），只是沒有花的台；封頂只限牌型台數，莊家、連莊拉莊另外加。4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : ('手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
 }
 function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...lsGet(CFG_KEY, {}) }; showScreen(setupHTML()); }
 function startSolo(cfg) {
@@ -2062,6 +1917,9 @@ async function voiceSettings() {
       $('card').innerHTML = `<div class="setp">
         <h2>聲音設定</h2>
         <div class="srow2"><span class="lb">聲音</span>${tog('on', SND.on)}</div>
+        <div class="srow2"><span class="lb">背景音樂</span>${tog('bgm', SND.bgm)}</div>
+        <div class="srow2"><span class="lb">震動</span>${tog('vib', SND.vib)}</div>
+        <p class="note">iPhone 開著靜音（側邊開關）時，背景音樂和牌聲不會響；iPhone 也不支援網頁震動，震動只有 Android 手機有。</p>
         <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
         <p class="note">${SND.gender === 'm' ? (MALE.buf ? '男生聲音：開源語音模型 Kokoro 的中文男聲。' : '男生聲音載入中…（第一次要下載約 1MB）') : ''}</p>
         <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
@@ -2078,7 +1936,9 @@ async function voiceSettings() {
       const k = b.dataset.set, v = b.dataset.v;
       if (k === 'done') { $('modal').className = ''; $('card').onclick = null; done(); return; }
       if (k === 'test') { demo(); return; }
-      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } } }
+      if (k === 'on') { SND.on = !SND.on; save('mj2_snd', SND.on ? '1' : '0'); if (SND.on) { audioUnlock(); clack(1, 1); demo(); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } }
+      if (k === 'bgm') { SND.bgm = !SND.bgm; save('mj2_bgm', SND.bgm ? '1' : '0'); if (SND.bgm) { audioUnlock(); bgmStart(); } else bgmStop(); }
+      if (k === 'vib') { SND.vib = !SND.vib; save('mj2_vib', SND.vib ? '1' : '0'); if (SND.vib) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) { } } }
       if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
       if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (v === 'm') { maleLoad(); const t0 = Date.now(); const wait = () => { if (MALE.buf) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
       if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
@@ -2409,40 +2269,81 @@ function vibCheck() {
   if (w.kind === 'claim') { const o = w.opts && w.opts[me]; buzz(o && o.win ? [90, 60, 90] : [40, 50, 40]); }
   else if (w.kind === 'turn') buzz(35);
 }
-// ---- 背景音樂：用程式即時合成的五聲音階古箏風，不用下載音檔 ----
-const BGM = { on: false, timer: 0, t: 0, step: 0, bar: 0, gain: null, mel: 7 };
+// ---- 背景音樂：輕鬆鋼琴，寫好的固定曲子（16 小節）循環播放 ----
+// 開啟時用 OfflineAudioContext 先把整首「彈」成一段音檔（約 55 秒，含殘響），之後無縫循環，不用下載音檔
+const BGM = { on: false, gain: null, src: null, buf: null, making: null };
+const BGM_SONG = (() => {
+  const B = 60 / 70;   // 每拍秒數（70 BPM）
+  // 和弦：低音根音（MIDI）＋分解和弦（從根音算起的半音）
+  const MAJ7 = [0, 7, 11, 16, 19, 16, 11, 7], MIN7 = [0, 7, 10, 15, 19, 15, 10, 7], SIX = [0, 7, 9, 16, 19, 16, 9, 7], SUS = [0, 7, 10, 17, 19, 17, 10, 7], DOM = [0, 7, 10, 16, 19, 16, 10, 7];
+  const ch = [[48, MAJ7], [48, MAJ7], [45, MIN7], [45, MIN7], [41, MAJ7], [41, MAJ7], [43, SIX], [43, SIX], [40, MIN7], [40, MIN7], [45, MIN7], [45, MIN7], [38, MIN7], [38, MIN7], [43, SUS], [43, DOM]];
+  // 旋律：每小節 [音高, 拍數]
+  const mel = [[[76, 1], [79, 1], [71, 2]], [[72, 3], [74, 1]], [[76, 1], [72, 1], [69, 2]], [[67, 2], [69, 1], [72, 1]],
+    [[69, 1], [72, 1], [76, 2]], [[77, 1], [76, 1], [72, 2]], [[74, 3], [76, 1]], [[74, 4]],
+    [[79, 1], [76, 1], [71, 2]], [[74, 1], [76, 1], [79, 2]], [[81, 2], [79, 1], [76, 1]], [[72, 4]],
+    [[77, 1], [76, 1], [74, 1], [72, 1]], [[69, 2], [72, 2]], [[74, 2], [71, 1], [74, 1]], [[67, 4]]];
+  const notes = [];
+  ch.forEach(([r, arp], bar) => {
+    const t0 = bar * 4 * B;
+    arp.forEach((iv, i) => notes.push([t0 + i * B / 2, r + iv, B * (i === 0 ? 3.5 : 1.2), i === 0 ? .34 : .2]));
+  });
+  mel.forEach((m, bar) => { let t = bar * 4 * B; for (const [k, d] of m) { notes.push([t + .012, k, d * B * 1.05, .5]); t += d * B; } });
+  return { notes, len: 16 * 4 * B };
+})();
+function bgmRender() {
+  if (BGM.making) return BGM.making;
+  const SR = 32000, TAIL = 3, L = BGM_SONG.len;
+  const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, Math.ceil((L + TAIL) * SR), SR);
+  // 殘響：衰減的雜訊脈衝
+  const ir = oc.createBuffer(2, Math.floor(2.4 * SR), SR);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2); }
+  const conv = oc.createConvolver(); conv.buffer = ir;
+  const dry = oc.createGain(), wet = oc.createGain(); dry.gain.value = .8; wet.gain.value = .3;
+  const bus = oc.createBiquadFilter(); bus.type = 'lowpass'; bus.frequency.value = 3800;
+  bus.connect(dry); bus.connect(conv); conv.connect(wet); dry.connect(oc.destination); wet.connect(oc.destination);
+  for (const [t, k, dur, v] of BGM_SONG.notes) {
+    const f = 440 * Math.pow(2, (k - 69) / 12), decay = Math.min(4, 2.2 * Math.pow(220 / f, .45));
+    const g = oc.createGain(); g.connect(bus);
+    const end = t + dur, off = end + .35;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006);
+    g.gain.setTargetAtTime(0, t + .006, decay / 3);
+    g.gain.setTargetAtTime(0, end, .09);
+    // 鋼琴音色：幾個泛音，越高越小聲、越快消失，頻率稍微拉開（弦的不諧和）
+    for (let n = 1; n <= 7; n++) {
+      const fn = f * n * Math.sqrt(1 + .00035 * n * n); if (fn > 9000) break;
+      const o = oc.createOscillator(), a = oc.createGain();
+      o.type = 'sine'; o.frequency.value = fn;
+      a.gain.setValueAtTime(.55 / Math.pow(n, 1.35), t); a.gain.setTargetAtTime(0, t, decay / (1 + n * .9));
+      o.connect(a); a.connect(g); o.start(t); o.stop(off + .1);
+    }
+  }
+  BGM.making = oc.startRendering().then(rb => {
+    const ac = SND.ctx, n = Math.ceil(L * SR), src = rb.getChannelData(0);
+    const out = ac.createBuffer(1, n, SR), d = out.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = src[i];
+    for (let i = n; i < src.length; i++) d[i - n] += src[i];   // 結尾的殘響接回開頭，循環時不會斷
+    let pk = 0; for (let i = 0; i < n; i++) pk = Math.max(pk, Math.abs(d[i]));
+    const sc = pk > 0 ? .9 / pk : 1; for (let i = 0; i < n; i++) d[i] *= sc;
+    BGM.buf = out; return out;
+  }).catch(e => { BGM.making = null; throw e; });
+  return BGM.making;
+}
 function bgmStart() {
   if (BGM.on || !SND.bgm || !SND.on || HEADLESS) return;
   const ac = SND.ctx; if (!ac) return;
-  BGM.on = true; BGM.t = ac.currentTime + .1; BGM.step = 0;
-  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-  BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.055, ac.currentTime + 2);
-  lp.connect(BGM.gain); BGM.gain.connect(ac.destination); BGM.out = lp;
-  const tick = () => { if (!BGM.on) return; while (BGM.t < ac.currentTime + .6) bgmNote(ac); };
-  BGM.timer = setInterval(tick, 200); tick();
+  BGM.on = true;
+  bgmRender().then(buf => {
+    if (!BGM.on || BGM.src) return;
+    const s = ac.createBufferSource(); s.buffer = buf; s.loop = true;
+    BGM.gain = ac.createGain(); BGM.gain.gain.value = 0; BGM.gain.gain.linearRampToValueAtTime(.32, ac.currentTime + 2);
+    s.connect(BGM.gain); BGM.gain.connect(ac.destination); s.start(); BGM.src = s;
+  }).catch(() => { BGM.on = false; });
+}
+function bgmStop() {
+  BGM.on = false; const s = BGM.src, g = BGM.gain; BGM.src = null;
+  try { const ac = SND.ctx; if (g) g.gain.linearRampToValueAtTime(0, ac.currentTime + .8); setTimeout(() => { try { s && s.stop(); g && g.disconnect(); } catch (e) { } }, 900); } catch (e) { }
 }
 if (!HEADLESS) document.addEventListener('visibilitychange', () => { if (document.hidden) { if (BGM.on) { bgmStop(); BGM.resume = true; } } else if (BGM.resume) { BGM.resume = false; setTimeout(bgmStart, 400); } });
-function bgmStop() { BGM.on = false; clearInterval(BGM.timer); try { const ac = SND.ctx; BGM.gain.gain.linearRampToValueAtTime(0, ac.currentTime + .8); const g = BGM.gain; setTimeout(() => { try { g.disconnect(); } catch (e) { } }, 1000); } catch (e) { } }
-function bgmPluck(ac, f, t, v, d) {
-  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
-  o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2.01;
-  const g2 = ac.createGain(); g2.gain.value = .35;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0005, t + d);
-  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(BGM.out);
-  o.start(t); o2.start(t); o.stop(t + d + .05); o2.stop(t + d + .05);
-}
-function bgmNote(ac) {
-  const beat = 60 / 76 / 2, t = BGM.t;
-  const scale = [146.83, 164.81, 185, 220, 246.94, 293.66, 329.63, 369.99, 440, 493.88, 587.33, 659.26];
-  const bass = [73.42, 61.74, 98, 110][BGM.bar % 4];
-  if (BGM.step % 8 === 0) { bgmPluck(ac, bass, t, .5, 3.2); bgmPluck(ac, bass * 1.5, t + beat * 4, .25, 2.4); }
-  if (Math.random() < .62) {
-    BGM.mel = Math.max(2, Math.min(scale.length - 1, BGM.mel + [-2, -1, -1, 0, 1, 1, 2][Math.floor(Math.random() * 7)]));
-    bgmPluck(ac, scale[BGM.mel], t, BGM.step % 4 === 0 ? .42 : .3, 1.6);
-    if (Math.random() < .18) bgmPluck(ac, scale[BGM.mel] * 2, t + beat * .5, .14, .8);
-  }
-  BGM.t += beat; BGM.step++; if (BGM.step % 8 === 0) BGM.bar++;
-}
 // ---- 大牌胡牌特效 ----
 const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
 function bigWinCheck() {
@@ -2560,7 +2461,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205023016';
+const BUILD_ID = '20261205010723';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2619,9 +2520,7 @@ function boot() {
       if (i === 1 && /^\d{6}$/.test(v)) { await pairPublish(v); toastShow(-1, '已送出', '回到主畫面的麻將遊戲看看'); }
       return;
     }
-    if (act === 'server') return showSetup('server');
-    if (act === 'stopsrv') { lsSet(SERVER_KEY, null); await leaveRoom(); return showHome('已停止麻將主機。'); }
-    if (act === 'join' || act === 'jointbl') { const code = act === 'join' ? ($('code').value || '').trim() : b.dataset.code; if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
+    if (act === 'join') { const code = ($('code').value || '').trim(); if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
     if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); return showHome(); }
     if (UI.setup) {
       const c = UI.cfg;
@@ -2629,7 +2528,7 @@ function boot() {
       if (act === 'per-' || act === 'per+') { const i = PERS.indexOf(c.per); c.per = PERS[Math.max(0, Math.min(PERS.length - 1, (i < 0 ? 2 : i) + (act === 'per+' ? 1 : -1)))]; }
       if (act === 'set') { c[b.dataset.k] = +b.dataset.v; if (b.dataset.k === 'south') { c.cap = c.south ? 4 : 0; c.lilgu = !c.south; } }
       if (act === 'tog' && !(b.dataset.k === 'lilgu' && c.south)) c[b.dataset.k] = !c[b.dataset.k];
-      if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); if (kind === 'server') { const old = lsGet(SERVER_KEY, null); const code = old && CODE_RE.test(old.code) ? old.code : newCode(); lsSet(SERVER_KEY, { code, cfg: { ...c, manual: false } }); UI.cfg = { ...c, manual: false }; return enterRoom(code, true, true); } const code = newCode(); return enterRoom(code, true); }
+      if (act === 'confirm') { lsSet(CFG_KEY, c); const kind = UI.setup; UI.setup = null; if (kind === 'solo') return startSolo({ ...c }); const code = newCode(); return enterRoom(code, true); }
       return showScreen(setupHTML());
     }
     if (act === 'lready' && troom) { UI.lready = !UI.lready; UI.lid = G && G.lid; troom.presence({ ready: UI.lready && G ? G.lid : false }).catch(() => { }); $('screen')._h = ''; render(); return; }
@@ -2647,13 +2546,12 @@ function boot() {
     if (subHandler(e)) return;
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
-    if (act === 'ready') answer({ type: 'ready' });
+    if (act === 'ready') { if (isFinalHand()) { UI.showOver = G.mid + '-' + G.S.hands; $('rp')._h = ''; } answer({ type: 'ready' }); render(); }
     if (act === 'replay') startReplay(b.dataset.k);
     if (act === 'replays') { if (G && G.mid && G.phase === 'over') histDetail(G.mid); else histList(); }
     if (act === 'shot' || act === 'share') overShot(act === 'share');
     if (act === 'pool' && G && G.players) { showModal(poolHTML(), ['關閉']); return; }
     if (act === 'peek' || act === 'unpeek') { UI.peek = act === 'peek'; $('rp')._h = ''; render(); }
-    if (act === 'again' && MODE === 'client' && G.server && troom) { UI.again = G.mid; troom.presence({ again: G.mid }).catch(() => { }); $('rp')._h = ''; render(); }
     if (act === 'again' && MODE !== 'client') { if (G.server) { mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); } else { const seats = G.seats; newMatch(G.cfg, seats); busyUntil = 0; commit(); } }
     if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); if (MODE === 'solo') lsSet(SOLO_KEY, null); showHome(); }
   });
@@ -2695,9 +2593,9 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>男聲・女聲</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・震動・喊牌</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
-    if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } } return; }
+    if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
     if (i === 4) { await lookSettings(); return; }
     if (i === 3) { if (online) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(); } showHome(); }
@@ -2765,7 +2663,7 @@ async function afterLogin() {
     if (UI.booted) return; UI.booted = true;
     if (SRV.on) { sessionRefresh(); const a2 = /[?&]a2hs=1\b/.test(location.search) && !isStandalone() && !inLineApp(); a2hsManifest(a2); if (a2) setTimeout(a2hsGuide, 600); }
     if (UI.paired) pairedScreen();
-    if (SRV.on) {   // 雲端裁判：不用公開的連線伺服器，大廳也不廣播任何東西
+    if (SRV.on) {   // 雲端裁判：大廳不廣播任何東西
       room = { srv: true, peers: () => [], onPeers: () => () => { }, presence: async () => { } };
       if (UI.paired) return;
       if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
@@ -2779,20 +2677,9 @@ async function afterLogin() {
       } catch (e) { }
       return;
     }
-    try { room = window.claude ? await claude.use('room') : await netRoom('lobby'); } catch (e) { console.warn(e); room = null; }
-    if (room) { room.onPeers(() => updateTables()); }
-    if (UI.paired) return;
-    if (MODE === 'home' && !UI.replay) { const keep = $('nick') ? $('nick').value : ''; $('screen')._h = ''; showHome(); if (keep && $('nick')) $('nick').value = keep; }
-    const saved = lsGet(ROOM_KEY, null);
-    // 網址帶 ?host=1（開機自動啟動用）：第一次打開就自動設成麻將主機
-    if (/[?&]host=1\b/.test(location.search) && !lsGet(SERVER_KEY, null)) lsSet(SERVER_KEY, { code: newCode(), cfg: { ...DEF_CFG, ...lsGet(CFG_KEY, {}), manual: false } });
-    let srv = lsGet(SERVER_KEY, null);
-    if (srv && srv.code && !CODE_RE.test(srv.code)) { srv = { ...srv, code: newCode() }; lsSet(SERVER_KEY, srv); }   // 舊的 4 位數房號換成 6 位數
-    if (room && srv && srv.code && MODE === 'home') { UI.cfg = { ...DEF_CFG, ...srv.cfg }; enterRoom(srv.code, true, true); }
-    else if (room && saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') enterRoom(saved.code, false);
-    else if (room && MODE === 'home') {   // 換了手機或瀏覽器：看看大廳裡有沒有我還沒打完的那一桌
-      for (let i = 0; i < 25 && MODE === 'home'; i++) { const c = findMyTable(); if (c) { enterRoom(c, false); break; } await new Promise(r => setTimeout(r, 200)); }
-    }
+    // claude.ai 裡沒有雲端連線：只能單機
+    room = null;
+    if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
   }
 }
 
@@ -3107,7 +2994,12 @@ const R3D = (() => {
   }
 
   let curView = 0, curRep = false;
+  // 重播時畫重播的那一格，不是現場牌局（3D 是在下一個畫面才畫，那時全域的 G 已經換回現場了）
   function draw() {
+    const live = G; if (curRep && UI.replay) G = UI.replay.frames[UI.replay.i];
+    try { drawNow(); } finally { G = live; }
+  }
+  function drawNow() {
     if (!api.on || !G || !G.players) return;
     size(); layout(curView, curRep); drawCompass(curView, curRep);
     const w = cv.width, h = cv.height; const ld = camera(cv.clientWidth, cv.clientHeight);
@@ -3301,8 +3193,19 @@ export class Room {
       this.owner = s.owner || ''; this.code = s.code || '';
       this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
       this.c.UI = { ...this.c.UI, ...(s.ui || {}) };
-      this.frames = s.fr || {};
+      this.frames = s.fr || {};   // 舊版存檔：重播紀錄整包放在 st 裡
+      if (s.frK && s.frN > 0) { const arr = await this.loadFrames(s.frK, s.frN); if (arr.length) this.frames[s.frK] = arr; this.frSaved = { k: s.frK, n: arr.length }; }
     }
+  }
+  // 重播紀錄一格一個 key（f:局:第幾格），每次只寫新增的那一格，不用每一步重寫整局
+  async loadFrames(k, n) {
+    const out = [];
+    for (let i = 0; i < n; i += 128) {
+      const keys = []; for (let j = i; j < Math.min(n, i + 128); j++) keys.push('f:' + k + ':' + j);
+      const got = await this.state.storage.get(keys);
+      for (const key of keys) { const v = got.get(key); if (typeof v !== 'string') return out; out.push(v); }
+    }
+    return out;
   }
   freshCtx(G) {
     return { G, MODE: 'host', myKey: 'srv', troom: this.fakeRoom(), room: null, busyUntil: 0, aiAt: 0, SPEED: 1, UI: { server: true, code: this.code, lid: '' } };
@@ -3557,9 +3460,19 @@ export class Room {
   }
   save() {
     const g = JSON.stringify(this.run(() => M.pack()));
-    const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
-    if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' }, fr }).catch(() => { });
+    const ks = Object.keys(this.frames), last = ks[ks.length - 1], arr = last ? this.frames[last] : [];
+    const sv = this.frSaved || { k: '', n: 0 }, from = sv.k === last && sv.n <= arr.length ? sv.n : 0;
+    const add = {}; let cnt = 0;
+    const st = this.state.storage;
+    for (let i = from; i < arr.length; i++) {
+      add['f:' + last + ':' + i] = arr[i];
+      if (++cnt === 120) { st.put(add).catch(() => { }); for (const k in add) delete add[k]; cnt = 0; }
+    }
+    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' } };
+    st.put(add).catch(() => { });
+    // 換到新的一局：上一局存在伺服器上的重播格子清掉（記憶體裡仍保留最近 3 局）
+    if (sv.k && sv.k !== last && sv.n) for (let i = 0; i < sv.n; i += 128) { const d = []; for (let j = i; j < Math.min(sv.n, i + 128); j++) d.push('f:' + sv.k + ':' + j); st.delete(d).catch(() => { }); }
+    this.frSaved = { k: last || '', n: arr.length };
   }
   broadcast() {
     const G = this.c.G;
