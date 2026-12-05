@@ -7,5 +7,9 @@
 - `build_voice.py <前綴> <輸出名>`：去頭尾靜音、音量對齊、每句間隔 0.14 秒，接成一個 mp3（40kbps），並輸出每句的 [開始秒數, 長度]，貼到 `index.html` 的 `VP_T`／`VP`。
 - 台語：目前沒有可用的開源台語語音模型，台語要真人錄音。
 
+## 第四種聲音：小晴（voice/zh-f2.mp3）
+- PrimeTTS **v1**（`v1b_16k/` 的 acoustic_encoder／acoustic_decoder／vocoder.onnx，單一年輕女聲），流程 encoder → 長度展開（`scripts/synth_from_text.py` 的 `host_regulate`，已改寫成瀏覽器 JS）→ decoder → vocoder；輸入不用插空白，duration ×1.1。
+- 用 `build_voice.py s3 zh-f2` 接檔後，再用 `ffmpeg -af "rubberband=pitch=1.09:formant=shifted"` 把音調調高約 1.5 個半音，跟欣然分得出來。
+
 ## 音效（sfx.mp3）
 - `sfx.py`：用物理模型（衰減共振頻率＋濾波雜訊）算出打牌落桌、碰槓拍桌、牌碰牌、摸牌、亮牌、洗牌、骰子、胡牌鐘聲、輪到你、按鈕、道具（花、番茄、炸彈），每種幾個變化版本；輸出 `sfx.wav`＋`sfx_off.json`，再用 ffmpeg 轉成 64kbps mp3，位置貼到 `index.html` 的 `SFX.off`。
