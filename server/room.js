@@ -304,7 +304,10 @@ export class Room {
       for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
       if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
-      this.changed(!!did);
+      // 喊牌聲音：每個人選的聲音傳給同桌，大家聽到這個人出牌、碰牌時都用他的聲音
+      let vcChanged = false;
+      if (typeof p.vc === 'string' && /^(f|m1|m2|dev)$/.test(p.vc) && s.vc !== p.vc) { s.vc = p.vc; vcChanged = true; }
+      this.changed(!!did || vcChanged);
     }
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
       const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
@@ -478,7 +481,7 @@ export class Room {
     const reveal = G.phase === 'result' || G.phase === 'over';
     const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
     const own = this.ownerKey();
-    const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null } }])).values()];
+    const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null, ...(x.vc ? { vc: x.vc } : {}) } }])).values()];
     const views = new Map();
     for (const s of this.socks.values()) {
       if (!s.key) continue;

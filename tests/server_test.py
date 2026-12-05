@@ -89,6 +89,14 @@ async def main():
             pages = [A] + others
             seat_of = {pg.uid: [i for i, x in enumerate(st['seats']) if x and x['key'] == pg.uid][0] for pg in pages}
 
+            # 每個人的喊牌聲音：A 選柏文，B 的手機要知道 A 用柏文
+            await A.evaluate("__T.troom().presence({ vc: 'm2' })"); await A.wait_for_timeout(1500)
+            vcB = await B.evaluate(f"(() => {{ const p = __T.troom().peers().find(x => x.by === '{A.uid}' && !x.isMe); return p && p.presence && p.presence.vc; }})()")
+            vB = await B.evaluate(f"__T.audio().voiceOf({seat_of[A.uid]})")
+            rec(vcB == 'm2' and vB == 'm2', '每個人的喊牌聲音：同桌的人聽到 A 出牌是 A 選的聲音（柏文）', f'{vcB} {vB}')
+            await A.evaluate("__T.troom().presence({ vc: 'hack<script>' })"); await A.wait_for_timeout(800)
+            vcB2 = await B.evaluate(f"(() => {{ const p = __T.troom().peers().find(x => x.by === '{A.uid}' && !x.isMe); return p && p.presence && p.presence.vc; }})()")
+            rec(vcB2 == 'm2', '亂填的聲音名稱：伺服器不收', str(vcB2))
             # 驗收 1、2：每支手機收到的所有訊息裡，都沒有別人的手牌和牌牆
             def states(pg):
                 # 把完整狀態（peers）和差異更新（pd）都還原成每一次的完整狀態

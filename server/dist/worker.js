@@ -790,7 +790,7 @@ function srvRoom(code, createCfg) {
   open();
   return api;
 }
-if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock }) };   // 只有本機測試頁才有
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock, voiceOf }) };   // 只有本機測試頁才有
 if (!HEADLESS) {
   const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
@@ -972,6 +972,7 @@ async function enterSrvRoom(code, asHost) {
   MODE = 'client'; UI.server = false;
   if (troom) { try { await troom.leave(); } catch (e) { } }
   troom = srvRoom(code, asHost ? { ...UI.cfg } : null);
+  try { troom.presence({ vc: SND.gender || 'f' }).catch(() => { }); } catch (e) { }   // 讓同桌知道我選的喊牌聲音
   troom.onErr = async e => {
     if (e === 'exists' && asHost) { const c = newCode(); return enterRoom(c, true); }   // 房號剛好被用過：換一個
     if (e === 'notfound') { await leaveRoom(); lsSet(ROOM_KEY, null); return showHome(`找不到房號 ${code} 的房間（可能打錯了，或房間已經結束）。`); }
@@ -1470,7 +1471,7 @@ function drawTable(rep) {
 }
 let toastTimer = 0;
 function toastShow(seat, text, sub = '') {
-  try { sfxFx(text); } catch (e) { }
+  try { sfxFx(text, seat); } catch (e) { }
   if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;   // 擲骰動畫上已經寫了誰坐莊
   const el = $('toast'); const view = Math.max(0, mySeat());
   el.className = 'p' + (seat < 0 ? 'c' : (seat - view + 4) % 4);
@@ -1840,6 +1841,19 @@ function vpLoad(g) {
   VPS.loading[id] = true;
   fetch(VP[id].file).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { VPS.buf[id] = buf; }).catch(() => { }).finally(() => { VPS.loading[id] = false; });
 }
+// 這一家用哪個聲音：自己＝自己選的；別人＝他在聲音設定選的（伺服器轉給大家）；電腦玩家＝自動分配不同的聲音
+function voiceOf(seat) {
+  const mine = SND.gender || 'f', me = mySeat();
+  if (seat == null || seat < 0 || seat === me || !G || !G.seats) return mine;
+  const st = G.seats[seat];
+  if (st && st.type === 'ai') { const pool = ['f', 'm1', 'm2'].filter(v => v !== vpId(mine)); const ai = G.seats.map((x, i) => x && x.type === 'ai' ? i : -1).filter(i => i >= 0); const v = pool[ai.indexOf(seat) % pool.length] || 'm1'; vpLoad(v); return v; }
+  const key = st && st.key; if (!key) return mine;
+  const map = UI.vcMap || (UI.vcMap = {});
+  try { const pp = troom && troom.peers().find(x => x.by === key && !x.isMe); if (pp && pp.presence && pp.presence.vc) map[key] = pp.presence.vc; } catch (e) { }
+  const v = map[key];
+  if (v && v !== 'dev') { vpLoad(v); return v; }
+  return mine;   // 對方用手機語音、或還不知道：用自己的設定
+}
 function sayPack(t, g) {
   const id = vpId(g), c = actx(), B = id && VPS.buf[id]; if (!c || !B) return false;
   const idx = t.split(/[，,、]/).map(x => x.trim()).filter(Boolean).map(x => VP_T.indexOf(x));
@@ -1876,11 +1890,12 @@ function sfx(name, vol = 1, rate = 1) {
     return true;
   } catch (e) { return false; }
 }
-function say(t) {
-  if (!SND.on || UI.server || !window.speechSynthesis) return;
+function say(t, gv) {
+  if (!SND.on || UI.server) return;
   if (t === SND.lastT && Date.now() - SND.lastAt < 1200) return; SND.lastT = t; SND.lastAt = Date.now(); t = t.split('\u200b')[0];
-  const g = SND.gender || 'f';
-  if (vpId(g)) { vpLoad(g); if (sayPack(t, g)) return; }   // 預錄的台灣口音語音；這句沒有預錄（或還在下載）才用手機語音
+  const g = gv || SND.gender || 'f';
+  if (vpId(g)) { vpLoad(g); if (sayPack(t, g)) return; }
+  if (!window.speechSynthesis) return;   // 預錄的台灣口音語音；這句沒有預錄（或還在下載）才用手機語音
   const male = g !== 'f' && g !== 'dev';
   const mv = male ? maleVoice() : null;
   try {
@@ -1908,15 +1923,16 @@ function tones(fs, dur = .12, type = 'triangle', vol = .22, gap = .1) {
   fs.forEach((f, i) => { const t = t0 + i * gap, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + .02); });
 }
 const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
-function sfxFx(text) {
+function sfxFx(text, seat = -1) {
+  const gv = voiceOf(seat);
   const lm = /^連(\d+)拉\1$/.exec(text);
-  if (lm) { const n = +lm[1], cn = n <= 10 ? '零一二三四五六七八九十'[n] : String(n); tones([784, 988], .14, 'triangle', .16, .12); say(`連${cn}拉${cn}`); return; }
+  if (lm) { const n = +lm[1], cn = n <= 10 ? '零一二三四五六七八九十'[n] : String(n); tones([784, 988], .14, 'triangle', .16, .12); say(`連${cn}拉${cn}`, gv); return; }
   if (!SAY[text]) return;
-  if (text === '胡' || text === '自摸' || text === '八仙過海' || text === '七搶一') { sfx('slam', 1.1); setTimeout(() => sfx('win', .75) || tones([523, 659, 784, 1047], .22, 'triangle', .2, .11), 80); setTimeout(() => say(SAY[text]), 140); return; }
+  if (text === '胡' || text === '自摸' || text === '八仙過海' || text === '七搶一') { sfx('slam', 1.1); setTimeout(() => sfx('win', .75) || tones([523, 659, 784, 1047], .22, 'triangle', .2, .11), 80); setTimeout(() => say(SAY[text], gv), 140); return; }
   if (/^(碰|槓|暗槓|加槓)$/.test(text)) sfx('slam') || clack(.9, .9);
   else if (text === '吃') sfx('meld') || clack(.9, .9);
   else if (text !== '補花' && text !== '流局') sfx('click', .6) || clack(.9, .9);
-  say(SAY[text]);
+  say(SAY[text], gv);
 }
 // 自己打出的牌：從手上飛到海底，落地時砸桌（放大→縮小→微彈）、桌面微震、喀噠聲
 function flyCheck() {
@@ -1953,7 +1969,7 @@ function slamThump() {   // 牌砸在桌面上的低沉「咚」
 function sfxState() {
   if (!G || !G.players) return;
   const tot = G.players.reduce((a, p) => a + p.river.length, 0);
-  if (SND.lastRiver >= 0 && tot > SND.lastRiver) { if (!(UI.fly && G.last && G.last.p === mySeat())) sfx('discard') || clack(1, 1); if (SND.callTiles && G.last) { const rv = G.players[G.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + tot); } }
+  if (SND.lastRiver >= 0 && tot > SND.lastRiver) { if (!(UI.fly && G.last && G.last.p === mySeat())) sfx('discard') || clack(1, 1); if (SND.callTiles && G.last) { const rv = G.players[G.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + tot, voiceOf(G.last.p)); } }
   SND.lastRiver = tot;
   const me = mySeat();
   const dk = G.drawn && G.drawn.p === me ? `${G.S.hands}-${G.drawn.t}-${G.players[me].hand.length}-${G.wall.length}` : '';
@@ -2015,7 +2031,7 @@ async function voiceSettings() {
       if (k === 'bgm') { SND.bgm = !SND.bgm; save('mj2_bgm', SND.bgm ? '1' : '0'); if (SND.bgm) { audioUnlock(); bgmStart(); } else bgmStop(); }
       if (k === 'vib') { SND.vib = !SND.vib; save('mj2_vib', SND.vib ? '1' : '0'); if (SND.vib) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) { } } }
       if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
-      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (vpId(v)) { vpLoad(v); const t0 = Date.now(); const wait = () => { if (VPS.buf[vpId(v)]) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
+      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); try { if (troom && troom.srv) troom.presence({ vc: v }).catch(() => { }); } catch (e) { } if (vpId(v)) { vpLoad(v); const t0 = Date.now(); const wait = () => { if (VPS.buf[vpId(v)]) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
       if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
       if (k === 'rate') { SND.rate = +v; save('mj2_rate', v); SND.lastT = ''; say('二條，東風'); }
       if (k === 'voice') { const vv = $('card').__list[+v]; if (vv) { SND.voice = vv; save('mj2_voice', vv.name); demo(); } }
@@ -2495,7 +2511,7 @@ function chatShow(seat, k, i, v) {
   else if (r === 2) { b.style.left = (x - 40) + 'px'; b.style.top = (y + 58) + 'px'; b.classList.add('tt'); }
   else { b.style.left = (x + 62) + 'px'; b.style.top = (y - 20) + 'px'; b.classList.add('tl'); }
   st.appendChild(b); setTimeout(() => b.classList.add('out'), k === 'e' ? 2200 : 3200); setTimeout(() => b.remove(), k === 'e' ? 2600 : 3600);
-  try { if (k === 'p') say(txt.replace(/[～！!]/g, '')); else sfx('tap', .6) || tones([880, 1320], .06, 'sine', .07, .05); } catch (e) { }
+  try { if (k === 'p') say(txt.replace(/[～！!]/g, ''), voiceOf(seat)); else sfx('tap', .6) || tones([880, 1320], .06, 'sine', .07, .05); } catch (e) { }
 }
 // ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
 const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
@@ -2537,7 +2553,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205141418';
+const BUILD_ID = '20261205143621';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3497,7 +3513,10 @@ export class Room {
       for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
       if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
-      this.changed(!!did);
+      // 喊牌聲音：每個人選的聲音傳給同桌，大家聽到這個人出牌、碰牌時都用他的聲音
+      let vcChanged = false;
+      if (typeof p.vc === 'string' && /^(f|m1|m2|dev)$/.test(p.vc) && s.vc !== p.vc) { s.vc = p.vc; vcChanged = true; }
+      this.changed(!!did || vcChanged);
     }
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
       const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
@@ -3671,7 +3690,7 @@ export class Room {
     const reveal = G.phase === 'result' || G.phase === 'over';
     const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
     const own = this.ownerKey();
-    const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null } }])).values()];
+    const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null, ...(x.vc ? { vc: x.vc } : {}) } }])).values()];
     const views = new Map();
     for (const s of this.socks.values()) {
       if (!s.key) continue;
