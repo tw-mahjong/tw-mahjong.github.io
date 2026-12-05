@@ -121,8 +121,19 @@ export class Room {
       this.owner = s.owner || ''; this.code = s.code || '';
       this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
       this.c.UI = { ...this.c.UI, ...(s.ui || {}) };
-      this.frames = s.fr || {};
+      this.frames = s.fr || {};   // 舊版存檔：重播紀錄整包放在 st 裡
+      if (s.frK && s.frN > 0) { const arr = await this.loadFrames(s.frK, s.frN); if (arr.length) this.frames[s.frK] = arr; this.frSaved = { k: s.frK, n: arr.length }; }
     }
+  }
+  // 重播紀錄一格一個 key（f:局:第幾格），每次只寫新增的那一格，不用每一步重寫整局
+  async loadFrames(k, n) {
+    const out = [];
+    for (let i = 0; i < n; i += 128) {
+      const keys = []; for (let j = i; j < Math.min(n, i + 128); j++) keys.push('f:' + k + ':' + j);
+      const got = await this.state.storage.get(keys);
+      for (const key of keys) { const v = got.get(key); if (typeof v !== 'string') return out; out.push(v); }
+    }
+    return out;
   }
   freshCtx(G) {
     return { G, MODE: 'host', myKey: 'srv', troom: this.fakeRoom(), room: null, busyUntil: 0, aiAt: 0, SPEED: 1, UI: { server: true, code: this.code, lid: '' } };
@@ -377,9 +388,19 @@ export class Room {
   }
   save() {
     const g = JSON.stringify(this.run(() => M.pack()));
-    const fr = {}; const ks = Object.keys(this.frames); const last = ks[ks.length - 1];
-    if (last) { const s = JSON.stringify(this.frames[last]); if (s.length < 1500000) fr[last] = this.frames[last]; }
-    this.state.storage.put('st', { sv: Date.now(), g, owner: this.owner, code: this.code, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' }, fr }).catch(() => { });
+    const ks = Object.keys(this.frames), last = ks[ks.length - 1], arr = last ? this.frames[last] : [];
+    const sv = this.frSaved || { k: '', n: 0 }, from = sv.k === last && sv.n <= arr.length ? sv.n : 0;
+    const add = {}; let cnt = 0;
+    const st = this.state.storage;
+    for (let i = from; i < arr.length; i++) {
+      add['f:' + last + ':' + i] = arr[i];
+      if (++cnt === 120) { st.put(add).catch(() => { }); for (const k in add) delete add[k]; cnt = 0; }
+    }
+    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' } };
+    st.put(add).catch(() => { });
+    // 換到新的一局：上一局存在伺服器上的重播格子清掉（記憶體裡仍保留最近 3 局）
+    if (sv.k && sv.k !== last && sv.n) for (let i = 0; i < sv.n; i += 128) { const d = []; for (let j = i; j < Math.min(sv.n, i + 128); j++) d.push('f:' + sv.k + ':' + j); st.delete(d).catch(() => { }); }
+    this.frSaved = { k: last || '', n: arr.length };
   }
   broadcast() {
     const G = this.c.G;
