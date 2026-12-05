@@ -12,10 +12,10 @@ async def main():
             await pg.add_init_script("window.__SRVTEST={key:'harness-test-key',uid:'au',name:'au'};")
             await pg.goto(f'http://127.0.0.1:{9800 + os.getpid() % 90}/?flat'); await pg.wait_for_timeout(1500)
             r = await pg.evaluate("""async () => { const { SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock } = __T.audio();
-              audioUnlock(); ['f','f2','m1','m2'].forEach(vpLoad); sfxLoad();
-              for (let i = 0; i < 50 && !(VPS.buf.f && VPS.buf.f2 && VPS.buf.m1 && VPS.buf.m2 && SFX.buf); i++) await new Promise(r => setTimeout(r, 100));
+              audioUnlock(); ['f','f2','m1','m2','m3','m4'].forEach(vpLoad); sfxLoad();
+              for (let i = 0; i < 50 && !(VPS.buf.f && VPS.buf.f2 && VPS.buf.m1 && VPS.buf.m2 && VPS.buf.m3 && VPS.buf.m4 && SFX.buf); i++) await new Promise(r => setTimeout(r, 100));
               const out = {};
-              for (const id of ['f','f2','m1','m2']) { const B = VPS.buf[id]; if (!B) { out[id] = 'notloaded'; continue; } const last = VP[id].off[VP[id].off.length-1]; out[id] = { dur: +B.duration.toFixed(2), lastEnd: +(last[0]+last[1]).toFixed(2), sr: B.sampleRate };
+              for (const id of ['f','f2','m1','m2','m3','m4']) { const B = VPS.buf[id]; if (!B) { out[id] = 'notloaded'; continue; } const last = VP[id].off[VP[id].off.length-1]; out[id] = { dur: +B.duration.toFixed(2), lastEnd: +(last[0]+last[1]).toFixed(2), sr: B.sampleRate };
                 // 檢查每段開頭是不是靜音（對齊沒有偏）
                 const d = B.getChannelData(0); let bad = 0; for (const [o, len] of VP[id].off) { const i0 = Math.floor(o * B.sampleRate); let pk = 0; for (let i = i0; i < i0 + B.sampleRate * .02; i++) pk = Math.max(pk, Math.abs(d[i] || 0)); if (pk > .15) bad++; } out[id].loudStart = bad; }
               out.sfx = SFX.buf ? { dur: +SFX.buf.duration.toFixed(2), names: Object.keys(SFX.off).length } : 'notloaded';
@@ -23,7 +23,7 @@ async def main():
               out.missing = ['碰','吃','槓','胡了','自摸','補花','流局','天聽','地聽','眼牌','擲骰定莊','八仙過海','七搶一','聲音開啟','快點啦','等我一下','好牌','又放槍了','運氣真好','我要胡了喔','不好意思','謝謝大家'].filter(x => VP_T.indexOf(x) < 0);
               return out; }""")
             print(json.dumps(r, ensure_ascii=False))
-            ok = all(isinstance(r[i], dict) and r[i]['lastEnd'] <= r[i]['dur'] and r[i]['loudStart'] <= 2 for i in ('f', 'f2', 'm1', 'm2')) and isinstance(r['sfx'], dict) and r['say'] and r['sfxPlay'] and not r['missing'] and not errs
+            ok = all(isinstance(r[i], dict) and r[i]['lastEnd'] <= r[i]['dur'] and r[i]['loudStart'] <= 2 for i in ('f', 'f2', 'm1', 'm2', 'm3', 'm4')) and isinstance(r['sfx'], dict) and r['say'] and r['sfxPlay'] and not r['missing'] and not errs
             print('結果：' + ('全部通過' if ok else '失敗'), errs)
             if not ok: sys.exit(1)
             await b.close()

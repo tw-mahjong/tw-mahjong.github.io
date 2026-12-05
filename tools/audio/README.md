@@ -16,3 +16,6 @@
 
 ## 音效（sfx.mp3）
 - `sfx.py`：用物理模型（衰減共振頻率＋濾波雜訊）算出打牌落桌、碰槓拍桌、牌碰牌、摸牌、亮牌、洗牌、骰子、胡牌鐘聲、輪到你、按鈕、道具（花、番茄、炸彈），每種幾個變化版本；輸出 `sfx.wav`＋`sfx_off.json`，再用 ffmpeg 轉成 64kbps mp3，位置貼到 `index.html` 的 `SFX.off`。
+
+## 志明、家豪（voice/zh-m3.mp3、zh-m4.mp3）
+- 同上 Kokoro-82M v1.1-zh，男聲 `zm_009`（志明）、`zm_014`（家豪），使用者從 6 個男聲試聽挑的；`build_voice.py k2 zh-m3`、`k3 zh-m4`。

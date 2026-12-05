@@ -306,7 +306,7 @@ export class Room {
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
       // 喊牌聲音：每個人選的聲音傳給同桌，大家聽到這個人出牌、碰牌時都用他的聲音
       let vcChanged = false;
-      if (typeof p.vc === 'string' && /^(f|f2|m1|m2|d1|d2|dev)$/.test(p.vc) && s.vc !== p.vc) { s.vc = p.vc; vcChanged = true; }
+      if (typeof p.vc === 'string' && /^(f|f2|m1|m2|m3|m4|d1|d2|dev)$/.test(p.vc) && s.vc !== p.vc) { s.vc = p.vc; vcChanged = true; }
       this.changed(!!did || vcChanged);
     }
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
