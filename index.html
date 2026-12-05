@@ -671,6 +671,10 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .ltitle h1{margin:0;font:900 86px/1.05 "Noto Serif TC",serif;letter-spacing:.06em;background:linear-gradient(#fff6d4 10%,#ffd66b 45%,#e3a12a 60%,#fff0b8 85%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-stroke:2px #5a2a06;filter:drop-shadow(0 5px 0 #3a1a04) drop-shadow(0 12px 18px rgba(0,0,0,.45))}
 .ltitle p{margin:6px 0 0;color:#f3dca0;font:700 16px/1 "Noto Sans TC",sans-serif;letter-spacing:.55em;opacity:.85}
 .lwarn{margin:0;text-align:center;color:#ffd0c8;font-weight:700;z-index:2}
+.lgate2{color:#ffe7a8;font-size:20px;max-width:900px;margin:0 auto}
+.memw .mlist{max-height:330px;overflow:auto;margin-top:8px}.mrow{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.12)}
+.mrow b{flex:1;font-size:19px;text-align:left}.mpic{width:38px;height:38px;border-radius:50%;overflow:hidden;background:#444;flex:none}.mpic img{width:100%;height:100%;object-fit:cover}
+.mst{font-style:normal;font-size:15px;padding:2px 8px;border-radius:10px;background:#555}.mst.pend{background:#b8860b}.mst.ok{background:#2e7d32}.mst.no{background:#8b2b2b}
 .lcards{width:100%;max-width:1140px;display:grid;grid-template-columns:repeat(3,1fr);gap:28px;z-index:2}
 .lcard{position:relative;height:236px;border-radius:22px;padding:18px 22px 20px;display:flex;flex-direction:column;align-items:center;text-align:center;color:#fff;box-shadow:0 0 0 3px rgba(255,236,180,.55),0 14px 28px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.25)}
 .lcard.solo{background:linear-gradient(160deg,#2e8b57,#145c35)}
@@ -1523,7 +1527,7 @@ function srvRoom(code, createCfg) {
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
       else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'idle') { api.paused = m.p || 'game'; if (api.onIdle) try { api.onIdle(api.paused); } catch (x) { } }   // 太久沒人動作：伺服器暫停連線，等玩家按「回到房間」
-      else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended'; if (api.onErr) api.onErr(m.e); }
+      else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended' || m.e === 'pending' || m.e === 'denied'; if (api.onErr) api.onErr(m.e); }
     };
     ws.onclose = () => { if (me !== ws) return; clearInterval(api.hb); list = []; fire(); if (!api.paused) retry(); };
     ws.onerror = () => { };
@@ -1746,6 +1750,7 @@ async function enterSrvRoom(code, asHost) {
     if (e === 'auth') { await leaveRoom(); lsSet('mj_tok', null); LINE.ok = false; return lineGate(); }
     if (e === 'code') { await leaveRoom(); return showHome('房號格式不對。'); }
     if (e === 'ended') { await leaveRoom(); lsSet(ROOM_KEY, null); return showHome(`房號 ${code} 這一將已經打完了。要再打請建立新的房間。`); }
+    if (e === 'pending' || e === 'denied') { await leaveRoom(); lsSet(ROOM_KEY, null); showHome(); return memGate(); }
   };
   troom.onIdle = async p => {
     const r = troom;
@@ -2518,18 +2523,20 @@ function showHome(msg = '') {
   </div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
+  ${UI.gate ? `<p class="lwarn lgate2">${UI.gate === 'pend' ? '已經用 LINE 通知房主，等房主同意後就能開房、進房（這個畫面會自動更新）。等待時可以先玩單機。' : '房主沒有同意這個 LINE 帳號加入線上牌局。單機仍然可以玩。'}</p>` : ''}
   <div class="lcards">
     <div class="lcard solo"><div class="lic">${tileHTML(0)}${tileHTML(9)}${tileHTML(18)}</div><h2>單機練習</h2><p>你 vs 三家電腦</p>
       ${canResume ? '<div class="ljoin"><button class="lbtn gold" style="flex:1" data-act="resume">繼續上局</button><button class="lbtn ghost" data-act="solo">新局</button></div>' : '<button class="lbtn gold" data-act="solo">開始遊戲</button>'}</div>
     <div class="lcard create"><div class="lic big">開</div><h2>創建房間</h2><p>開一桌，把房號傳給朋友</p>
-      <button class="lbtn gold" data-act="create" ${room ? '' : 'disabled'}>創建房間</button></div>
+      <button class="lbtn gold" data-act="create" ${room && !UI.gate ? '' : 'disabled'}>創建房間</button></div>
     <div class="lcard join"><div class="lic big">入</div><h2>加入房間</h2><p>輸入朋友給你的房號</p>
-      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 位數房號"><button class="lbtn gold" data-act="join" ${room ? '' : 'disabled'}>加入</button></div></div>
+      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 位數房號"><button class="lbtn gold" data-act="join" ${room && !UI.gate ? '' : 'disabled'}>加入</button></div></div>
   </div>
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
     <button class="lsm" data-act="looks">外觀設定</button>
     <button class="lsm" data-act="stats">戰績排行</button>
+    ${UI.isOwner ? '<button class="lsm" data-act="members">好友審核</button>' : ''}
     ${SRV.on && !isStandalone() ? `<button class="lsm" data-act="a2hs">加到主畫面</button>` : ''}
     <button class="lsm" data-act="replays">歷史紀錄</button>
   </div>
@@ -3272,7 +3279,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205010723';
+const BUILD_ID = '20261205015213';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3309,6 +3316,7 @@ function boot() {
     if (act === 'help') return showModal(HELP(), ['知道了']);
     if (act === 'looks') return lookSettings();
     if (act === 'stats') return statsShow();
+    if (act === 'members') return membersShow();
     if (act === 'a2hs') { if (inLineApp()) return a2hsOpen(); a2hsManifest(true); return a2hsGuide(); }
     if (act === 'sharecode' && G) {
       const link = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : location.origin + location.pathname, txt = `來打麻將！房號 ${G.code}\n${link}`;
@@ -3331,6 +3339,7 @@ function boot() {
       if (i === 1 && /^\d{6}$/.test(v)) { await pairPublish(v); toastShow(-1, '已送出', '回到主畫面的麻將遊戲看看'); }
       return;
     }
+    if ((act === 'join' || act === 'create') && UI.gate) return;
     if (act === 'join') { const code = ($('code').value || '').trim(); if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
     if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); return showHome(); }
     if (UI.setup) {
@@ -3480,18 +3489,59 @@ async function afterLogin() {
       if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
       const rep = new URLSearchParams(location.search).get('rep');   // 朋友分享的重播連結
       if (rep && /^[A-Za-z0-9]{6,16}$/.test(rep)) { openShared(rep); return; }
-      const saved = lsGet(ROOM_KEY, null);
-      if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
-      try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
-        const t = window.__SRVTEST, o = await srvPost('/mine', t ? { test: t.key, uid: t.uid } : { session: srvSession() });
-        if (o && o.ok && CODE_RE.test(o.code || '') && now() - o.t < 6 * 3600e3 && MODE === 'home') enterRoom(o.code, false);
-      } catch (e) { }
-      return;
+      if (!(await memGate())) return;   // 好友名單：房主還沒同意就停在大廳等（同意後自動繼續）
+      autoRejoin(); return;
     }
     // claude.ai 裡沒有雲端連線：只能單機
     room = null;
     if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
   }
+}
+// 重新打開遊戲：回到還沒打完的那一桌
+async function autoRejoin() {
+  const saved = lsGet(ROOM_KEY, null);
+  if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
+  try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
+    const t = window.__SRVTEST, o = await srvPost('/mine', t ? { test: t.key, uid: t.uid } : { session: srvSession() });
+    if (o && o.ok && CODE_RE.test(o.code || '') && now() - o.t < 6 * 3600e3 && MODE === 'home') enterRoom(o.code, false);
+  } catch (e) { }
+}
+/* ---------- 好友名單：陌生人要等房主在 LINE 按同意 ---------- */
+const meBody = () => { const t = window.__SRVTEST; return { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) }; };
+async function memGate() {
+  let o = null;
+  try { o = await srvPost('/me', meBody()); } catch (e) { }
+  if (!o || !o.ok) { UI.gate = ''; return true; }   // 問不到（網路、伺服器）就不擋，進房時伺服器還會再檢查
+  UI.isOwner = !!o.owner;
+  const was = UI.gate;
+  UI.gate = o.st === 'pend' || o.st === 'no' ? o.st : '';
+  if (UI.gate) {
+    if (MODE === 'home' && !UI.replay && $('modal').className !== 'open') { $('screen')._h = ''; showHome(); }
+    clearTimeout(UI.gateT); if (UI.gate === 'pend') UI.gateT = setTimeout(async () => { if (await memGate()) { if (MODE === 'home') { $('screen')._h = ''; showHome(); } } }, 5000);
+    return false;
+  }
+  if ((was || UI.isOwner) && MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); if (was) toastShow(-1, '房主已同意', '可以開始玩了'); }
+  return true;
+}
+async function membersShow() {
+  showModal('<h2>好友審核</h2><p class="sub">讀取中…</p>', ['關閉']);
+  let list = [];
+  try { const o = await srvPost('/members', { ...meBody(), op: 'list' }); if (!o || !o.ok) throw 0; list = o.list || []; }
+  catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到名單（LINE 通知還沒設定好，或網路有問題）。'; return; }
+  const ST = { pend: '等待同意', ok: '已同意', no: '已拒絕' };
+  const row = x => `<div class="mrow"><span class="mpic">${picOk(x.p) ? `<img src="${esc(x.p)}" alt="" referrerpolicy="no-referrer">` : ''}</span><b>${esc(x.n || 'LINE 玩家')}</b><i class="mst ${x.s}">${ST[x.s] || ''}</i>
+    ${x.s !== 'ok' ? `<button class="wbtn" data-mem="ok" data-u="${esc(x.u)}">同意</button>` : ''}${x.s === 'pend' ? `<button class="wbtn" data-mem="no" data-u="${esc(x.u)}">拒絕</button>` : ''}${x.s === 'ok' ? `<button class="wbtn" data-mem="no" data-u="${esc(x.u)}">移除</button>` : ''}</div>`;
+  const order = { pend: 0, ok: 1, no: 2 };
+  list.sort((a, b) => order[a.s] - order[b.s] || b.t - a.t);
+  $('card').innerHTML = `<div class="memw"><h2>好友審核</h2><p class="sub">陌生人用 LINE 登入後，會傳到你的 LINE 問你要不要同意；也可以在這裡直接處理。被移除的人就不能再開房、進房。</p>
+    <div class="mlist">${list.length ? list.map(row).join('') : '<p class="sub">名單是空的。</p>'}</div></div><div class="btns"><button type="button" data-mclose="1">關閉</button></div>`;
+  $('card').onclick = async e => {
+    if (e.target.closest('[data-mclose]')) { $('modal').className = ''; $('card').onclick = null; return; }
+    const b = e.target.closest('[data-mem]'); if (!b) return;
+    b.disabled = true;
+    try { await srvPost('/members', { ...meBody(), op: 'set', who: b.dataset.u, st: b.dataset.mem }); } catch (x) { }
+    membersShow();
+  };
 }
 
 if (!HEADLESS) {   // 不要連點兩下放大、不要兩指縮放（打牌常常快速連點）

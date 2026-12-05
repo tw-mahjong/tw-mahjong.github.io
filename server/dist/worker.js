@@ -712,7 +712,7 @@ function srvRoom(code, createCfg) {
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
       else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'idle') { api.paused = m.p || 'game'; if (api.onIdle) try { api.onIdle(api.paused); } catch (x) { } }   // 太久沒人動作：伺服器暫停連線，等玩家按「回到房間」
-      else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended'; if (api.onErr) api.onErr(m.e); }
+      else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended' || m.e === 'pending' || m.e === 'denied'; if (api.onErr) api.onErr(m.e); }
     };
     ws.onclose = () => { if (me !== ws) return; clearInterval(api.hb); list = []; fire(); if (!api.paused) retry(); };
     ws.onerror = () => { };
@@ -935,6 +935,7 @@ async function enterSrvRoom(code, asHost) {
     if (e === 'auth') { await leaveRoom(); lsSet('mj_tok', null); LINE.ok = false; return lineGate(); }
     if (e === 'code') { await leaveRoom(); return showHome('房號格式不對。'); }
     if (e === 'ended') { await leaveRoom(); lsSet(ROOM_KEY, null); return showHome(`房號 ${code} 這一將已經打完了。要再打請建立新的房間。`); }
+    if (e === 'pending' || e === 'denied') { await leaveRoom(); lsSet(ROOM_KEY, null); showHome(); return memGate(); }
   };
   troom.onIdle = async p => {
     const r = troom;
@@ -1707,18 +1708,20 @@ function showHome(msg = '') {
   </div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
+  ${UI.gate ? `<p class="lwarn lgate2">${UI.gate === 'pend' ? '已經用 LINE 通知房主，等房主同意後就能開房、進房（這個畫面會自動更新）。等待時可以先玩單機。' : '房主沒有同意這個 LINE 帳號加入線上牌局。單機仍然可以玩。'}</p>` : ''}
   <div class="lcards">
     <div class="lcard solo"><div class="lic">${tileHTML(0)}${tileHTML(9)}${tileHTML(18)}</div><h2>單機練習</h2><p>你 vs 三家電腦</p>
       ${canResume ? '<div class="ljoin"><button class="lbtn gold" style="flex:1" data-act="resume">繼續上局</button><button class="lbtn ghost" data-act="solo">新局</button></div>' : '<button class="lbtn gold" data-act="solo">開始遊戲</button>'}</div>
     <div class="lcard create"><div class="lic big">開</div><h2>創建房間</h2><p>開一桌，把房號傳給朋友</p>
-      <button class="lbtn gold" data-act="create" ${room ? '' : 'disabled'}>創建房間</button></div>
+      <button class="lbtn gold" data-act="create" ${room && !UI.gate ? '' : 'disabled'}>創建房間</button></div>
     <div class="lcard join"><div class="lic big">入</div><h2>加入房間</h2><p>輸入朋友給你的房號</p>
-      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 位數房號"><button class="lbtn gold" data-act="join" ${room ? '' : 'disabled'}>加入</button></div></div>
+      <div class="ljoin"><input id="code" inputmode="numeric" maxlength="6" placeholder="6 位數房號"><button class="lbtn gold" data-act="join" ${room && !UI.gate ? '' : 'disabled'}>加入</button></div></div>
   </div>
   <div class="lbar">
     <button class="lsm" data-act="help">玩法說明</button>
     <button class="lsm" data-act="looks">外觀設定</button>
     <button class="lsm" data-act="stats">戰績排行</button>
+    ${UI.isOwner ? '<button class="lsm" data-act="members">好友審核</button>' : ''}
     ${SRV.on && !isStandalone() ? `<button class="lsm" data-act="a2hs">加到主畫面</button>` : ''}
     <button class="lsm" data-act="replays">歷史紀錄</button>
   </div>
@@ -2461,7 +2464,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205010723';
+const BUILD_ID = '20261205015213';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2498,6 +2501,7 @@ function boot() {
     if (act === 'help') return showModal(HELP(), ['知道了']);
     if (act === 'looks') return lookSettings();
     if (act === 'stats') return statsShow();
+    if (act === 'members') return membersShow();
     if (act === 'a2hs') { if (inLineApp()) return a2hsOpen(); a2hsManifest(true); return a2hsGuide(); }
     if (act === 'sharecode' && G) {
       const link = !window.claude && LIFF_ID ? `https://liff.line.me/${LIFF_ID}` : location.origin + location.pathname, txt = `來打麻將！房號 ${G.code}\n${link}`;
@@ -2520,6 +2524,7 @@ function boot() {
       if (i === 1 && /^\d{6}$/.test(v)) { await pairPublish(v); toastShow(-1, '已送出', '回到主畫面的麻將遊戲看看'); }
       return;
     }
+    if ((act === 'join' || act === 'create') && UI.gate) return;
     if (act === 'join') { const code = ($('code').value || '').trim(); if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
     if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); return showHome(); }
     if (UI.setup) {
@@ -2669,18 +2674,59 @@ async function afterLogin() {
       if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
       const rep = new URLSearchParams(location.search).get('rep');   // 朋友分享的重播連結
       if (rep && /^[A-Za-z0-9]{6,16}$/.test(rep)) { openShared(rep); return; }
-      const saved = lsGet(ROOM_KEY, null);
-      if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
-      try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
-        const t = window.__SRVTEST, o = await srvPost('/mine', t ? { test: t.key, uid: t.uid } : { session: srvSession() });
-        if (o && o.ok && CODE_RE.test(o.code || '') && now() - o.t < 6 * 3600e3 && MODE === 'home') enterRoom(o.code, false);
-      } catch (e) { }
-      return;
+      if (!(await memGate())) return;   // 好友名單：房主還沒同意就停在大廳等（同意後自動繼續）
+      autoRejoin(); return;
     }
     // claude.ai 裡沒有雲端連線：只能單機
     room = null;
     if (MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); }
   }
+}
+// 重新打開遊戲：回到還沒打完的那一桌
+async function autoRejoin() {
+  const saved = lsGet(ROOM_KEY, null);
+  if (saved && CODE_RE.test(saved.code) && now() - saved.t < 6 * 3600e3 && MODE === 'home') { enterRoom(saved.code, false); return; }
+  try {   // 換了手機或瀏覽器：問伺服器我還有沒有沒打完的那一桌
+    const t = window.__SRVTEST, o = await srvPost('/mine', t ? { test: t.key, uid: t.uid } : { session: srvSession() });
+    if (o && o.ok && CODE_RE.test(o.code || '') && now() - o.t < 6 * 3600e3 && MODE === 'home') enterRoom(o.code, false);
+  } catch (e) { }
+}
+/* ---------- 好友名單：陌生人要等房主在 LINE 按同意 ---------- */
+const meBody = () => { const t = window.__SRVTEST; return { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) }; };
+async function memGate() {
+  let o = null;
+  try { o = await srvPost('/me', meBody()); } catch (e) { }
+  if (!o || !o.ok) { UI.gate = ''; return true; }   // 問不到（網路、伺服器）就不擋，進房時伺服器還會再檢查
+  UI.isOwner = !!o.owner;
+  const was = UI.gate;
+  UI.gate = o.st === 'pend' || o.st === 'no' ? o.st : '';
+  if (UI.gate) {
+    if (MODE === 'home' && !UI.replay && $('modal').className !== 'open') { $('screen')._h = ''; showHome(); }
+    clearTimeout(UI.gateT); if (UI.gate === 'pend') UI.gateT = setTimeout(async () => { if (await memGate()) { if (MODE === 'home') { $('screen')._h = ''; showHome(); } } }, 5000);
+    return false;
+  }
+  if ((was || UI.isOwner) && MODE === 'home' && !UI.replay) { $('screen')._h = ''; showHome(); if (was) toastShow(-1, '房主已同意', '可以開始玩了'); }
+  return true;
+}
+async function membersShow() {
+  showModal('<h2>好友審核</h2><p class="sub">讀取中…</p>', ['關閉']);
+  let list = [];
+  try { const o = await srvPost('/members', { ...meBody(), op: 'list' }); if (!o || !o.ok) throw 0; list = o.list || []; }
+  catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到名單（LINE 通知還沒設定好，或網路有問題）。'; return; }
+  const ST = { pend: '等待同意', ok: '已同意', no: '已拒絕' };
+  const row = x => `<div class="mrow"><span class="mpic">${picOk(x.p) ? `<img src="${esc(x.p)}" alt="" referrerpolicy="no-referrer">` : ''}</span><b>${esc(x.n || 'LINE 玩家')}</b><i class="mst ${x.s}">${ST[x.s] || ''}</i>
+    ${x.s !== 'ok' ? `<button class="wbtn" data-mem="ok" data-u="${esc(x.u)}">同意</button>` : ''}${x.s === 'pend' ? `<button class="wbtn" data-mem="no" data-u="${esc(x.u)}">拒絕</button>` : ''}${x.s === 'ok' ? `<button class="wbtn" data-mem="no" data-u="${esc(x.u)}">移除</button>` : ''}</div>`;
+  const order = { pend: 0, ok: 1, no: 2 };
+  list.sort((a, b) => order[a.s] - order[b.s] || b.t - a.t);
+  $('card').innerHTML = `<div class="memw"><h2>好友審核</h2><p class="sub">陌生人用 LINE 登入後，會傳到你的 LINE 問你要不要同意；也可以在這裡直接處理。被移除的人就不能再開房、進房。</p>
+    <div class="mlist">${list.length ? list.map(row).join('') : '<p class="sub">名單是空的。</p>'}</div></div><div class="btns"><button type="button" data-mclose="1">關閉</button></div>`;
+  $('card').onclick = async e => {
+    if (e.target.closest('[data-mclose]')) { $('modal').className = ''; $('card').onclick = null; return; }
+    const b = e.target.closest('[data-mem]'); if (!b) return;
+    b.disabled = true;
+    try { await srvPost('/members', { ...meBody(), op: 'set', who: b.dataset.u, st: b.dataset.mem }); } catch (x) { }
+    membersShow();
+  };
 }
 
 if (!HEADLESS) {   // 不要連點兩下放大、不要兩指縮放（打牌常常快速連點）
@@ -3112,6 +3158,46 @@ async function readSession(env, tok) {
   if (!safeEq(sig, await hmac(await sessionKey(env), body))) return null;
   try { const o = JSON.parse(unb64u(body)); if (!o.u || !(o.e > Date.now())) return null; return { uid: o.u, name: o.n, pic: o.p }; } catch (e) { return null; }
 }
+/* ---------- 好友名單：陌生人登入時用 LINE 官方帳號通知房主，房主在 LINE 按同意／拒絕 ---------- */
+// 啟用條件：Cloudflare 設好 LINE_BOT_TOKEN、LINE_BOT_SECRET，而且已經知道房主是誰（OWNER_UID 或第一個加官方帳號好友的人）。
+// 沒設好之前一律開放，跟以前一樣。
+const botOn = env => !!(env.LINE_BOT_TOKEN && env.LINE_BOT_SECRET);
+const LINE_API = env => env.LINE_API || 'https://api.line.me';
+const memStub = env => env.ROOM.get(env.ROOM.idFromName('members'));
+async function memCall(env, body) {
+  const r = await memStub(env).fetch('https://do/mem', { method: 'POST', body: JSON.stringify(body) });
+  return r.json();
+}
+// 這個帳號能不能玩：ok 可以／pend 等房主同意／no 房主拒絕／open 沒啟用名單
+async function memberCheck(env, prof) {
+  if (!botOn(env) || !prof) return { st: 'open', owner: false };
+  try { return await memCall(env, { op: 'check', uid: prof.uid, n: prof.name || '', p: prof.pic || '' }); }
+  catch (e) { return { st: 'open', owner: false }; }   // 名單服務出錯時不擋人（寧可放行，也不要讓大家都進不來）
+}
+async function linePost(env, path, body) {
+  try {
+    const r = await fetch(LINE_API(env) + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.LINE_BOT_TOKEN }, body: JSON.stringify(body) });
+    return r.ok;
+  } catch (e) { return false; }
+}
+async function lineSigOk(env, body, sig) {
+  if (!sig || !env.LINE_BOT_SECRET) return false;
+  const k = await crypto.subtle.importKey('raw', enc8.encode(env.LINE_BOT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc8.encode(body)))));
+  return safeEq(mac, sig);
+}
+const clip = (s, n) => [...String(s || '')].slice(0, n).join('');
+function askMsg(uid, name, pic) {
+  const nm = clip(name || 'LINE 玩家', 20);
+  const t = { type: 'buttons', title: '麻將：有新朋友想加入', text: clip(`${nm} 用 LINE 登入了麻將，要讓他一起玩嗎？`, 60),
+    actions: [
+      { type: 'postback', label: '同意', data: 'mj=ok&u=' + uid, displayText: '同意 ' + nm },
+      { type: 'postback', label: '拒絕', data: 'mj=no&u=' + uid, displayText: '拒絕 ' + nm }
+    ] };
+  if (/^https:\/\//.test(pic || '')) { t.thumbnailImageUrl = pic; t.imageAspectRatio = 'square'; t.imageSize = 'cover'; }
+  return { type: 'template', altText: nm + ' 想加入麻將，請打開 LINE 回覆同意或拒絕', template: t };
+}
+
 // 向 LINE 確認登入（ID token 必須是我們這個 LINE 頻道發的、而且還沒過期）
 async function verifyLine(idToken) {
   if (typeof idToken !== 'string' || idToken.length > 4000) return null;
@@ -3261,6 +3347,7 @@ export class Room {
       }
       return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
     }
+    if (url.pathname === '/mem') return this.memReq(req);   // 好友名單（只在名為 members 的那一個實例裡用）
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
       let m = await this.state.storage.get('mine'); if (m && !(m.t >= RESET_AT)) m = null; return json({ ok: !!m, code: m && m.code, t: m && m.t });
@@ -3334,6 +3421,9 @@ export class Room {
     if (s.key) return;
     let prof = testIdentity(this.env, m) || await readSession(this.env, m.session);
     if (!prof) { this.send(s, { t: 'err', e: 'auth' }); try { s.ws.close(4003, 'auth'); } catch (e) { } return; }
+    // 好友名單：房主還沒同意的人不能開房、不能進房
+    const mc = await memberCheck(this.env, prof);
+    if (mc.st === 'pend' || mc.st === 'no') { this.send(s, { t: 'err', e: mc.st === 'no' ? 'denied' : 'pending' }); try { s.ws.close(4006, 'member'); } catch (e) { } return; }
     const code = String(m.room || '');
     if (!M.CODE_RE.test(code)) { this.send(s, { t: 'err', e: 'code' }); return; }
     if (m.create) {
@@ -3494,6 +3584,53 @@ export class Room {
       try { s.ws.send(v); } catch (e) { }
     }
   }
+  /* ---------- 好友名單 ---------- */
+  async memReq(req) {
+    const b = await req.json(), st = this.state.storage, env = this.env;
+    // 放在記憶體裡共用：同時來的兩個請求看到的是同一份名單（不會同一個人通知兩次）
+    if (!this.memC) this.memC = { mem: await st.get('mem'), meta: (await st.get('meta')) || {} };
+    let { mem, meta } = this.memC;
+    const ownerOf = () => env.OWNER_UID ? (env.OWNER_UID[0] === 'L' || env.OWNER_UID[0] === 'T' ? env.OWNER_UID : 'L' + env.OWNER_UID) : meta.owner || '';
+    if (!mem) {   // 第一次啟用：打過牌、有戰績的人全部先放進名單，不用再問
+      mem = {};
+      try { const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json(); for (const x of o.list || []) if (x.uid) mem[x.uid] = { s: 'ok', n: x.n || '', p: x.p || '', t: Date.now(), by: 'auto' }; } catch (e) { }
+      this.memC.mem = mem; await st.put('mem', mem);
+    }
+    const save = () => st.put({ mem, meta });
+    const owner = ownerOf();
+    if (b.op === 'owner') {   // 有人加官方帳號好友：還沒有房主就把他設成房主
+      if (owner) return json({ ok: true, owner, set: false });
+      meta.owner = b.uid; mem[b.uid] = { ...(mem[b.uid] || {}), s: 'ok', t: Date.now(), by: 'owner' }; await save();
+      return json({ ok: true, owner: b.uid, set: true });
+    }
+    if (b.op === 'check') {
+      if (!owner) return json({ st: 'open', owner: false });   // 還沒設定房主：先不擋人
+      if (b.uid === owner) { if (!mem[b.uid] || mem[b.uid].s !== 'ok' || (b.n && mem[b.uid].n !== b.n)) { mem[b.uid] = { ...(mem[b.uid] || {}), s: 'ok', n: b.n || '', p: b.p || '', t: Date.now() }; await save(); } return json({ st: 'ok', owner: true }); }
+      let e = mem[b.uid];
+      if (e && (b.n && e.n !== b.n || b.p && e.p !== b.p)) { e.n = b.n || e.n; e.p = b.p || e.p; await save(); }
+      if (e) return json({ st: e.s, owner: false });
+      // 新面孔：記成等待中，通知房主（同一個人只通知一次；一天最多通知 30 個人，避免被灌爆免費額度）
+      e = mem[b.uid] = { s: 'pend', n: b.n || '', p: b.p || '', t: Date.now() };
+      const day = new Date().toISOString().slice(0, 10);
+      if (meta.day !== day) { meta.day = day; meta.sent = 0; }
+      const go = meta.sent < 30; if (go) meta.sent++;
+      await save();
+      if (go) { e.told = await linePost(env, '/v2/bot/message/push', { to: owner.slice(1), messages: [askMsg(b.uid, b.n, b.p)] }); await save(); }
+      return json({ st: 'pend', owner: false });
+    }
+    if (b.op === 'set') {   // 房主同意／拒絕／移除
+      if (!owner || b.by !== owner || b.uid === owner || !['ok', 'no', 'del'].includes(b.st)) return json({ ok: false });
+      const e = mem[b.uid]; if (!e) return json({ ok: false });
+      if (b.st === 'del') delete mem[b.uid]; else { e.s = b.st; e.t = Date.now(); }
+      await save();
+      return json({ ok: true, n: e.n });
+    }
+    if (b.op === 'list') {
+      if (!owner || b.by !== owner) return json({ ok: false });
+      return json({ ok: true, list: Object.entries(mem).filter(([u]) => u !== owner).map(([u, e]) => ({ u, s: e.s, n: e.n, p: e.p, t: e.t })).sort((a, z) => z.t - a.t) });
+    }
+    return json({ ok: false });
+  }
   /* ---------- 主畫面捷徑配對 ---------- */
   async pairReq(req, url) {
     if (req.method === 'POST') {
@@ -3532,6 +3669,43 @@ export default {
         else if (b.session) prof = await readSession(env, b.session);
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
         return cors(env, req, json({ ok: true, session: await makeSession(env, prof), uid: prof.uid, name: prof.name, pic: prof.pic }));
+      }
+      if (url.pathname === '/me' && req.method === 'POST') {   // 我能不能玩、我是不是房主（陌生人第一次問的時候會通知房主）
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const mc = await memberCheck(env, prof);
+        return cors(env, req, json({ ok: true, st: mc.st, owner: !!mc.owner }));
+      }
+      if (url.pathname === '/members' && req.method === 'POST') {   // 房主在遊戲裡看名單、同意／拒絕／移除
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        if (!botOn(env)) return cors(env, req, json({ ok: false, e: 'off' }));
+        const op = b.op === 'set' ? 'set' : 'list';
+        return cors(env, req, json(await memCall(env, { op, by: prof.uid, uid: String(b.who || ''), st: b.st })));   // who＝要審核的人（uid 欄位在測試身分裡代表登入的人）
+      }
+      if (url.pathname === '/line/webhook' && req.method === 'POST') {   // LINE 官方帳號：房主按的同意／拒絕、加好友
+        const body = await req.text();
+        if (!botOn(env) || !(await lineSigOk(env, body, req.headers.get('x-line-signature')))) return new Response('bad signature', { status: 401 });
+        let o; try { o = JSON.parse(body); } catch (e) { return new Response('ok'); }
+        for (const ev of o.events || []) {
+          const uid = ev.source && ev.source.userId ? 'L' + ev.source.userId : '';
+          if (!uid) continue;
+          const reply = text => ev.replyToken ? linePost(env, '/v2/bot/message/reply', { replyToken: ev.replyToken, messages: [{ type: 'text', text }] }) : null;
+          if (ev.type === 'follow') {
+            const r = await memCall(env, { op: 'owner', uid });
+            await reply(r.set ? '已經把你設定為麻將的房主。以後有新朋友用 LINE 登入麻將，會在這裡問你要不要同意。' : r.owner === uid ? '你是麻將的房主，有新朋友登入時會在這裡通知你。' : '這是台灣十六張麻將的通知帳號。');
+          } else if (ev.type === 'postback' && ev.postback && typeof ev.postback.data === 'string') {
+            const q = new URLSearchParams(ev.postback.data), a = q.get('mj'), who = q.get('u') || '';
+            if (a !== 'ok' && a !== 'no') continue;
+            const r = await memCall(env, { op: 'set', by: uid, uid: who, st: a });
+            await reply(r.ok ? (a === 'ok' ? `已同意 ${r.n || '這位朋友'}，他現在可以玩了。` : `已拒絕 ${r.n || '這位朋友'}。`) : '這個操作沒有成功（只有房主可以審核）。');
+          }
+        }
+        return new Response('ok');
       }
       if (url.pathname === '/mine' && req.method === 'POST') {
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });

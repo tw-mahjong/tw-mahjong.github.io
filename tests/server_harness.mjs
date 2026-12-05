@@ -56,6 +56,9 @@ const storeFor = id => {
 };
 const insts = new Map();
 const env = { SESSION_KEY: process.env.NO_SKEY ? undefined : 'harness-session-key', TEST_KEY: 'harness-test-key', ALLOW_ORIGINS: ORIGIN, STALE_MS: String(20000 * FAST), IDLE_LOBBY_MS: process.env.IDLE_LOBBY_MS, IDLE_GAME_MS: process.env.IDLE_GAME_MS };
+// 好友名單測試：設定假的 LINE 官方帳號金鑰，LINE 的 API 改送到本機（記錄下來給測試檢查）
+if (process.env.BOT) { env.LINE_BOT_TOKEN = 'harness-bot-token'; env.LINE_BOT_SECRET = 'harness-bot-secret'; env.LINE_API = ORIGIN + '/__lineapi'; if (process.env.OWNER_UID) env.OWNER_UID = process.env.OWNER_UID; }
+const lineLog = [];
 env.ROOM = {
   idFromName: n => n,
   get: id => ({ fetch: (req, init) => inst(id).fetch(req instanceof Request ? req : new Request(req, init)) })
@@ -126,6 +129,17 @@ const server = http.createServer(async (req, res) => {
       const r = insts.get('room:' + u.searchParams.get('room')); let live = 0;
       if (r) for (const x of r.socks.values()) if (x.key === u.searchParams.get('uid') && !x.ws.muted) live++;
       res.end(String(live)); return;
+    }
+    if (u.pathname.startsWith('/__lineapi/')) {   // 假的 LINE API：記下推播／回覆內容
+      const body = JSON.parse((await readBody(req)).toString() || '{}');
+      lineLog.push({ path: u.pathname.slice('/__lineapi'.length), auth: req.headers.authorization || '', body });
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return;
+    }
+    if (u.pathname === '/__linelog') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(lineLog)); return; }
+    if (u.pathname === '/__do') {   // 測試用：直接呼叫某個 Durable Object（例如先放戰績）
+      const body = req.method === 'POST' ? await readBody(req) : undefined;
+      const r = await inst(u.searchParams.get('name')).fetch(new Request('https://do' + u.searchParams.get('path'), { method: req.method, body }));
+      res.writeHead(r.status, { 'content-type': 'application/json' }); res.end(Buffer.from(await r.arrayBuffer())); return;
     }
     if (u.pathname === '/__restart') { restart('room:' + u.searchParams.get('room')); res.end('ok'); return; }
     if (u.pathname === '/__wall') {   // 測試用：伺服器上真正的牌牆順序（只有本機模擬有）
