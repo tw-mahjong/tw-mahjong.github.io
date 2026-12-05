@@ -124,6 +124,13 @@ const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, ORIGIN);
     if (u.pathname === '/' || u.pathname === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(testPage()); return; }
+    // 網站上的靜態檔（語音、音效、牌面圖），跟 GitHub Pages 一樣直接給
+    const ST = { '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.png': 'image/png' };
+    const ext = path.extname(u.pathname);
+    if (ST[ext] && /^\/[\w\-\/.]+$/.test(u.pathname) && !u.pathname.includes('..')) {
+      const f = path.join(HERE, '..', u.pathname);
+      if (fs.existsSync(f)) { res.writeHead(200, { 'content-type': ST[ext] }); res.end(fs.readFileSync(f)); return; }
+    }
     if (u.pathname === '/__mute') {   // 測試用：讓某位玩家的連線變成「看起來還連著、其實收發都不通」（手機切背景、換網路常見）
       const r = insts.get('room:' + u.searchParams.get('room')); let n = 0;
       if (r) for (const x of r.socks.values()) if (x.key === u.searchParams.get('uid')) { x.ws.muted = true; x.ws.peer.muted = true; n++; }

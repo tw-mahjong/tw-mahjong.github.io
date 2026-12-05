@@ -594,6 +594,7 @@ function answer(a) {
   const s = mySeat(); if (w.ans[s] || myAns[w.id]) return;
   if (!validAns(w, s, a)) return;
   UI.sel = -1;
+  buzz(a.type === 'discard' ? 12 : a.type === 'pass' ? 8 : 25);
   if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); else optClaim(s, a, w); render(); return; }
   w.ans[s] = a; commit(); hostTick();
 }
@@ -789,7 +790,7 @@ function srvRoom(code, createCfg) {
   open();
   return api;
 }
-if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI };   // 只有本機測試頁才有
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock }) };   // 只有本機測試頁才有
 if (!HEADLESS) {
   const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
@@ -1330,11 +1331,12 @@ function diceRoll() {
   box.className = 'on';
   const faces = [...box.querySelectorAll('.dd span')];
   for (let t = 60; t < 640; t += 70) diceTimers.push(setTimeout(() => faces.forEach(f => f.innerHTML = diceSVG(1 + Math.floor(Math.random() * 6))), t));
-  diceTimers.push(setTimeout(() => { faces.forEach((f, i) => f.innerHTML = diceSVG(vals[i])); try { clack(.9, .8); } catch (e) { } }, 660));
+  diceTimers.push(setTimeout(() => { faces.forEach((f, i) => f.innerHTML = diceSVG(vals[i])); try { sfx('click', .5, .8) || clack(.9, .8); } catch (e) { } }, 660));
   diceTimers.push(setTimeout(() => box.classList.add('lab'), 720));
   diceTimers.push(setTimeout(() => box.classList.add('out'), DICE_T - 180));
   diceTimers.push(setTimeout(() => { box.className = ''; box.innerHTML = ''; }, DICE_T + 60));
-  try { [0, 120, 260, 420].forEach(t => diceTimers.push(setTimeout(() => { try { clack(.35, 1.6 + Math.random() * .6); } catch (e) { } }, t))); } catch (e) { }
+  // 洗牌聲＋骰子在碗裡彈跳
+  try { if (!sfx('shuffle', .35)) { } diceTimers.push(setTimeout(() => { if (!sfx('dice', .9)) [0, 120, 260, 420].forEach(t => diceTimers.push(setTimeout(() => { try { clack(.35, 1.6 + Math.random() * .6); } catch (e) { } }, t))); }, 120)); } catch (e) { }
 }
 function dealGot(s, el) {   // 第 el 毫秒時，s 這家已經抓到幾張
   if (el < 0) return 0; if (el >= DEAL.jump) return 99;
@@ -1402,7 +1404,7 @@ function drawTable(rep) {
   const D = dealAnim(me, rep, list);
   if (D && !D.sorted) {
     // 抓牌中：四張四張抓進來（先蓋著、順序亂），抓完翻牌，接著整理成手牌
-    if (D.vis > D.lastV) { try { clack(.7, 1.15); } catch (e) { } }
+    if (D.vis > D.lastV) { try { sfx('click', .5, 1.05) || clack(.7, 1.15); } catch (e) { } }
     const html = D.perm.slice(0, D.vis).map((i, j) => tileHTML(D.flipped ? list[i].k : -1, (j >= D.lastV ? 'dealin ' : '') + (D.flipNow ? 'flipin' : '')).replace('<div class="t', `<div data-did="${i}" class="t`)).join('');
     D.lastV = D.vis; D.flipNow = false;
     setH($('hand'), html);
@@ -1414,7 +1416,7 @@ function drawTable(rep) {
     let coachK = -1; if (!rep && turn && MODE === 'solo' && G.cfg.coach && s0 >= 0 && !G.players[s0].ting) { try { coachK = aiChooseDiscard(s0, fb, 3); } catch (e) { } }
     setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt ' : '') + (x.k === coachK && !list.slice(0, i).some(y => y.k === coachK) ? 'coach' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}"></i></div>`); } return h; }).join(''));
     if (old) {   // 整理手牌：每張牌從抓進來的位置滑到排好的位置
-      D.sortNow = false; try { clack(.5, 1.4); } catch (e) { }
+      D.sortNow = false; try { sfx('meld', .45, 1.15) || clack(.5, 1.4); } catch (e) { }
       for (const el of document.querySelectorAll('#hand [data-i]')) {
         const r0 = old.get(el.dataset.i); if (!r0) continue; const r1 = el.getBoundingClientRect();
         const dx = r0.left - r1.left, dy = r0.top - r1.top; if (!dx && !dy) continue;
@@ -1802,7 +1804,7 @@ const SPEAK_NUM = '一二三四五六七八九', SPEAK_HON = ['東風', '南風'
 const speakTile = k => k < 27 ? SPEAK_NUM[k % 9] + '萬筒條'[Math.floor(k / 9)] : SPEAK_HON[k - 27] || '';
 function audioUnlock() {
   try { if (!SND.ctx) SND.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => { }); } catch (e) { }
-  try { if (SND.gender === 'm') maleLoad(); } catch (e) { }
+  try { vpLoad(SND.gender); sfxLoad(); } catch (e) { }
   try { if (SND.bgm) bgmStart(); } catch (e) { }
   if (window.speechSynthesis && !SND.spoke) { SND.spoke = true; pickVoice(); try { const u = new SpeechSynthesisUtterance('開始'); u.lang = 'zh-TW'; if (SND.voice) u.voice = SND.voice; u.volume = 0.01; speechSynthesis.speak(u); } catch (e) { } }
 }
@@ -1827,22 +1829,24 @@ function toTW(t) {
     return w;
   }).join('');
 }
-// 男聲：開源語音模型 Kokoro（zm_yunjian 男聲）事先念好的錄音，放在網站 /voice/male.wav，一個檔案裡依序是下面這些句子
-const MALE_T = ["碰", "吃", "槓", "胡了", "自摸", "補花", "流局", "天聽", "地聽", "眼牌", "擲骰定莊", "八仙過海", "七搶一", "聲音開啟", "連一拉一", "連二拉二", "連三拉三", "連四拉四", "連五拉五", "連六拉六", "連七拉七", "連八拉八", "連九拉九", "連十拉十", "一萬", "二萬", "三萬", "四萬", "五萬", "六萬", "七萬", "八萬", "九萬", "一筒", "二筒", "三筒", "四筒", "五筒", "六筒", "七筒", "八筒", "九筒", "一條", "二條", "三條", "四條", "五條", "六條", "七條", "八條", "九條", "東風", "南風", "西風", "北風", "紅中", "青發", "白板"];
-const MALE_OFF = [[0, 0.309], [0.339, 0.43], [0.798, 0.315], [1.143, 0.436], [1.609, 0.531], [2.171, 0.481], [2.682, 0.535], [3.247, 0.58], [3.857, 0.52], [4.407, 0.521], [4.958, 0.988], [5.975, 0.962], [6.968, 0.795], [7.793, 0.988], [8.811, 0.81], [9.651, 0.774], [10.455, 0.973], [11.458, 0.956], [12.444, 0.803], [13.277, 0.91], [14.217, 0.977], [15.224, 0.848], [16.102, 0.97], [17.102, 0.846], [17.979, 0.491], [18.5, 0.551], [19.081, 0.562], [19.673, 0.513], [20.216, 0.491], [20.736, 0.549], [21.316, 0.518], [21.863, 0.479], [22.372, 0.538], [22.94, 0.514], [23.484, 0.589], [24.103, 0.63], [24.763, 0.603], [25.396, 0.521], [25.947, 0.644], [26.621, 0.594], [27.245, 0.542], [27.817, 0.614], [28.461, 0.542], [29.033, 0.583], [29.646, 0.658], [30.334, 0.602], [30.966, 0.539], [31.534, 0.644], [32.209, 0.601], [32.84, 0.535], [33.404, 0.61], [34.044, 0.496], [34.571, 0.54], [35.141, 0.514], [35.685, 0.476], [36.191, 0.553], [36.774, 0.513], [37.316, 0.555]];
-const MALE = { buf: null, loading: false, srcs: [] };
-function maleLoad() {
-  const c = SND.ctx; if (MALE.buf || MALE.loading || !c) return;
-  MALE.loading = true;
-  fetch('/voice/male.wav').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { MALE.buf = buf; }).catch(() => { }).finally(() => { MALE.loading = false; });
+// 喊牌語音：台灣華語 AI 語音模型 PrimeTTS（Apache-2.0）事先念好的錄音，每句都用正確的台灣注音和聲調餵給模型
+// 三種聲音：欣然（女）、安辰（男）、柏文（男）；一個聲音一個檔案，裡面依序是 VP_T 這些句子
+const VP_T = ["碰", "吃", "槓", "胡了", "自摸", "補花", "流局", "天聽", "地聽", "眼牌", "擲骰定莊", "八仙過海", "七搶一", "聲音開啟", "東風", "南風", "西風", "北風", "紅中", "青發", "白板", "快點啦", "等我一下", "好牌", "又放槍了", "運氣真好", "我要胡了喔", "不好意思", "謝謝大家", "暗槓", "加槓", "槓上開花", "海底撈月", "聽牌", "一炮雙響", "連一拉一", "連二拉二", "連三拉三", "連四拉四", "連五拉五", "連六拉六", "連七拉七", "連八拉八", "連九拉九", "連十拉十", "一萬", "一筒", "一條", "二萬", "二筒", "二條", "三萬", "三筒", "三條", "四萬", "四筒", "四條", "五萬", "五筒", "五條", "六萬", "六筒", "六條", "七萬", "七筒", "七條", "八萬", "八筒", "八條", "九萬", "九筒", "九條"];
+const VP = { f: { file: '/voice/zh-f.mp3', name: '欣然（女）', off: [[0.15,0.299],[0.589,0.285],[1.015,0.295],[1.45,0.296],[1.886,0.382],[2.408,0.471],[3.019,0.601],[3.76,0.606],[4.505,0.483],[5.128,0.498],[5.766,0.94],[6.846,0.875],[7.861,0.691],[8.693,0.886],[9.719,0.58],[10.439,0.545],[11.125,0.511],[11.776,0.525],[12.441,0.567],[13.148,0.536],[13.824,0.39],[14.354,0.652],[15.146,0.648],[15.934,0.484],[16.558,0.86],[17.558,0.878],[18.576,0.797],[19.513,0.787],[20.44,0.891],[21.471,0.481],[22.092,0.533],[22.765,1.05],[23.956,0.819],[24.914,0.602],[25.657,0.949],[26.746,0.722],[27.608,0.802],[28.55,1.025],[29.715,0.996],[30.851,0.74],[31.731,0.968],[32.839,0.957],[33.936,0.922],[34.999,0.978],[36.117,0.932],[37.189,0.346],[37.675,0.453],[38.268,0.514],[38.922,0.413],[39.475,0.479],[40.095,0.465],[40.7,0.446],[41.286,0.486],[41.911,0.558],[42.61,0.467],[43.217,0.515],[43.872,0.533],[44.545,0.369],[45.054,0.47],[45.664,0.491],[46.296,0.436],[46.871,0.53],[47.541,0.556],[48.237,0.461],[48.838,0.544],[49.522,0.543],[50.205,0.453],[50.798,0.506],[51.444,0.513],[52.097,0.484],[52.721,0.542],[53.403,0.592]] }, m1: { file: '/voice/zh-m1.mp3', name: '安辰（男）', off: [[0.15,0.25],[0.54,0.278],[0.958,0.296],[1.394,0.337],[1.871,0.405],[2.416,0.472],[3.028,0.602],[3.77,0.548],[4.458,0.506],[5.104,0.524],[5.769,0.95],[6.858,0.886],[7.885,0.697],[8.722,0.848],[9.709,0.557],[10.406,0.565],[11.111,0.53],[11.781,0.541],[12.462,0.555],[13.157,0.581],[13.878,0.399],[14.417,0.66],[15.217,0.666],[16.023,0.468],[16.631,0.939],[17.71,0.906],[18.757,0.809],[19.705,0.801],[20.647,0.931],[21.718,0.457],[22.315,0.529],[22.984,0.999],[24.123,0.77],[25.033,0.596],[25.769,0.942],[26.851,0.725],[27.716,0.864],[28.719,1.057],[29.916,1.003],[31.059,0.772],[31.971,0.999],[33.11,0.953],[34.204,1.011],[35.354,1.008],[36.503,0.903],[37.546,0.386],[38.072,0.483],[38.695,0.488],[39.323,0.358],[39.821,0.496],[40.456,0.436],[41.032,0.506],[41.679,0.63],[42.449,0.639],[43.228,0.48],[43.848,0.551],[44.539,0.525],[45.204,0.347],[45.691,0.516],[46.347,0.489],[46.976,0.494],[47.609,0.555],[48.305,0.551],[48.996,0.493],[49.629,0.539],[50.308,0.564],[51.012,0.439],[51.59,0.51],[52.24,0.528],[52.908,0.505],[53.553,0.57],[54.263,0.587]] }, m2: { file: '/voice/zh-m2.mp3', name: '柏文（男）', off: [[0.15,0.26],[0.55,0.247],[0.937,0.292],[1.369,0.33],[1.839,0.345],[2.324,0.418],[2.882,0.621],[3.643,0.712],[4.496,0.446],[5.081,0.425],[5.646,0.841],[6.627,0.83],[7.597,0.672],[8.409,0.738],[9.286,0.537],[9.964,0.53],[10.633,0.467],[11.241,0.493],[11.873,0.532],[12.545,0.558],[13.243,0.399],[13.782,0.587],[14.509,0.594],[15.243,0.405],[15.788,0.844],[16.772,0.98],[17.892,0.748],[18.779,0.738],[19.657,0.838],[20.636,0.433],[21.209,0.468],[21.817,0.952],[22.909,0.751],[23.799,0.522],[24.461,0.836],[25.437,0.683],[26.26,0.806],[27.206,0.948],[28.294,0.935],[29.369,0.678],[30.187,0.909],[31.236,1.019],[32.395,1.026],[33.561,0.894],[34.595,0.968],[35.703,0.351],[36.193,0.399],[36.733,0.581],[37.454,0.487],[38.082,0.415],[38.637,0.424],[39.201,0.396],[39.737,0.429],[40.306,0.551],[40.998,0.312],[41.45,0.364],[41.954,0.412],[42.506,0.302],[42.948,0.431],[43.519,0.474],[44.133,0.412],[44.685,0.475],[45.3,0.662],[46.102,0.448],[46.69,0.486],[47.316,0.535],[47.991,0.367],[48.499,0.439],[49.078,0.498],[49.715,0.454],[50.309,0.489],[50.938,0.527]] } };
+const VPS = { buf: {}, loading: {}, srcs: [] };
+const vpId = g => VP[g] ? g : g === 'm' ? 'm1' : null;   // 舊設定「男生」＝安辰
+function vpLoad(g) {
+  const id = vpId(g), c = SND.ctx; if (!id || !c || VPS.buf[id] || VPS.loading[id]) return;
+  VPS.loading[id] = true;
+  fetch(VP[id].file).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { VPS.buf[id] = buf; }).catch(() => { }).finally(() => { VPS.loading[id] = false; });
 }
-function sayMale(t) {
-  const c = actx(), B = MALE.buf; if (!c || !B) return false;
-  const idx = t.split(/[，,、]/).map(s => s.trim()).filter(Boolean).map(p => MALE_T.indexOf(p));
+function sayPack(t, g) {
+  const id = vpId(g), c = actx(), B = id && VPS.buf[id]; if (!c || !B) return false;
+  const idx = t.split(/[，,、]/).map(x => x.trim()).filter(Boolean).map(x => VP_T.indexOf(x));
   if (!idx.length || idx.some(i => i < 0)) return false;
-  for (const s of MALE.srcs) try { s.stop(); } catch (e) { }
-  MALE.srcs = []; let at = c.currentTime + .02;
-  for (const i of idx) { const [o, d] = MALE_OFF[i]; const s = c.createBufferSource(); s.buffer = B; const g = c.createGain(); g.gain.value = 1.15; s.connect(g); g.connect(c.destination); s.start(at, o, d); MALE.srcs.push(s); at += d + .06; }
+  for (const x of VPS.srcs) try { x.stop(); } catch (e) { }
+  VPS.srcs = []; let at = c.currentTime + .02;
+  for (const i of idx) { const [o, d] = VP[id].off[i]; const x = c.createBufferSource(); x.buffer = B; const gn = c.createGain(); gn.gain.value = 1.1; x.connect(gn); gn.connect(c.destination); x.start(at, o, d); VPS.srcs.push(x); at += d + .04; }
   return true;
 }
 function pickVoice() {
@@ -1854,11 +1858,30 @@ function pickVoice() {
 }
 if (!HEADLESS && window.speechSynthesis) { try { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } catch (e) { } }
 const actx = () => SND.on && !UI.server && SND.ctx && SND.ctx.state === 'running' ? SND.ctx : null;
+// 音效：預先用物理模型算好的真實牌聲（打牌落桌、碰槓拍桌、摸牌、理牌、洗牌、骰子、胡牌鐘聲…），放在 /sfx.mp3
+// 每種有幾個變化版本隨機挑，播放速度也微調，不會像同一聲重複；還沒載入完成時用舊的合成聲代替
+const SFX = { buf: null, loading: false, off: {"discard":[[0.0,0.22],[0.34,0.22],[0.68,0.22],[1.02,0.22],[1.36,0.22]],"slam":[[1.7,0.42],[2.24,0.42],[2.78,0.42]],"click":[[3.32,0.08],[3.52,0.08],[3.72,0.08],[3.92,0.08]],"draw":[[4.12,0.2],[4.44,0.2],[4.76,0.2]],"meld":[[5.08,0.3],[5.5,0.3]],"shuffle":[[5.92,1.6]],"dice":[[7.64,0.9],[8.66,0.9]],"win":[[9.68,1.8]],"bigwin":[[11.6,2.4]],"turn":[[14.12,0.4]],"tap":[[14.64,0.05],[14.81,0.05]],"flower":[[14.98,0.9]],"splat":[[16.0,0.5]],"boom":[[16.62,1.4]]} };
+function sfxLoad() {
+  const c = SND.ctx; if (SFX.buf || SFX.loading || !c) return;
+  SFX.loading = true;
+  fetch('/sfx.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { SFX.buf = buf; }).catch(() => { }).finally(() => { SFX.loading = false; });
+}
+function sfx(name, vol = 1, rate = 1) {
+  const c = actx(); if (!c) return true;   // 沒開聲音：當作已處理，不要再播合成聲
+  const v = SFX.buf && SFX.off[name]; if (!v) { sfxLoad(); return false; }
+  try {
+    const [o, d] = v[Math.floor(Math.random() * v.length)];
+    const src = c.createBufferSource(); src.buffer = SFX.buf; src.playbackRate.value = rate * (.97 + Math.random() * .06);
+    const g = c.createGain(); g.gain.value = vol; src.connect(g); g.connect(c.destination); src.start(c.currentTime, o, d + .02);
+    return true;
+  } catch (e) { return false; }
+}
 function say(t) {
   if (!SND.on || UI.server || !window.speechSynthesis) return;
   if (t === SND.lastT && Date.now() - SND.lastAt < 1200) return; SND.lastT = t; SND.lastAt = Date.now(); t = t.split('\u200b')[0];
-  const male = SND.gender === 'm';
-  if (male) { maleLoad(); if (sayMale(t)) return; }
+  const g = SND.gender || 'f';
+  if (vpId(g)) { vpLoad(g); if (sayPack(t, g)) return; }   // 預錄的台灣口音語音；這句沒有預錄（或還在下載）才用手機語音
+  const male = g !== 'f' && g !== 'dev';
   const mv = male ? maleVoice() : null;
   try {
     if (!SND.voice) pickVoice();
@@ -1884,13 +1907,15 @@ function tones(fs, dur = .12, type = 'triangle', vol = .22, gap = .1) {
   const c = actx(); if (!c) return; const t0 = c.currentTime;
   fs.forEach((f, i) => { const t = t0 + i * gap, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + .02); });
 }
-const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '槓', '加槓': '槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
+const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
 function sfxFx(text) {
   const lm = /^連(\d+)拉\1$/.exec(text);
   if (lm) { const n = +lm[1], cn = n <= 10 ? '零一二三四五六七八九十'[n] : String(n); tones([784, 988], .14, 'triangle', .16, .12); say(`連${cn}拉${cn}`); return; }
   if (!SAY[text]) return;
-  if (text === '胡' || text === '自摸' || text === '八仙過海' || text === '七搶一') { tones([523, 659, 784, 1047], .22, 'triangle', .2, .11); setTimeout(() => say(SAY[text]), 120); return; }
-  if (text !== '補花' && text !== '流局') clack(.9, .9);
+  if (text === '胡' || text === '自摸' || text === '八仙過海' || text === '七搶一') { sfx('slam', 1.1); setTimeout(() => sfx('win', .75) || tones([523, 659, 784, 1047], .22, 'triangle', .2, .11), 80); setTimeout(() => say(SAY[text]), 140); return; }
+  if (/^(碰|槓|暗槓|加槓)$/.test(text)) sfx('slam') || clack(.9, .9);
+  else if (text === '吃') sfx('meld') || clack(.9, .9);
+  else if (text !== '補花' && text !== '流局') sfx('click', .6) || clack(.9, .9);
   say(SAY[text]);
 }
 // 自己打出的牌：從手上飛到海底，落地時砸桌（放大→縮小→微彈）、桌面微震、喀噠聲
@@ -1909,7 +1934,7 @@ function flyCheck() {
   const dx = to.left + to.width / 2 - (F.r.left + F.r.width / 2), dy = to.top + to.height / 2 - (F.r.top + F.r.height / 2), sc = Math.max(.3, to.width / F.r.width);
   const land = () => {
     el.remove(); tgt.style.visibility = ''; tgt.style.animation = ''; if (R3D.on) R3D.hold(false);
-    clack(1.1, 1); slamThump();
+    if (!sfx('discard', 1.15)) { clack(1.1, 1); slamThump(); }
     const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
   };
   try {
@@ -1928,17 +1953,22 @@ function slamThump() {   // 牌砸在桌面上的低沉「咚」
 function sfxState() {
   if (!G || !G.players) return;
   const tot = G.players.reduce((a, p) => a + p.river.length, 0);
-  if (SND.lastRiver >= 0 && tot > SND.lastRiver) { if (!(UI.fly && G.last && G.last.p === mySeat())) clack(1, 1); if (SND.callTiles && G.last) { const rv = G.players[G.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + tot); } }
+  if (SND.lastRiver >= 0 && tot > SND.lastRiver) { if (!(UI.fly && G.last && G.last.p === mySeat())) sfx('discard') || clack(1, 1); if (SND.callTiles && G.last) { const rv = G.players[G.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + tot); } }
   SND.lastRiver = tot;
   const me = mySeat();
   const dk = G.drawn && G.drawn.p === me ? `${G.S.hands}-${G.drawn.t}-${G.players[me].hand.length}-${G.wall.length}` : '';
-  if (dk && dk !== SND.lastDrawn) clack(.45, 1.5);
+  if (dk && dk !== SND.lastDrawn) sfx('draw', .6) || clack(.45, 1.5);
   SND.lastDrawn = dk;
   const w = G.wait && me >= 0 && G.wait.seats.includes(me) && !G.wait.ans[me] ? G.wait : null;
-  if (w && w.id !== SND.lastTurn && (w.kind === 'turn' || w.kind === 'claim' || w.kind === 'rob')) { SND.lastTurn = w.id; tones(w.kind === 'turn' ? [880, 1318] : [1046, 1046], .09, 'sine', .12, .08); }
+  if (w && w.id !== SND.lastTurn && (w.kind === 'turn' || w.kind === 'claim' || w.kind === 'rob')) { SND.lastTurn = w.id; sfx('turn', w.kind === 'turn' ? .55 : .8, w.kind === 'turn' ? 1 : 1.12) || tones(w.kind === 'turn' ? [880, 1318] : [1046, 1046], .09, 'sine', .12, .08); }
   if (G.phase === 'result' && G.result && !G.result.draw) {
     const k = `${G.mid}-${G.S.hands}`;
-    if (k !== SND.lastRes) { SND.lastRes = k; const d = G.result.w === me ? 1 : G.result.pays.some(x => x.q === me) ? -1 : 0; if (d < 0) setTimeout(() => tones([659, 523, 392], .25, 'sine', .14, .16), 900); }
+    if (k !== SND.lastRes) {
+      SND.lastRes = k; const d = G.result.w === me ? 1 : G.result.pays.some(x => x.q === me) ? -1 : 0; if (d < 0) setTimeout(() => tones([659, 523, 392], .25, 'sine', .14, .16), 900);
+      // 特別的胡法念出來（槓上開花、海底撈月）
+      const sp = ((G.result.res && G.result.res.items) || []).map(x => x[0]).find(n => n === '槓上開花' || n === '海底撈月');
+      if (sp && !UI.replay) setTimeout(() => { SND.lastT = ''; say(sp); }, 1300);
+    }
   }
 }
 function tickSound() {
@@ -1965,8 +1995,8 @@ async function voiceSettings() {
         <div class="srow2"><span class="lb">背景音樂</span>${tog('bgm', SND.bgm)}</div>
         <div class="srow2"><span class="lb">震動</span>${tog('vib', SND.vib)}</div>
         <p class="note">iPhone 開著靜音（側邊開關）時，背景音樂和牌聲不會響；iPhone 也不支援網頁震動，震動只有 Android 手機有。</p>
-        <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', SND.gender || 'f', [['f', '女生'], ['m', '男生']])}</div>
-        <p class="note">${SND.gender === 'm' ? (MALE.buf ? '男生聲音：開源語音模型 Kokoro 的中文男聲。' : '男生聲音載入中…（第一次要下載約 1MB）') : ''}</p>
+        <div class="srow2"><span class="lb">喊牌聲音</span>${seg('gender', vpId(SND.gender) || (SND.gender === 'dev' ? 'dev' : 'f'), [['f', '欣然'], ['m1', '安辰'], ['m2', '柏文'], ['dev', '手機']])}</div>
+        <p class="note">${vpId(SND.gender) || !SND.gender ? (VPS.buf[vpId(SND.gender) || 'f'] ? '台灣口音的 AI 語音（PrimeTTS），每句都照台灣注音念。欣然是女聲，安辰、柏文是男聲。' : '聲音下載中…（第一次約 300KB）') : '用手機內建的語音（每支手機不一樣）。'}</p>
         <details class="adv"><summary>進階：選擇手機語音（${list.length} 種）</summary>
           <div class="vlist">${list.map((v, i) => `<button type="button" data-set="voice" data-v="${i}" class="${v.name === cur ? 'on' : ''}">${esc(v.name)}<small>${esc(v.lang)}</small></button>`).join('') || '<p class="note">這台裝置找不到中文語音。</p>'}</div>
           <p class="note">想要更自然的聲音：iPhone 到「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載加強版聲音，回來這裡選它。</p>
@@ -1985,7 +2015,7 @@ async function voiceSettings() {
       if (k === 'bgm') { SND.bgm = !SND.bgm; save('mj2_bgm', SND.bgm ? '1' : '0'); if (SND.bgm) { audioUnlock(); bgmStart(); } else bgmStop(); }
       if (k === 'vib') { SND.vib = !SND.vib; save('mj2_vib', SND.vib ? '1' : '0'); if (SND.vib) { try { navigator.vibrate && navigator.vibrate(80); } catch (e) { } } }
       if (k === 'lang') { SND.lang = v; save('mj2_lang', v); demo(); }
-      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (v === 'm') { maleLoad(); const t0 = Date.now(); const wait = () => { if (MALE.buf) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
+      if (k === 'gender') { SND.gender = v; save('mj2_gender', v); if (vpId(v)) { vpLoad(v); const t0 = Date.now(); const wait = () => { if (VPS.buf[vpId(v)]) { demo(); if ($('modal').className === 'open') draw(); } else if (Date.now() - t0 < 8000) setTimeout(wait, 200); }; wait(); } else demo(); }
       if (k === 'call') { SND.callTiles = !SND.callTiles; save('mj2_call', SND.callTiles ? '1' : '0'); if (SND.callTiles) { SND.lastT = ''; say('九萬'); } }
       if (k === 'rate') { SND.rate = +v; save('mj2_rate', v); SND.lastT = ''; say('二條，東風'); }
       if (k === 'voice') { const vv = $('card').__list[+v]; if (vv) { SND.voice = vv; save('mj2_voice', vv.name); demo(); } }
@@ -2293,9 +2323,9 @@ function propFly(from, to, kind) {
     st.appendChild(hit); setTimeout(() => hit.remove(), 1800);
     if (kind === 'bomb') { b.classList.remove('pshake'); void b.offsetWidth; b.classList.add('pshake'); setTimeout(() => b.classList.remove('pshake'), 700); }
     try {
-      if (kind === 'rose') tones([784, 988, 1175, 1568], .14, 'sine', .14, .08);
-      else if (kind === 'tomato') { clack(1, .55); clack(.6, .4); }
-      else { tones([110, 82, 65], .25, 'sawtooth', .22, .06); clack(1, .3); }
+      if (kind === 'rose') sfx('flower', .8) || tones([784, 988, 1175, 1568], .14, 'sine', .14, .08);
+      else if (kind === 'tomato') sfx('splat') || (clack(1, .55), clack(.6, .4));
+      else sfx('boom') || (tones([110, 82, 65], .25, 'sawtooth', .22, .06), clack(1, .3));
     } catch (e) { }
   };
 }
@@ -2404,7 +2434,7 @@ function bigWinCheck() {
   el.innerHTML = `<div class="bw-rays"></div><div class="bw-box"><small>${esc(nameOf(r.w))}</small><b>${esc(name)}</b><em>${tai} 台</em></div>${conf}`;
   el.className = 'on' + (big ? ' big' : '');
   clearTimeout(bigWinCheck.t); bigWinCheck.t = setTimeout(() => { el.className = ''; el.innerHTML = ''; }, big ? 3200 : 2500);
-  try { tones(big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { }
+  try { sfx('bigwin', .8) || tones(big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { }
   buzz(big ? [100, 60, 100, 60, 200] : [80, 60, 80]);
 }
 // ---- 戰績排行（雲端記錄每個人打過的每一局） ----
@@ -2465,7 +2495,7 @@ function chatShow(seat, k, i, v) {
   else if (r === 2) { b.style.left = (x - 40) + 'px'; b.style.top = (y + 58) + 'px'; b.classList.add('tt'); }
   else { b.style.left = (x + 62) + 'px'; b.style.top = (y - 20) + 'px'; b.classList.add('tl'); }
   st.appendChild(b); setTimeout(() => b.classList.add('out'), k === 'e' ? 2200 : 3200); setTimeout(() => b.remove(), k === 'e' ? 2600 : 3600);
-  try { if (k === 'p') say(txt.replace(/[～！!]/g, '')); else tones([880, 1320], .06, 'sine', .07, .05); } catch (e) { }
+  try { if (k === 'p') say(txt.replace(/[～！!]/g, '')); else sfx('tap', .6) || tones([880, 1320], .06, 'sine', .07, .05); } catch (e) { }
 }
 // ---- 外觀設定：桌布顏色、牌背顏色（存在這支手機上） ----
 const LOOK_FELT = [['teal', '青綠', '#1f9a92', '#137a73', '#0b5a55'], ['green', '墨綠', '#2f8f4e', '#1c6a36', '#0e3f20'], ['blue', '寶藍', '#2d6db0', '#1b4c88', '#0d2a52'], ['red', '酒紅', '#a13a45', '#7a2330', '#47101a'], ['purple', '紫羅蘭', '#7448a6', '#523083', '#2c164e'], ['dark', '深灰', '#4c5355', '#33393b', '#1b1f20']];
@@ -2507,7 +2537,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205123649';
+const BUILD_ID = '20261205141418';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
