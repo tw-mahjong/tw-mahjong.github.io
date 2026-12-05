@@ -84,7 +84,7 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 | `node tests/run_rules.js` | 規則（吃碰槓、過水、天聽地聽、眼牌、天胡地胡、計分）＋北部／南部各 6 將電腦對打模擬＋吃碰順序 |
 | `python3 tests/server_test.py` | 本機模擬 Cloudflare、四個瀏覽器實際連線：只收到自己的牌、攻擊（替人出牌、偽造分數、冒充）、斷線重連、假連線重連、換手機接回、伺服器重啟、重播、戰績、分享、聊天、牌庫順序（目前 43 項） |
 | `python3 tests/idle_test.py` | 閒置暫停、回到房間、一房一將（13 項） |
-| `python3 tests/member_test.py` | 好友名單與 LINE 審核（30 項） |
+| `python3 tests/member_test.py` | 好友名單與 LINE 審核（31 項） |
 
 ## 7. 使用者已定案的規則與畫面（不要改）
 
