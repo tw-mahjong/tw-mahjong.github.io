@@ -1537,6 +1537,7 @@ function applyOps(root, ops) {
 }
 // 跟 claude 的 room 一樣的用法：presence / peers / onPeers / leave
 function srvRoom(code, createCfg) {
+  if (!window.NETSTAT) { window.NETSTAT = { bg: 0, rd: 0 }; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') NETSTAT.bg++; }); }
   let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0, lastRx = 0, probe = 0, rn = 0;
   const fire = () => { if (fq) return; fq = setTimeout(() => { fq = 0; const a = api.peers(); subs.forEach(f => { try { f({ peers: a }); } catch (e) { console.warn(e); } }); }, 0); };
   const sendRaw = o => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); return true; } catch (e) { } } return false; };
@@ -1565,6 +1566,9 @@ function srvRoom(code, createCfg) {
           list = [{ by: 'srv', presence: { st } }, ...(m.o || list.slice(1))]; rn = m.n; fire();
         } catch (x) { sendRaw({ t: 'full' }); }
       }
+      else if (m.t === 'sp') {   // 伺服器量延遲：馬上回答，附上網路種類、在不在前景、切到背景／重連的次數（找卡頓原因用）
+        const c = navigator.connection; sendRaw({ t: 'spr', i: m.i, net: c && c.effectiveType || '', vis: document.visibilityState === 'visible' ? 1 : 0, bg: NETSTAT.bg, rd: NETSTAT.rd });
+      }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
       else if (m.t === 'rec') {
@@ -1582,6 +1586,7 @@ function srvRoom(code, createCfg) {
   // 手機切到背景、換 Wi-Fi／行動網路後，連線常常「看起來還在、其實已經斷了」：丟掉舊連線馬上重連
   function redial() {
     if (closed || api.paused) return;
+    NETSTAT.rd++;
     const old = ws; ws = null; clearInterval(api.hb); clearTimeout(probe); probe = 0;
     if (old) { old.onclose = old.onmessage = old.onerror = null; try { old.close(); } catch (e) { } }
     tries = 0; open();
@@ -3365,7 +3370,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205194843';
+const BUILD_ID = '20261205202323';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

@@ -165,6 +165,7 @@ export class Room {
     this.code = '';
     this.timer = 0; this.hk = 0; this.sid = 0;
     this.frames = {}; this.full = {};   // 每局的完整紀錄（打完才給大家看）
+    this.nl = null; this.nlI = 0; this.nlLast = 0; this.nlRound = null; this.bootAt = Date.now(); this.bootMid = false;   // 連線品質紀錄（找卡頓原因）
     this.lastAct = Date.now();   // 最後一次有人動作（出牌、按鈕、進出房間、聊天）：太久沒動作就暫停連線
     this.loaded = this.state.blockConcurrencyWhile(() => this.load());
   }
@@ -175,6 +176,7 @@ export class Room {
     if (s && s.g) {
       this.owner = s.owner || ''; this.code = s.code || '';
       this.c = this.freshCtx(M.unpack(JSON.parse(s.g)));
+      if (this.c.G && this.c.G.phase !== 'lobby' && this.c.G.phase !== 'over') this.bootMid = true;   // 牌局打到一半伺服器重新啟動（會卡幾秒）
       this.c.UI = { ...this.c.UI, ...(s.ui || {}) };
       this.frames = s.fr || {};   // 舊版存檔：重播紀錄整包放在 st 裡
       if (s.frK && s.frN > 0) { const arr = await this.loadFrames(s.frK, s.frN); if (arr.length) this.frames[s.frK] = arr; this.frSaved = { k: s.frK, n: arr.length }; }
@@ -244,6 +246,11 @@ export class Room {
       }
       return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
     }
+    if (url.pathname === '/netlog') {   // 連線報告（只在名為 netlog 的那一個實例裡用，留最近 60 將）
+      const list = (await this.state.storage.get('nl')) || [];
+      if (req.method === 'POST') { const b = await req.json(); list.unshift(b); await this.state.storage.put('nl', list.slice(0, 60)); return json({ ok: true }); }
+      return json({ ok: true, list });
+    }
     if (url.pathname === '/mem') return this.memReq(req);   // 好友名單（只在名為 members 的那一個實例裡用）
     if (url.pathname === '/user') {   // 這個帳號最近在哪一桌（換手機時自動接回）
       if (req.method === 'POST') { const b = await req.json(); await this.state.storage.put('mine', { code: b.code, t: Date.now() }); return json({ ok: true }); }
@@ -256,7 +263,7 @@ export class Room {
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair);
     server.accept();
     const id = 's' + (++this.sid);
-    const s = { ws: server, key: '', name: '', pic: '', pres: {}, n: 0, t0: Date.now(), last: Date.now() };
+    const s = { ws: server, key: '', name: '', pic: '', pres: {}, n: 0, t0: Date.now(), last: Date.now(), colo: (req.cf && req.cf.colo) || '' };
     this.socks.set(id, s);
     server.addEventListener('message', ev => this.onMsg(id, ev.data).catch(e => this.send(s, { t: 'err', e: 'server' })));
     const bye = () => { if (this.socks.delete(id)) this.changed(true); };
@@ -325,6 +332,8 @@ export class Room {
     if (m.t === 'prop') this.prop(s, m);
     if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
+    if (m.t === 'spr') this.nlPong(s, m);
+    if (m.t === 'nlrep' && this.env.TEST_KEY) this.nlReport(true);   // 測試用：馬上出一份連線報告
     if (m.t === 'full') { s.lv = null; this.broadcast(); }   // 手機的狀態對不上：重送一次完整狀態
   }
   async hello(s, m) {
@@ -351,6 +360,7 @@ export class Room {
     s.dz = m.dz === 1; s.dn = 0; s.lv = null;   // dz：這支手機的網頁看得懂差異更新（舊網頁一律送完整狀態）
     s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
     this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
+    this.nlSeen(s);
     this.lastAct = Date.now();
     // 記下這個帳號在哪一桌（換手機自動接回）；已經打完的房間不用再接回
     const done = this.c.G.phase === 'over';
@@ -362,6 +372,7 @@ export class Room {
       if (!this.socks.size) { clearInterval(this.hk); this.hk = 0; }
       this.changed(gone);
       this.idleCheck();
+      this.nlTick();
     }, 5000);
     this.changed(true);
   }
@@ -411,7 +422,7 @@ export class Room {
     if (!this.c || !this.c.G) return;
     clearTimeout(this.timer); this.timer = 0;
     const seq0 = this.c.G.seq, mid0 = this.c.G.mid;
-    let wake = Infinity;
+    let wake = Infinity; const pt0 = Date.now();
     this.run(() => {
       const G = M.G;
       if (G.phase === 'lobby') M.lobbySeats();
@@ -424,6 +435,7 @@ export class Room {
         else if (g.wait) { const w = g.wait; if (w.minAt > t) wake = Math.min(wake, w.minAt); if (w.dl) wake = Math.min(wake, w.dl); if (c.aiAt > t) wake = Math.min(wake, c.aiAt); }
       }
     });
+    { const d = Date.now() - pt0; if (this.nl && d > (this.nl.srv.proc || 0)) this.nl.srv.proc = d; }
     const G = this.c.G;
     if (G.seq !== seq0 || G.mid !== mid0) { this.lastAct = Date.now(); this.record(); this.save(); try { this.statHook(); } catch (e) { } }
     if (G.seq !== seq0 || G.mid !== mid0 || conn) this.broadcast();
@@ -442,12 +454,91 @@ export class Room {
     }
     if (G.phase === 'over' && U.statOver !== G.mid) {
       U.statOver = G.mid;
+      this.nlReport();
       // 房間打完就結束：大家的「自動接回」清掉，下次打開遊戲回到大廳
       for (const st of G.seats || []) if (st && st.type === 'human') { try { this.env.ROOM.get(this.env.ROOM.idFromName('user:' + st.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: '' }) }).catch(() => { }); } catch (e) { } }
       const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
       post({ match: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean) });
       this.save();
     }
+  }
+  /* ---------- 連線品質紀錄：每 5 秒問一次每位玩家（伺服器量來回時間），一將打完整理成報告，有卡頓就用 LINE 告訴房主 ---------- */
+  nlOn() { const G = this.c && this.c.G; return !!(G && G.seats && G.phase !== 'lobby' && G.phase !== 'over'); }
+  nlGet() {
+    const G = this.c.G;
+    if (!this.nl || this.nl.mid !== G.mid) this.nl = { mid: G.mid, t0: Date.now(), per: {}, srv: { boot: this.bootMid, lagN: 0, lagMax: 0, proc: 0, tog: 0, colo: '' } };
+    this.bootMid = false;
+    return this.nl;
+  }
+  nlPer(s) {
+    const nl = this.nlGet(), k = s.key;
+    return nl.per[k] || (nl.per[k] = { n: s.name, arr: [], slow: 0, lost: 0, hid: 0, rc: 0, bg: 0, rd: 0, net: {}, colo: {} });
+  }
+  nlSeen(s) {
+    if (!this.nlOn()) return;
+    const had = this.nl && this.nl.mid === this.c.G.mid && this.nl.per[s.key];
+    const p = this.nlPer(s); if (had) p.rc++;
+    if (s.colo) p.colo[s.colo] = (p.colo[s.colo] || 0) + 1;
+  }
+  nlTick() {
+    if (!this.nlOn()) { this.nlLast = 0; return; }
+    const nl = this.nlGet(), t = Date.now(), G = this.c.G;
+    if (this.nlLast) { const drift = t - this.nlLast - 5000; if (drift > 400) { nl.srv.lagN++; nl.srv.lagMax = Math.max(nl.srv.lagMax, drift); } }
+    this.nlLast = t;
+    const seated = new Set(G.seats.filter(x => x && x.type === 'human').map(x => x.key));
+    // 上一輪：同時有兩個人以上變慢 → 多半是伺服器或中間線路，不是某一個人的網路
+    const r = this.nlRound;
+    for (const x of this.socks.values()) if (x.key && seated.has(x.key) && x.pp && t - x.pp.t > 4800) { this.nlPer(x).lost++; if (r && x.pp.r === r.i) r.slow.add(x.key); x.pp = null; }
+    if (r && r.slow.size >= 2 && seated.size >= 3) nl.srv.tog++;
+    this.nlRound = { i: ++this.nlI, slow: new Set() };
+    for (const x of this.socks.values()) if (x.key && seated.has(x.key) && !x.pp) { x.pp = { i: this.nlI, r: this.nlI, t }; this.send(x, { t: 'sp', i: this.nlI }); }
+  }
+  nlPong(s, m) {
+    if (!s.pp || m.i !== s.pp.i || !this.nlOn()) return;
+    const rtt = Date.now() - s.pp.t, r = s.pp.r; s.pp = null;
+    const p = this.nlPer(s);
+    const net = typeof m.net === 'string' && /^[a-z0-9-]{1,12}$/.test(m.net) ? m.net : '?'; p.net[net] = (p.net[net] || 0) + 1;
+    for (const k of ['bg', 'rd']) { const v = +m[k]; if (v >= 0 && v < 1e5) { const b = 'b' + k; if (s[b] === undefined) s[b] = v; if (v > s[b]) { p[k] += v - s[b]; s[b] = v; } } }
+    if (m.vis === 0) { p.hid++; return; }   // 手機在背景：瀏覽器會放慢，不算網路慢
+    if (p.arr.length < 3000) p.arr.push(rtt);
+    if (rtt > 600) { p.slow++; if (this.nlRound && this.nlRound.i === r) this.nlRound.slow.add(s.key); }
+  }
+  async nlColo() {
+    if (this.env.TEST_KEY) return '';   // 本機測試沒有外網
+    try { const t = await Promise.race([fetch('https://www.cloudflare.com/cdn-cgi/trace').then(r => r.text()), new Promise((_, no) => setTimeout(() => no(0), 2000))]); const m = t.match(/colo=([A-Z]{3})/); return m ? m[1] : ''; } catch (e) { return ''; }
+  }
+  nlReport(force) {
+    const nl = this.nl; if (!nl || (!force && nl.done)) return; nl.done = true;
+    const pct = (a, q) => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
+    const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
+    const netName = { '4g': '4G 或 Wi-Fi', '3g': '3G（慢）', '2g': '2G（很慢）', 'slow-2g': '很慢的網路', '?': '' };
+    const per = Object.values(nl.per).map(p => ({ n: p.n, k: p.arr.length, med: pct(p.arr, .5), p95: pct(p.arr, .95), max: p.arr.length ? Math.max(...p.arr) : 0, slow: p.slow, lost: p.lost, rc: p.rc, bg: p.bg, hid: p.hid, rd: p.rd, net: top(p.net), colo: top(p.colo) }));
+    const S = nl.srv, why = [];
+    if (S.boot) why.push('伺服器在牌局中途重新啟動過（那一下會卡幾秒，Cloudflare 偶爾會這樣）');
+    if (S.tog >= 2) why.push(`有 ${S.tog} 次是好幾個人同時變慢 → 問題在伺服器或中間線路，不是某個人的網路`);
+    if (S.lagN) why.push(`伺服器本身忙不過來 ${S.lagN} 次（最久慢了 ${(S.lagMax / 1000).toFixed(1)} 秒）`);
+    for (const p of per) {
+      const bad = p.slow + p.lost;
+      if (bad < 3 && p.rc < 2 && !(p.p95 > 500 && p.k >= 10)) continue;
+      const bits = [];
+      if (bad) bits.push(`變慢 ${bad} 次`); if (p.rc) bits.push(`斷線重連 ${p.rc} 次`); if (p.bg) bits.push(`切到背景 ${p.bg} 次`);
+      let guess = '網路偶爾不穩（訊號弱或 Wi-Fi／行動網路切換）';
+      if (p.bg >= Math.max(2, p.rc) && p.bg >= bad / 2) guess = '多半是切到別的 App 或螢幕關掉';
+      else if (p.med > 250) guess = '這支手機的網路本身就慢';
+      if (S.tog >= 2 && bad <= S.tog * 2) guess = '和其他人同時變慢，應該不是他的網路';
+      why.push(`${p.n}：${bits.join('、')}，平常延遲 ${p.med} 毫秒${netName[p.net] ? '（' + netName[p.net] + '）' : ''} → ${guess}`);
+    }
+    const rec = { t: Date.now(), code: this.code, min: Math.round((Date.now() - nl.t0) / 60000), per, srv: S, why };
+    const env = this.env;
+    (async () => {
+      S.colo = await this.nlColo(); rec.srv = S;
+      try { await env.ROOM.get(env.ROOM.idFromName('netlog')).fetch('https://do/netlog', { method: 'POST', body: JSON.stringify(rec) }); } catch (e) { }
+      if (!why.length || !botOn(env)) return;
+      const ppl = per.map(p => `${p.n} ${p.med}ms`).join('、');
+      const text = clip(`麻將連線報告（房號 ${this.code}，打了 ${rec.min} 分鐘）\n有卡頓：\n・${why.join('\n・')}\n\n平常延遲：${ppl}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`, 1900);
+      try { await memCall(env, { op: 'notify', text }); } catch (e) { }
+    })();
+    return rec;
   }
   record() {
     const G = this.c.G;
@@ -547,6 +638,14 @@ export class Room {
       await save();
       return json({ ok: true, n: e.n });
     }
+    if (b.op === 'notify') {   // 連線報告：一天最多 6 則，避免吃掉 LINE 免費額度
+      if (!owner) return json({ ok: false });
+      const day = new Date().toISOString().slice(0, 10);
+      if (meta.nday !== day) { meta.nday = day; meta.nsent = 0; }
+      if (meta.nsent >= 6) return json({ ok: false, e: 'cap' });
+      meta.nsent++; await save();
+      return json({ ok: await linePost(env, '/v2/bot/message/push', { to: owner.slice(1), messages: [{ type: 'text', text: String(b.text || '').slice(0, 2000) }] }) });
+    }
     if (b.op === 'list') {
       if (!owner || b.by !== owner) return json({ ok: false });
       return json({ ok: true, list: Object.entries(mem).filter(([u]) => u !== owner).map(([u, e]) => ({ u, s: e.s, n: e.n, p: e.p, t: e.t })).sort((a, z) => z.t - a.t) });
@@ -608,6 +707,15 @@ export default {
         if (!botOn(env)) return cors(env, req, json({ ok: false, e: 'off' }));
         const op = b.op === 'set' ? 'set' : 'list';
         return cors(env, req, json(await memCall(env, { op, by: prof.uid, uid: String(b.who || ''), st: b.st })));   // who＝要審核的人（uid 欄位在測試身分裡代表登入的人）
+      }
+      if (url.pathname === '/netlog' && req.method === 'POST') {   // 房主看連線報告
+        if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
+        let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
+        const prof = testIdentity(env, b) || await readSession(env, b.session);
+        if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        const mc = await memberCheck(env, prof);
+        if (!mc.owner) return cors(env, req, json({ ok: false, e: 'owner' }, 403));
+        return cors(env, req, await env.ROOM.get(env.ROOM.idFromName('netlog')).fetch('https://do/netlog'));
       }
       if (url.pathname === '/line/webhook' && req.method === 'POST') {   // LINE 官方帳號：房主按的同意／拒絕、加好友
         const body = await req.text();

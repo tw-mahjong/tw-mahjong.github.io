@@ -175,15 +175,19 @@ async def main():
             rec('notfound' in res, '加入不存在的房號：回報找不到', res[:60])
 
             # 驗收 5、6：房主斷線，其他人照常；回來後原座位、原手牌
-            for pg in others: await pg.evaluate("__T.troom().presence({auto:true})")
+            # 其他三家先停下（不托管），房主托管到「輪到別人出牌」為止，這時房主斷線，再讓其他三家繼續
+            for pg in others: await pg.evaluate("__T.troom().presence({auto:false})")
             await A.evaluate("__T.troom().presence({auto:true})")
-            for _ in range(60):
+            for _ in range(100):
                 s = state(code)
-                if s['cur'] != seat_of[A.uid] and s['phase'] not in ('result', 'over'): break
-                await A.wait_for_timeout(200)
+                w = s.get('wait') or {}
+                if w.get('kind') == 'turn' and w.get('seats') and w['seats'][0] != seat_of[A.uid]: break
+                await A.wait_for_timeout(100)
             await A.evaluate("__T.troom().presence({auto:false})"); await A.wait_for_timeout(100)
             await A.ctx.set_offline(True)
-            t0 = time.time(); progressed = False; st0 = state(code)
+            st0 = state(code)
+            for pg in others: await pg.evaluate("__T.troom().presence({auto:true})")
+            t0 = time.time(); progressed = False
             while time.time() - t0 < 20:
                 await B.wait_for_timeout(1000); s = state(code)
                 if s['seq'] > st0['seq']: progressed = True

@@ -14,3 +14,5 @@
 結果標示：PASS 通過／FAIL 失敗（不能上線）／OPEN 已知問題，排在後續階段處理。
 
 需要：Node 22 以上、Python 3、playwright（`pip install playwright`）和 Chrome。
+
+- `python3 tests/netlog_test.py`：連線品質紀錄（量延遲、出報告、LINE 推給房主、只有房主看得到），約 1 分鐘。

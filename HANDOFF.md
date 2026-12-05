@@ -138,3 +138,10 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 2026-12-05 完成：重播與牌庫錯誤修正（見 FEATURE_AUDIT.md）、假連線自動重連、伺服器增量存檔、刪除舊連線程式。全部測試通過並已上線。
 - 尚未做真人四人實測新版連線；使用者會和朋友實際打。
 - 可考慮（使用者尚未要求）：伺服器改用 WebSocket 休眠 API 以省免費額度（FEATURE_AUDIT D-9）；`WAIT_MS` 等舊的時間限制常數只用在單機，線上不能啟用。
+
+
+## 連線品質紀錄（2026-12-06，找卡頓原因）
+- 伺服器每 5 秒（借用 `hk` 計時器）送 `{t:'sp',i}` 給每位入座玩家，手機馬上回 `{t:'spr',i,net,vis,bg,rd}`（網路種類、是否在前景、切到背景次數、重連次數，`window.NETSTAT`）。伺服器自己算來回時間。
+- 每一將記在 `this.nl`：每人延遲（中位數／95%／最大）、變慢（>600ms）、沒回應（>4.8 秒）、斷線重連、在背景；伺服器端：計時器延遲（伺服器忙）、`changed()` 最長處理時間、「兩人以上同一輪一起變慢」次數、牌局中途重新啟動、伺服器所在機房（colo）。
+- 一將打完（`statHook` 的 over）呼叫 `nlReport()`：存到名為 `netlog` 的 DO（留最近 60 將），有卡頓才用 LINE 推一則中文報告給房主（members DO 的 `notify`，一天最多 6 則）。
+- 房主可用 `POST /netlog`（帶 session）拿全部報告；非房主 403。測試：`tests/netlog_test.py`（7 項）。
