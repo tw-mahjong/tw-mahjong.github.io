@@ -25,7 +25,16 @@ WRAP = r"""
       if (w.kind === 'turn') {
         if ((w.opts || []).some(o => o.type === 'tsumo')) a = { type: 'tsumo' };
         else { const h = G2.players[me].hand; const fb = w.forbid || []; let k = h.includes(G2.lastDraw[me]) ? G2.lastDraw[me] : h[h.length - 1]; if (fb.includes(k)) k = h.find(x => !fb.includes(x)) ?? k; a = { type: 'discard', k }; }
-      } else if (w.kind === 'claim') a = w.opts && w.opts[me] && w.opts[me].win ? { type: 'win' } : { type: 'pass' };
+      } else if (w.kind === 'claim') {
+        const o = (w.opts && w.opts[me]) || {};
+        // 一半機會吃碰槓（測試「按下去立刻反應」），一半略過
+        if (o.win) a = { type: 'win' };
+        else if (Math.random() < .5 && o.gang) a = { type: 'gang' };
+        else if (Math.random() < .5 && o.pong) a = { type: 'pong' };
+        else if (Math.random() < .5 && o.chis && o.chis.length) a = { type: 'chi', s0: o.chis[0] };
+        else a = { type: 'pass' };
+        window.__claims = (window.__claims || 0) + (a.type !== 'pass' && a.type !== 'win' ? 1 : 0);
+      }
       else if (w.kind === 'rob') a = { type: 'pass' };
       else a = { type: 'ready' };
       window.__sent.push([w.id, Date.now(), w.kind, a.type]);
@@ -99,6 +108,12 @@ async def main():
 
             await A.wait_for_timeout(4000)
             await consistent('開局：四家畫面和伺服器一致')
+            # 正常打 75 秒（會吃碰槓）：「按下去先動」的出牌、吃碰槓都要跟伺服器一致，一次都不能退回
+            await A.wait_for_timeout(75000)
+            rv = [await pg.evaluate("(__T.UI().optRevert || 0)") for pg in pages]
+            cl = [await pg.evaluate("window.__claims || 0") for pg in pages]
+            rec(sum(rv) == 0, '先動的出牌、吃碰槓都和伺服器一致（沒有退回）', f'吃碰槓 {sum(cl)} 次，退回 {sum(rv)} 次')
+            await consistent('正常打一段時間後：一致')
 
             # 1. 四個人同時斷線 10 秒，再回來
             for pg in pages: await pg.ctx.set_offline(True)
@@ -204,6 +219,8 @@ async def main():
                 await A.wait_for_timeout(5000)
                 await consistent('伺服器重啟後：一致', 20)
                 await progresses('伺服器重啟後：牌局繼續')
+            cl = [await pg.evaluate("window.__claims || 0") for pg in pages]
+            rec(sum(cl) > 0, '整場測試有實際吃碰槓', f'{sum(cl)} 次')
             await b.close()
     finally:
         hp.kill()

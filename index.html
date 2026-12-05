@@ -1130,7 +1130,7 @@ function claimOpts(q, k, from) {
 }
 const WAIT_MS = { turn: 30000, claim: 10000, rob: 10000, ready: 12000 };
 /* 公平：連線時每打出一張牌，不管有沒有人能吃碰胡，都固定等一樣久，別人看不出誰在考慮 */
-const CLAIM_WINDOW = 450;   // 打出牌後等吃碰槓的最短時間（太長打起來不順）
+const CLAIM_WINDOW = 250;   // 打出牌後等吃碰槓的最短時間（使用者定 0.25 秒）
 function mkWait(kind, seats, extra = {}) {
   const t = now();
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
@@ -1409,7 +1409,7 @@ function answer(a) {
   const s = mySeat(); if (w.ans[s] || myAns[w.id]) return;
   if (!validAns(w, s, a)) return;
   UI.sel = -1;
-  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); render(); return; }
+  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); else optClaim(s, a, w); render(); return; }
   w.ans[s] = a; commit(); hostTick();
 }
 let myAns = {};
@@ -1419,9 +1419,29 @@ function optDiscard(s, k) {
   try {
     const pl = G.players[s], i = pl.hand.indexOf(k); if (i < 0) return;
     pl.hand.splice(i, 1); pl.river.push(k); G.last = { p: s }; G.drawn = null;
-    const seq = G.seq; clearTimeout(UI.optT);
-    UI.optT = setTimeout(() => { if (G && G.seq === seq && UI.lastSt && MODE === 'client') { try { G = unpack(UI.lastSt); G.code = UI.code; for (const id in myAns) delete myAns[id]; render(); } catch (e) { } } }, 2500);
+    optWatch();
   } catch (e) { }
+}
+// 吃、碰、槓也立刻反應：只有在「這一輪只等我一個人決定」時才先動（別人不可能搶走，結果一定是我的），
+// 牌的變化跟伺服器 applyClaim 完全一樣；伺服器的新狀態一到就以伺服器為準。
+function optClaim(s, a, w) {
+  if (!w || w.kind !== 'claim' || w.seats.length !== 1 || w.seats[0] !== s || !['pong', 'gang', 'chi'].includes(a.type)) return;
+  try {
+    const k = w.k, from = w.from, pl = G.players[s], rv = G.players[from].river;
+    if (rv[rv.length - 1] !== k) return;
+    const hand = pl.hand.slice(), rm = t => { const i = hand.indexOf(t); if (i < 0) throw new Error('tile'); hand.splice(i, 1); };
+    let md;
+    if (a.type === 'pong') { rm(k); rm(k); md = { type: 'pong', tiles: [k, k, k], from, ck: k }; }
+    else if (a.type === 'gang') { rm(k); rm(k); rm(k); md = { type: 'mgang', tiles: [k, k, k, k], from, ck: k }; }
+    else { const arr = [a.s0, a.s0 + 1, a.s0 + 2]; arr.filter(x => x !== k).forEach(rm); md = { type: 'chi', tiles: arr, from, ck: k }; }
+    pl.hand = hand; rv.pop(); pl.melds.push(md); G.last = null; G.cur = s;
+    optWatch();
+  } catch (e) { }
+}
+// 萬一 2.5 秒內伺服器沒有新狀態（例如被拒絕），畫面退回伺服器最後的狀態
+function optWatch() {
+  const seq = G.seq; clearTimeout(UI.optT);
+  UI.optT = setTimeout(() => { if (G && G.seq === seq && UI.lastSt && MODE === 'client') { try { UI.optRevert = (UI.optRevert || 0) + 1; G = unpack(UI.lastSt); G.code = UI.code; for (const id in myAns) delete myAns[id]; render(); } catch (e) { } } }, 2500);
 }
 
 /* ---------- 同步：房主把整個牌局放在 presence，大家照著畫 ---------- */
@@ -3302,7 +3322,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205043139';
+const BUILD_ID = '20261205123649';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

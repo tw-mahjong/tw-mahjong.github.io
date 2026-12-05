@@ -272,13 +272,11 @@ async def main():
                 if w and w['phase'] == 'result' and w['hands'] >= h0: wl = w; break
             for pg in pages: await pg.evaluate("__T.troom().presence({auto:false})")
             gw = None
-            for _ in range(60):   # 等 B 的畫面追上伺服器（同一個 seq、還在結算）再比對牌牆
-                w2 = json.loads(http('/__wall?room=' + code)[1]); g = await B.evaluate("(() => { const G = __T.G(); return G ? { seq: G.seq, phase: G.phase, wall: G.wall } : null })()")
-                sq = state(code)['seq']
-                if g and w2['phase'] == 'result' and g['phase'] == 'result' and g['seq'] == sq: wl = w2; gw = g['wall']; break
-                rw = wl and await B.evaluate(f"(window.__rw || {{}})[{wl['hands']}] || null")
-                if rw: gw = rw; break
-                await A.wait_for_timeout(200)
+            await A.wait_for_timeout(1500)
+            if wl:   # 從 B 實際收到的訊息（完整＋差異還原）找那一局結算時的牌牆
+                for st in states(B):
+                    if st.get('phase') == 'result' and st.get('S', {}).get('hands') == wl['hands'] and isinstance(st.get('wall'), str) and '/' not in st['wall']:
+                        gw = [ord(c) - 48 for c in st['wall']]
             rec(bool(wl) and gw == wl['wall'] and gw != sorted(gw), '結算牌庫：收到真正的摸牌順序（不是排序過的）', f"{len(gw or [])} 張" + ('' if wl and gw == wl['wall'] else f" 畫面{(gw or [])[:6]} 伺服器{(wl or {}).get('wall', [])[:6]} 結算{(wl or {}).get('hands')} 畫面記到{await B.evaluate('Object.keys(window.__rw)')} 畫面{await B.evaluate('(() => { const G = __T.G(); return [G.phase, G.S.hands, G.seq, __T.troom().connected()]; })()')} 伺服器{[state(code)[k] for k in ('phase', 'hands', 'seq')]}"))
             bad, n = leaks(B)
             rec(bad == 0, '改牌庫後，進行中仍然沒有外洩牌牆和別家的牌', f'{n} 則訊息')
