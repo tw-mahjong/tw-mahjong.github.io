@@ -107,6 +107,21 @@ function cors(env, req, res) {
 }
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
+/* ---------- 差異更新：只送跟上一次不一樣的地方 ---------- */
+// 回傳 [[路徑, 新值]]（設定）或 [[路徑]]（刪除）；陣列長度不同就整個換掉
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+function diffOps(a, b, path = [], ops = []) {
+  if (a === b) return ops;
+  if (isObj(a) && isObj(b)) {
+    for (const k in b) { if (!(k in a)) ops.push([[...path, k], b[k]]); else diffOps(a[k], b[k], [...path, k], ops); }
+    for (const k in a) if (!(k in b)) ops.push([[...path, k]]);
+    return ops;
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) { for (let i = 0; i < b.length; i++) diffOps(a[i], b[i], [...path, i], ops); return ops; }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || JSON.stringify(a) !== JSON.stringify(b)) ops.push([path, b]);
+  return ops;
+}
+
 /* ---------- 每位玩家看得到的牌 ---------- */
 const HID = '/';   // 編碼後代表「蓋著的牌」(-1)
 function viewFor(base, seat) {
@@ -284,6 +299,8 @@ export class Room {
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
       const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
       if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
+      // 同一個等待只認第一個回答（連點、重送都不會把已經送出的出牌換掉）
+      if (p.ans && s.pres.ans && p.ans.id === s.pres.ans.id) delete p.ans;
       for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
       if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
@@ -292,12 +309,20 @@ export class Room {
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
       const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
       const fr = this.frames[m.k];
-      if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
+      if (done && fr && fr.length) {
+        if (!s.dz) this.send(s, { t: 'rec', k: m.k, fr });
+        else {   // 新網頁：第一格完整，後面每格只送跟前一格不一樣的地方（重播下載量少八成以上）
+          const d = []; let prev = JSON.parse(fr[0]);
+          for (let i = 1; i < fr.length; i++) { const cur = JSON.parse(fr[i]); d.push(diffOps(prev, cur)); prev = cur; }
+          this.send(s, { t: 'rec', k: m.k, f0: fr[0], d });
+        }
+      }
     }
     if (m.t === 'prop' || m.t === 'chat') this.lastAct = Date.now();
     if (m.t === 'prop') this.prop(s, m);
     if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
+    if (m.t === 'full') { s.lv = null; this.broadcast(); }   // 手機的狀態對不上：重送一次完整狀態
   }
   async hello(s, m) {
     if (s.key) return;
@@ -320,6 +345,7 @@ export class Room {
       // 一將打完房間就結束：不讓新的人進來（同桌的人還可以回來看總成績）
       this.send(s, { t: 'err', e: 'ended' }); try { s.ws.close(4005, 'ended'); } catch (e) { } return;
     }
+    s.dz = m.dz === 1; s.dn = 0; s.lv = null;   // dz：這支手機的網頁看得懂差異更新（舊網頁一律送完整狀態）
     s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
     this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
     this.lastAct = Date.now();
@@ -460,10 +486,21 @@ export class Room {
       if (!v) {
         const seat = (G.seats || []).findIndex(x => x && x.key === s.key);
         const st = viewFor(base, seat); st.ownerNow = own;
-        v = JSON.stringify({ t: 'peers', peers: [{ by: 'srv', presence: { st } }, ...others.filter(o => o.by !== s.key)] });
+        const o = others.filter(x => x.by !== s.key);
+        const full = JSON.stringify({ t: 'peers', peers: [{ by: 'srv', presence: { st } }, ...o] });
+        v = { st, o, oj: JSON.stringify(o), full };
         views.set(s.key, v);
       }
-      try { s.ws.send(v); } catch (e) { }
+      let out = '';
+      if (s.dz && s.lv) {   // lv：上一次送給這支手機的狀態（s.last 是最後收到訊息的時間，不能混用）
+        const msg = { t: 'pd', b: s.dn, n: s.dn + 1, p: diffOps(s.lv.st, v.st) };
+        if (v.oj !== s.lv.oj) msg.o = v.o;
+        if (!msg.p.length && !msg.o) continue;   // 什麼都沒變：不用送
+        out = JSON.stringify(msg);
+        if (out.length >= v.full.length) out = '';   // 差異比完整還大：直接送完整
+      }
+      if (!out) out = s.dz ? v.full.slice(0, -1) + ',"n":' + (s.dn + 1) + '}' : v.full;
+      try { s.ws.send(out); s.dn++; s.lv = v; } catch (e) { }   // dn：已送幾則（s.n 是收到幾則，防灌爆用）
     }
   }
   /* ---------- 好友名單 ---------- */

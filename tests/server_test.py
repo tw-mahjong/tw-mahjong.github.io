@@ -32,9 +32,12 @@ async def main():
                 ctx = await b.new_context(viewport={'width': 844, 'height': 390})
                 await ctx.add_init_script(f"window.__SRVTEST={{key:'harness-test-key',uid:'{uid}',name:'{nick}'}};")
                 pg = await ctx.new_page()
-                pg.frames_in = []
+                pg.frames_in = []; pg.all_in = []   # all_in 不會清空：用來把差異更新還原成完整狀態
                 def on_ws(ws):
-                    ws.on('framereceived', lambda f: pg.frames_in.append(f if isinstance(f, str) else f.decode() if isinstance(f, bytes) else str(f)))
+                    def got(f, pg=pg):
+                        t = f if isinstance(f, str) else f.decode() if isinstance(f, bytes) else str(f)
+                        pg.frames_in.append(t); pg.all_in.append(t)
+                    ws.on('framereceived', got)
                 pg.on('websocket', on_ws)
                 pg.on('pageerror', lambda e: errs.append(f'{nick}: {e}'))
                 await pg.goto(URL + '?flat'); await pg.wait_for_timeout(1200)
@@ -87,15 +90,31 @@ async def main():
             seat_of = {pg.uid: [i for i, x in enumerate(st['seats']) if x and x['key'] == pg.uid][0] for pg in pages}
 
             # 驗收 1、2：每支手機收到的所有訊息裡，都沒有別人的手牌和牌牆
-            def leaks(pg):
-                bad = 0; n = 0
-                for f in pg.frames_in:
+            def states(pg):
+                # 把完整狀態（peers）和差異更新（pd）都還原成每一次的完整狀態
+                cur = None; out = []
+                for f in pg.all_in:
                     try: m = json.loads(f)
                     except Exception: continue
-                    if m.get('t') != 'peers': continue
-                    for peer in m['peers']:
-                        s = peer.get('presence', {}).get('st')
-                        if not s: continue
+                    if m.get('t') == 'peers':
+                        p0 = m['peers'][0] if m.get('peers') else None
+                        cur = p0.get('presence', {}).get('st') if p0 else None
+                        if cur: out.append(cur)
+                    elif m.get('t') == 'pd' and cur is not None:
+                        cur = json.loads(json.dumps(cur))
+                        for op in m['p']:
+                            path = op[0]
+                            if not path: cur = op[1]; continue
+                            o = cur
+                            for k in path[:-1]: o = o[k]
+                            if len(op) < 2: del o[path[-1]]
+                            else: o[path[-1]] = op[1]
+                        out.append(cur)
+                return out
+            def leaks(pg):
+                bad = 0; n = 0
+                for s in states(pg):
+                    if True:
                         n += 1
                         if s.get('phase') in ('result', 'over'): continue
                         if s.get('wall', '').strip('/'): bad += 1
@@ -161,7 +180,7 @@ async def main():
                 await B.wait_for_timeout(1000); s = state(code)
                 if s['seq'] > st0['seq']: progressed = True
                 if s['wait'] and s['wait']['seats'] == [seat_of[A.uid]] and s['wait']['kind'] == 'turn': break
-            rec(progressed, '房主斷線：其他人的牌局照常進行', f"seq {st0['seq']} → {state(code)['seq']}")
+            rec(progressed, '房主斷線：其他人的牌局照常進行', f"seq {st0['seq']} → {state(code)['seq']}" + ('' if progressed else f" 等待{state(code)['wait']} 房主座位{seat_of[A.uid]} cur{state(code)['cur']} phase{state(code)['phase']}"))
             s = state(code)
             waiting_for_A = s['wait'] and seat_of[A.uid] in s['wait']['seats']
             await A.ctx.set_offline(False); await A.evaluate("__T.troom() && __T.troom().wake()"); await A.wait_for_timeout(3000)
@@ -209,7 +228,19 @@ async def main():
             got = [f for f in B.frames_in if f.startswith('{"t":"rec"')]
             full = False
             if got:
-                m = json.loads(got[-1]); fr = json.loads(m['fr'][len(m['fr']) // 2])
+                m = json.loads(got[-1])
+                if 'd' in m:   # 差異格式：還原中間那一格
+                    cur = json.loads(m['f0'])
+                    for ops in m['d'][:len(m['d']) // 2]:
+                        for op in ops:
+                            path = op[0]
+                            if not path: cur = op[1]; continue
+                            o = cur
+                            for k in path[:-1]: o = o[k]
+                            if len(op) < 2: del o[path[-1]]
+                            else: o[path[-1]] = op[1]
+                    fr = cur
+                else: fr = json.loads(m['fr'][len(m['fr']) // 2])
                 full = sum(1 for pl in fr['players'] if pl['h'].strip('/')) == 4
             rec(full, '一局打完：重播拿到四家完整的牌', f'{len(got)} 則')
             bad, n = leaks(B)
@@ -232,19 +263,23 @@ async def main():
             rec(got == 4, '聊天文字：同桌四家都收到', f'{got}/4')
 
             # 結算牌庫：一局結束收到的牌牆＝伺服器真正的摸牌順序；進行中全部蓋住
+            # B 的畫面上只要出現結算，就記下當時的牌牆（下一局可能很快就開始，不能等事後再看）
+            await B.evaluate("window.__rw = {}; window.__rwF = () => { const G = __T.G(); if (G && G.phase === 'result' && !window.__rw[G.S.hands]) window.__rw[G.S.hands] = G.wall.slice(); }; window.__rwF(); if (!window.__rwSub) window.__rwSub = __T.troom().onPeers(() => window.__rwF())")
             for pg in pages: await pg.evaluate("__T.troom().presence({auto:true})")
-            h0 = state(code)['hands']; t0 = time.time()
+            h0 = state(code)['hands']; t0 = time.time(); wl = None
             while time.time() - t0 < 120:
-                await A.wait_for_timeout(500); s = state(code)
-                if s['phase'] == 'result' and s['hands'] >= h0: break
+                await A.wait_for_timeout(60); w = json.loads(http('/__wall?room=' + code)[1])
+                if w and w['phase'] == 'result' and w['hands'] >= h0: wl = w; break
             for pg in pages: await pg.evaluate("__T.troom().presence({auto:false})")
-            await A.wait_for_timeout(2000)
-            for _ in range(10):   # 等 B 的畫面收到最新狀態
-                wl = json.loads(http('/__wall?room=' + code)[1])
-                gw = await B.evaluate("__T.G() && __T.G().wall")
-                if gw == wl['wall']: break
-                await A.wait_for_timeout(500)
-            rec(wl['phase'] == 'result' and gw == wl['wall'] and gw != sorted(gw), '結算牌庫：收到真正的摸牌順序（不是排序過的）', f"{len(gw or [])} 張")
+            gw = None
+            for _ in range(60):   # 等 B 的畫面追上伺服器（同一個 seq、還在結算）再比對牌牆
+                w2 = json.loads(http('/__wall?room=' + code)[1]); g = await B.evaluate("(() => { const G = __T.G(); return G ? { seq: G.seq, phase: G.phase, wall: G.wall } : null })()")
+                sq = state(code)['seq']
+                if g and w2['phase'] == 'result' and g['phase'] == 'result' and g['seq'] == sq: wl = w2; gw = g['wall']; break
+                rw = wl and await B.evaluate(f"(window.__rw || {{}})[{wl['hands']}] || null")
+                if rw: gw = rw; break
+                await A.wait_for_timeout(200)
+            rec(bool(wl) and gw == wl['wall'] and gw != sorted(gw), '結算牌庫：收到真正的摸牌順序（不是排序過的）', f"{len(gw or [])} 張" + ('' if wl and gw == wl['wall'] else f" 畫面{(gw or [])[:6]} 伺服器{(wl or {}).get('wall', [])[:6]} 結算{(wl or {}).get('hands')} 畫面記到{await B.evaluate('Object.keys(window.__rw)')} 畫面{await B.evaluate('(() => { const G = __T.G(); return [G.phase, G.S.hands, G.seq, __T.troom().connected()]; })()')} 伺服器{[state(code)[k] for k in ('phase', 'hands', 'seq')]}"))
             bad, n = leaks(B)
             rec(bad == 0, '改牌庫後，進行中仍然沒有外洩牌牆和別家的牌', f'{n} 則訊息')
             # 重播：牌局中從選單開

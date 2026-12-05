@@ -84,10 +84,14 @@ function wsFrame(str) {
   else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(p.length), 2); }
   return Buffer.concat([h, p]);
 }
+// 模擬手機網路：LAT_MS＝單程延遲、JIT_MS＝隨機抖動（順序不會亂，跟 TCP 一樣）
+const LAT = +process.env.LAT_MS || 0, JIT = +process.env.JIT_MS || 0;
+function delayer() { let last = 0; return f => { if (!LAT && !JIT) return f(); const t = Math.max(last, Date.now() + LAT + Math.random() * JIT); last = t; setTimeout(f, t - Date.now()); }; }
 function wsBridge(sock, end, id) {
   let buf = Buffer.alloc(0), parts = [];
+  const down = delayer(), up = delayer();
   if (!sockets.has(id)) sockets.set(id, new Set()); sockets.get(id).add(sock);
-  end.addEventListener('message', e => { try { sock.write(wsFrame(e.data)); } catch (x) { } });
+  end.addEventListener('message', e => down(() => { try { sock.write(wsFrame(e.data)); } catch (x) { } }));
   end.addEventListener('close', () => { try { sock.end(Buffer.from([0x88, 0])); } catch (x) { } });
   const gone = () => { sockets.get(id) && sockets.get(id).delete(sock); if (end.readyState === 1) { end.readyState = 3; end.peer.readyState = 3; end.peer.emit('close', { code: 1006 }); } };
   sock.on('close', gone); sock.on('error', gone);
@@ -104,7 +108,7 @@ function wsBridge(sock, end, id) {
       if (mk) { pl = Buffer.from(pl); for (let i = 0; i < pl.length; i++) pl[i] ^= mk[i & 3]; }
       if (op === 8) { sock.end(); return; }
       if (op === 9) { sock.write(Buffer.concat([Buffer.from([0x8a, pl.length]), pl])); continue; }
-      if (op === 1 || op === 0) { parts.push(pl); if (fin) { const txt = Buffer.concat(parts).toString(); parts = []; try { end.send(txt); } catch (x) { } } }
+      if (op === 1 || op === 0) { parts.push(pl); if (fin) { const txt = Buffer.concat(parts).toString(); parts = []; up(() => { try { end.send(txt); } catch (x) { } }); } }
     }
   });
 }

@@ -686,9 +686,19 @@ async function srvLogin(idToken) {
   if (!o || !o.ok) throw new Error('伺服器驗證失敗');
   lsSet('mj_tok', o.session); lineSet({ uid: o.uid, name: o.name, pic: o.pic });
 }
+// 差異更新：[[路徑, 值]] 設定、[[路徑]] 刪除（伺服器 server/room.js 的 diffOps 產生）
+function applyOps(root, ops) {
+  for (const op of ops) {
+    const p = op[0];
+    if (!p.length) { root = op[1]; continue; }
+    let o = root; for (let i = 0; i < p.length - 1; i++) o = o[p[i]];
+    if (op.length < 2) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = op[1];
+  }
+  return root;
+}
 // 跟 claude 的 room 一樣的用法：presence / peers / onPeers / leave
 function srvRoom(code, createCfg) {
-  let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0, lastRx = 0, probe = 0;
+  let ws = null, list = [], subs = [], mine = {}, closed = false, key = '', tries = 0, fq = 0, first = true, timer = 0, lastRx = 0, probe = 0, rn = 0;
   const fire = () => { if (fq) return; fq = setTimeout(() => { fq = 0; const a = api.peers(); subs.forEach(f => { try { f({ peers: a }); } catch (e) { console.warn(e); } }); }, 0); };
   const sendRaw = o => { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); return true; } catch (e) { } } return false; };
   function open() {
@@ -700,17 +710,29 @@ function srvRoom(code, createCfg) {
     setTimeout(() => { if (me === ws && me.readyState !== 1) { me.onclose = me.onmessage = me.onerror = null; try { me.close(); } catch (e) { } ws = null; retry(); } }, 9000);
     ws.onopen = () => {
       const t = window.__SRVTEST;
-      sendRaw({ t: 'hello', room: code, session: srvSession(), create: first && createCfg ? createCfg : undefined, ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
+      sendRaw({ t: 'hello', dz: 1, room: code, session: srvSession(), create: first && createCfg ? createCfg : undefined, ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
     };
     ws.onmessage = e => {
       if (me !== ws) return;
       lastRx = Date.now(); clearTimeout(probe); probe = 0;
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.t === 'welcome') { key = m.key; myKey = key; tries = 0; first = false; api.ok = true; clearInterval(api.hb); api.hb = setInterval(() => { if (Date.now() - lastRx > 20000) return redial(); sendRaw({ t: 'ping' }); }, 8000); if (Object.keys(mine).length) sendRaw({ t: 'pres', p: mine }); fire(); }
-      else if (m.t === 'peers') { list = m.peers || []; fire(); }
+      else if (m.t === 'peers') { list = m.peers || []; rn = m.n || 0; fire(); }
+      else if (m.t === 'pd') {   // 差異更新：套在上一次的完整狀態上；對不上就跟伺服器要完整的
+        const cur = list[0] && list[0].by === 'srv' && list[0].presence ? list[0] : null;
+        if (!cur || m.b !== rn) { sendRaw({ t: 'full' }); return; }
+        try {
+          const st = applyOps(structuredClone(cur.presence.st), m.p || []);
+          list = [{ by: 'srv', presence: { st } }, ...(m.o || list.slice(1))]; rn = m.n; fire();
+        } catch (x) { sendRaw({ t: 'full' }); }
+      }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
-      else if (m.t === 'rec') { if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
+      else if (m.t === 'rec') {
+        if (typeof m.f0 === 'string' && Array.isArray(m.d)) {   // 差異格式的重播：還原成每一格完整的狀態
+          try { let cur = JSON.parse(m.f0); const fr = [m.f0]; for (const ops of m.d) { cur = applyOps(structuredClone(cur), ops); fr.push(JSON.stringify(cur)); } m.fr = fr; } catch (x) { return; }
+        }
+        if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
       else if (m.t === 'idle') { api.paused = m.p || 'game'; if (api.onIdle) try { api.onIdle(api.paused); } catch (x) { } }   // 太久沒人動作：伺服器暫停連線，等玩家按「回到房間」
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended' || m.e === 'pending' || m.e === 'denied'; if (api.onErr) api.onErr(m.e); }
     };
@@ -2465,7 +2487,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205023003';
+const BUILD_ID = '20261205043139';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2746,6 +2768,8 @@ const R3D = (() => {
   const ATC = 8, ATR = 6;
   let gl = null, cv = null, prog = null, gprog = null, sprog = null, tileGeo = null, cmpGeo = null, groundBuf = null;
   let atlasTex = null, cmpTex = null, cmpCanvas = null, shadowFB = null, shadowTex = null, instBuf = null, cmpInst = null;
+  // 陰影貼圖：手機用 1024（看起來幾乎一樣，GPU 少算 3/4，比較不燙、省電）；電腦用 2048
+  const SHS = (() => { try { return matchMedia('(pointer: coarse)').matches ? 1024 : 2048; } catch (e) { return 2048; } })();
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
   let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null, cone = null, dealBusy = false;
   // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
@@ -2882,7 +2906,7 @@ const R3D = (() => {
       cv = document.createElement('canvas'); cv.id = 'r3d';
       gl = cv.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
       if (!gl) return false;
-      prog = compile(VS, FS); sprog = compile(SVS, SFS); gprog = compile(GVS, GFS);
+      prog = compile(VS, FS); sprog = compile(SVS, SFS); gprog = compile(GVS, GFS); st.uloc = null;
       const tg = rbox(HX, HY, HZ, RAD, 4), cg = rbox(1.6, 1.6, .26, .18, 4);
       tileGeo = { main: geoVAO(tg, prog), sh: geoVAO(tg, sprog) }; cmpGeo = { main: geoVAO(cg, prog), sh: geoVAO(cg, sprog) };
       instBuf = gl.createBuffer(); cmpInst = gl.createBuffer();
@@ -2894,7 +2918,7 @@ const R3D = (() => {
       const gl0 = gl.getAttribLocation(gprog, 'aPos'); gl.enableVertexAttribArray(gl0); gl.vertexAttribPointer(gl0, 3, gl.FLOAT, false, 0, 0); groundBuf = gv;
       // 陰影貼圖
       shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, 2048, 2048);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHS, SHS);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
@@ -3055,7 +3079,7 @@ const R3D = (() => {
     gl.bindBuffer(gl.ARRAY_BUFFER, cmpInst); gl.bufferData(gl.ARRAY_BUFFER, cmpData, gl.DYNAMIC_DRAW);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     // 1) 陰影
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHS, SHS); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(sprog); gl.uniformMatrix4fv(gl.getUniformLocation(sprog, 'uLVP'), false, LVP);
     gl.bindVertexArray(tileGeo.sh.vao); if (nInst) gl.drawElementsInstanced(gl.TRIANGLES, tileGeo.sh.n, gl.UNSIGNED_SHORT, 0, nInst);
     gl.bindVertexArray(cmpGeo.sh.vao); gl.drawElementsInstanced(gl.TRIANGLES, cmpGeo.sh.n, gl.UNSIGNED_SHORT, 0, 1);
@@ -3068,7 +3092,7 @@ const R3D = (() => {
     gl.bindVertexArray(groundBuf); gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.depthMask(true); gl.disable(gl.BLEND);
     gl.useProgram(prog);
-    const U = n => gl.getUniformLocation(prog, n);
+    const U = n => (st.uloc || (st.uloc = {}))[n] || (st.uloc[n] = gl.getUniformLocation(prog, n));   // 每一格不用重新查一次
     gl.uniformMatrix4fv(U('uVP'), false, VP); gl.uniformMatrix4fv(U('uLVP'), false, LVP); gl.uniform1i(U('uSh'), 1); gl.uniform1i(U('uTex'), 0);
     gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform3fv(U('uBack'), lookBack3()); gl.uniform1f(U('uTime'), performance.now() / 1000);
     gl.activeTexture(gl.TEXTURE0);
@@ -3225,6 +3249,21 @@ function cors(env, req, res) {
   return new Response(res.body, { status: res.status, headers: h });
 }
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+/* ---------- 差異更新：只送跟上一次不一樣的地方 ---------- */
+// 回傳 [[路徑, 新值]]（設定）或 [[路徑]]（刪除）；陣列長度不同就整個換掉
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+function diffOps(a, b, path = [], ops = []) {
+  if (a === b) return ops;
+  if (isObj(a) && isObj(b)) {
+    for (const k in b) { if (!(k in a)) ops.push([[...path, k], b[k]]); else diffOps(a[k], b[k], [...path, k], ops); }
+    for (const k in a) if (!(k in b)) ops.push([[...path, k]]);
+    return ops;
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) { for (let i = 0; i < b.length; i++) diffOps(a[i], b[i], [...path, i], ops); return ops; }
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || JSON.stringify(a) !== JSON.stringify(b)) ops.push([path, b]);
+  return ops;
+}
 
 /* ---------- 每位玩家看得到的牌 ---------- */
 const HID = '/';   // 編碼後代表「蓋著的牌」(-1)
@@ -3403,6 +3442,8 @@ export class Room {
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
       const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
       if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
+      // 同一個等待只認第一個回答（連點、重送都不會把已經送出的出牌換掉）
+      if (p.ans && s.pres.ans && p.ans.id === s.pres.ans.id) delete p.ans;
       for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
       if (p.leave === true) this.leaveSeat(s.key);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
@@ -3411,12 +3452,20 @@ export class Room {
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
       const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
       const fr = this.frames[m.k];
-      if (done && fr && fr.length) this.send(s, { t: 'rec', k: m.k, fr });
+      if (done && fr && fr.length) {
+        if (!s.dz) this.send(s, { t: 'rec', k: m.k, fr });
+        else {   // 新網頁：第一格完整，後面每格只送跟前一格不一樣的地方（重播下載量少八成以上）
+          const d = []; let prev = JSON.parse(fr[0]);
+          for (let i = 1; i < fr.length; i++) { const cur = JSON.parse(fr[i]); d.push(diffOps(prev, cur)); prev = cur; }
+          this.send(s, { t: 'rec', k: m.k, f0: fr[0], d });
+        }
+      }
     }
     if (m.t === 'prop' || m.t === 'chat') this.lastAct = Date.now();
     if (m.t === 'prop') this.prop(s, m);
     if (m.t === 'chat') this.chat(s, m);   // 快捷語／表情／文字：轉播給同桌   // 丟小道具：只轉播給同桌的人看，不影響牌局
     if (m.t === 'ping') this.send(s, { t: 'pong' });
+    if (m.t === 'full') { s.lv = null; this.broadcast(); }   // 手機的狀態對不上：重送一次完整狀態
   }
   async hello(s, m) {
     if (s.key) return;
@@ -3439,6 +3488,7 @@ export class Room {
       // 一將打完房間就結束：不讓新的人進來（同桌的人還可以回來看總成績）
       this.send(s, { t: 'err', e: 'ended' }); try { s.ws.close(4005, 'ended'); } catch (e) { } return;
     }
+    s.dz = m.dz === 1; s.dn = 0; s.lv = null;   // dz：這支手機的網頁看得懂差異更新（舊網頁一律送完整狀態）
     s.key = prof.uid; s.name = M.cleanNick(prof.name || '玩家'); s.pic = M.picOk(prof.pic) ? prof.pic : '';
     this.send(s, { t: 'welcome', key: s.key, name: s.name, pic: s.pic });
     this.lastAct = Date.now();
@@ -3579,10 +3629,21 @@ export class Room {
       if (!v) {
         const seat = (G.seats || []).findIndex(x => x && x.key === s.key);
         const st = viewFor(base, seat); st.ownerNow = own;
-        v = JSON.stringify({ t: 'peers', peers: [{ by: 'srv', presence: { st } }, ...others.filter(o => o.by !== s.key)] });
+        const o = others.filter(x => x.by !== s.key);
+        const full = JSON.stringify({ t: 'peers', peers: [{ by: 'srv', presence: { st } }, ...o] });
+        v = { st, o, oj: JSON.stringify(o), full };
         views.set(s.key, v);
       }
-      try { s.ws.send(v); } catch (e) { }
+      let out = '';
+      if (s.dz && s.lv) {   // lv：上一次送給這支手機的狀態（s.last 是最後收到訊息的時間，不能混用）
+        const msg = { t: 'pd', b: s.dn, n: s.dn + 1, p: diffOps(s.lv.st, v.st) };
+        if (v.oj !== s.lv.oj) msg.o = v.o;
+        if (!msg.p.length && !msg.o) continue;   // 什麼都沒變：不用送
+        out = JSON.stringify(msg);
+        if (out.length >= v.full.length) out = '';   // 差異比完整還大：直接送完整
+      }
+      if (!out) out = s.dz ? v.full.slice(0, -1) + ',"n":' + (s.dn + 1) + '}' : v.full;
+      try { s.ws.send(out); s.dn++; s.lv = v; } catch (e) { }   // dn：已送幾則（s.n 是收到幾則，防灌爆用）
     }
   }
   /* ---------- 好友名單 ---------- */
