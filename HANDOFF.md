@@ -125,7 +125,7 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 
 - Cloudflare：Worker `mj`（`https://mj.j601102001.workers.dev`），Durable Object `ROOM`／類別 `Room`（SQLite），GitHub 推上來自動部署。簽發通行證的金鑰由伺服器第一次使用時自己產生並存在 DO（`config:session-key`），**不在任何檔案裡**。正式環境沒有 `TEST_KEY`（測試身分只在本機模擬）。
 - LINE：Channel `2012937827`，LIFF ID `2012937827-5mfU2NHy`。伺服器用 LINE 的 verify API 驗 ID token，再發自己的一年期通行證。
-- **好友名單（陌生人要房主同意）**：LINE 官方帳號（Messaging API 頻道，必須和 LIFF 登入在同一個 Provider，LINE 使用者 ID 才一樣）。Cloudflare 秘密變數 `LINE_BOT_TOKEN`（頻道存取權杖）、`LINE_BOT_SECRET`（頻道密鑰）；Webhook 網址 `https://mj.j601102001.workers.dev/line/webhook`。房主＝`OWNER_UID` 變數，沒設就是**第一個加官方帳號好友的人**。名單存在 DO `members`（第一次啟用時，戰績裡有紀錄的人自動加入）。陌生人呼叫 `/me` 或連線時記成等待並推播一次給房主（每天最多 30 則），房主在 LINE 按同意／拒絕（postback，伺服器驗 `x-line-signature`），或在遊戲大廳「好友審核」處理。金鑰沒設好時一律開放；名單服務出錯時也放行（寧可放行不要全部擋住）。
+- **好友名單（陌生人要房主同意）**：LINE 官方帳號（Messaging API 頻道，必須和 LIFF 登入在同一個 Provider，LINE 使用者 ID 才一樣）。Cloudflare 秘密變數 `LINE_BOT_TOKEN`（頻道存取權杖）、`LINE_BOT_SECRET`（頻道密鑰）；Webhook 網址 `https://mj.j601102001.workers.dev/line/webhook`。房主＝`wrangler.jsonc` 的 `OWNER_UID`（目前已設為使用者本人），沒設就是第一個加官方帳號好友的人。LINE 官方帳號：「牌桌守門員」（@537xjvgb，Messaging API Channel ID 2013004092，Provider Mahjong Club）。名單存在 DO `members`（第一次啟用時，戰績裡有紀錄的人自動加入）。陌生人呼叫 `/me` 或連線時記成等待並推播一次給房主（每天最多 30 則），房主在 LINE 按同意／拒絕（postback，伺服器驗 `x-line-signature`），或在遊戲大廳「好友審核」處理。金鑰沒設好時一律開放；名單服務出錯時也放行（寧可放行不要全部擋住）。
 - iPhone 主畫面捷徑：開不了 LINE 登入，用 6 位數配對碼透過伺服器 `/pair` 交接身分；網址帶 `?tk=` 自動登入。
 
 ## 10. 目前狀態與後續可做
