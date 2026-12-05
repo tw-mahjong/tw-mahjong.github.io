@@ -173,6 +173,22 @@ async def main():
             cnt2 = await A2.locator('#hand > *').count()
             rec(cnt2 == len(state(code)['handsBy'][seat_of[A.uid]]), '同一個帳號換手機：自動接回原座位', f'{cnt2} 張')
             await A2.ctx.close()
+            # 假連線：連線看起來還在、其實不通。切回畫面時（wake）2.5 秒內發現並重連
+            C = others[1]
+            n_mute = http(f'/__mute?room={code}&uid={C.uid}')[1]
+            await C.evaluate("__T.troom().wake()"); await C.wait_for_timeout(4500)
+            s = state(code); cseq = await C.evaluate("__T.G() && __T.G().seq")
+            live = http(f'/__socks?room={code}&uid={C.uid}')[1]
+            rec(n_mute == '1' and live == '1' and cseq == s['seq'], '假連線：切回畫面時自動發現並重連', f'畫面 seq {cseq}／伺服器 {s["seq"]}，正常連線 {live}')
+            # 畫面一直開著、網路默默斷掉：最多約 30 秒自己發現並重連
+            n_mute = http(f'/__mute?room={code}&uid={C.uid}')[1]
+            t0 = time.time(); ok = False
+            while time.time() - t0 < 40:
+                await C.wait_for_timeout(2000)
+                s = state(code); cseq = await C.evaluate("__T.G() && __T.G().seq")
+                live = http(f'/__socks?room={code}&uid={C.uid}')[1]
+                if live == '1' and cseq == s['seq']: ok = True; break
+            rec(n_mute == '1' and ok, '假連線：畫面開著也會自己發現並重連', f'{time.time() - t0:.0f} 秒')
 
             # 驗收 7：伺服器重啟，牌局不遺失
             s_before = state(code); http('/__restart?room=' + code); await A.wait_for_timeout(500)

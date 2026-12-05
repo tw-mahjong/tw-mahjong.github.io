@@ -27,7 +27,7 @@ class End {
   accept() { this.accepted = true; const q = this.q; this.q = []; q.forEach(d => this.emit('message', { data: d })); }
   addEventListener(t, f) { (this.l[t] || (this.l[t] = [])).push(f); }
   emit(t, e) { (this.l[t] || []).forEach(f => { try { f(e); } catch (x) { console.error(x); } }); }
-  send(d) { if (this.readyState !== 1) throw new Error('closed'); const p = this.peer; setImmediate(() => { if (p.accepted || p.isClient) p.emit('message', { data: d }); else p.q.push(d); }); }
+  send(d) { if (this.readyState !== 1) throw new Error('closed'); if (this.muted) return; const p = this.peer; setImmediate(() => { if (p.accepted || p.isClient) p.emit('message', { data: d }); else p.q.push(d); }); }
   close(code, reason) { if (this.readyState !== 1) return; this.readyState = 3; const p = this.peer; p.readyState = 3; setImmediate(() => { p.emit('close', { code, reason }); this.emit('close', { code, reason }); }); }
 }
 globalThis.WebSocketPair = function () { const a = new End(), b = new End(); a.peer = b; b.peer = a; a.isClient = true; return { 0: a, 1: b }; };
@@ -48,9 +48,10 @@ const storeFor = id => {
   if (!stores.has(id)) stores.set(id, new Map());
   const m = stores.get(id);
   return {
-    get: async k => m.has(k) ? structuredClone(m.get(k)) : undefined,
-    put: async (k, v) => { m.set(k, structuredClone(v)); },
-    delete: async k => m.delete(k)
+    // 跟 Cloudflare 一樣：get/delete 可以一次給多個 key，put 可以一次給一個物件
+    get: async k => Array.isArray(k) ? new Map(k.filter(x => m.has(x)).map(x => [x, structuredClone(m.get(x))])) : m.has(k) ? structuredClone(m.get(k)) : undefined,
+    put: async (k, v) => { if (typeof k === 'object') { const e = Object.entries(k); if (e.length > 128) throw new Error('too many keys'); for (const [a, b] of e) m.set(a, structuredClone(b)); } else m.set(k, structuredClone(v)); },
+    delete: async k => Array.isArray(k) ? k.filter(x => m.delete(x)).length : m.delete(k)
   };
 };
 const insts = new Map();
@@ -116,6 +117,16 @@ const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, ORIGIN);
     if (u.pathname === '/' || u.pathname === '/index.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(testPage()); return; }
+    if (u.pathname === '/__mute') {   // 測試用：讓某位玩家的連線變成「看起來還連著、其實收發都不通」（手機切背景、換網路常見）
+      const r = insts.get('room:' + u.searchParams.get('room')); let n = 0;
+      if (r) for (const x of r.socks.values()) if (x.key === u.searchParams.get('uid')) { x.ws.muted = true; x.ws.peer.muted = true; n++; }
+      res.end(String(n)); return;
+    }
+    if (u.pathname === '/__socks') {   // 測試用：這位玩家在伺服器上有幾條正常的連線
+      const r = insts.get('room:' + u.searchParams.get('room')); let live = 0;
+      if (r) for (const x of r.socks.values()) if (x.key === u.searchParams.get('uid') && !x.ws.muted) live++;
+      res.end(String(live)); return;
+    }
     if (u.pathname === '/__restart') { restart('room:' + u.searchParams.get('room')); res.end('ok'); return; }
     if (u.pathname === '/__wall') {   // 測試用：伺服器上真正的牌牆順序（只有本機模擬有）
       const r = insts.get('room:' + u.searchParams.get('room')); const G = r && r.c && r.c.G;
