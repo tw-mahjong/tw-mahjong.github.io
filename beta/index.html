@@ -2523,7 +2523,7 @@ function showHome(msg = '') {
   </div>
   <div class="ltitle"><div class="ltiles">${tileHTML(31)}${tileHTML(32)}${tileHTML(33)}</div><h1>台灣十六張麻將</h1><p>TAIWAN 16-TILE MAHJONG</p></div>
   ${msg ? `<p class="lwarn">${esc(msg)}</p>` : ''}
-  ${UI.gate ? `<p class="lwarn lgate2">${UI.gate === 'pend' ? '已經用 LINE 通知房主，等房主同意後就能開房、進房（這個畫面會自動更新）。等待時可以先玩單機。' : '房主沒有同意這個 LINE 帳號加入線上牌局。單機仍然可以玩。'}</p>` : ''}
+  ${UI.gate ? `<p class="lwarn lgate2">${UI.gate === 'pend' ? '已經用 LINE 通知房主，等房主同意後就能開房、進房（這個畫面會自動更新）。等待時可以先玩單機。' : '線上對戰暫未開放，歡迎先玩單機。'}</p>` : ''}
   <div class="lcards">
     <div class="lcard solo"><div class="lic">${tileHTML(0)}${tileHTML(9)}${tileHTML(18)}</div><h2>單機練習</h2><p>你 vs 三家電腦</p>
       ${canResume ? '<div class="ljoin"><button class="lbtn gold" style="flex:1" data-act="resume">繼續上局</button><button class="lbtn ghost" data-act="solo">新局</button></div>' : '<button class="lbtn gold" data-act="solo">開始遊戲</button>'}</div>
@@ -3187,7 +3187,7 @@ async function statsShow() {
   try {
     const t = window.__SRVTEST;
     const o = await srvPost('/stats', { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
-    if (o && o.e === 'member') { if ($('card')) $('card').querySelector('.sub').textContent = '房主同意你加入之後，才看得到戰績排行。'; return; }
+    if (o && o.e === 'member') { if ($('card')) $('card').querySelector('.sub').textContent = '線上對戰開放後，就能看到戰績排行。'; return; }
     if (!o || !o.ok) throw 0; list = o.list || [];
   } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
   list.sort((a, b) => b.sc - a.sc);
@@ -3280,7 +3280,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205022655';
+const BUILD_ID = '20261205023003';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
