@@ -5,6 +5,7 @@
   "compatibility_date": "2025-06-01",
   "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  "vars": { "ALLOW_ORIGINS": "https://tw-mahjong.github.io" },
+  // OWNER_UID：房主的 LINE 使用者 ID（不是密碼，可以公開）。LINE_BOT_TOKEN、LINE_BOT_SECRET 是秘密，只放在 Cloudflare 後台
+  "vars": { "ALLOW_ORIGINS": "https://tw-mahjong.github.io", "OWNER_UID": "Ucc4026c2559c10a8a5004d0833920e6e" },
   "observability": { "enabled": true }
 }
