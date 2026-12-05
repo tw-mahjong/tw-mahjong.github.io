@@ -8,8 +8,11 @@
 - 台語：目前沒有可用的開源台語語音模型，台語要真人錄音。
 
 ## 第四種聲音：小晴（voice/zh-f2.mp3）
-- PrimeTTS **v1**（`v1b_16k/` 的 acoustic_encoder／acoustic_decoder／vocoder.onnx，單一年輕女聲），流程 encoder → 長度展開（`scripts/synth_from_text.py` 的 `host_regulate`，已改寫成瀏覽器 JS）→ decoder → vocoder；輸入不用插空白，duration ×1.1。
-- 用 `build_voice.py s3 zh-f2` 接檔後，再用 `ffmpeg -af "rubberband=pitch=1.09:formant=shifted"` 把音調調高約 1.5 個半音，跟欣然分得出來。
+- 2026-12 換成 **Kokoro-82M v1.1-zh**（hexgrad，Apache-2.0，StyleTTS2 架構，100 位專業中文錄音員）的 `zf_001`，比原本 PrimeTTS v1 自然、不電子音。
+- 檔案：Hugging Face `onnx-community/Kokoro-82M-v1.1-zh-ONNX` 的 `onnx/model.onnx`（fp32，約 340MB）＋ `voices/zf_001.bin`（float32 [510×256]，取第「音素數」列當 style）。
+- 輸入：`kokoro_ids.py` 把 `phrases.py` 的台灣注音轉成 misaki zh_frontend 的格式（聲母＋韻母單字＋聲調數字，例如 胡了→`ㄏㄨ2ㄌㄜ5!`；ㄓㄔㄕㄖ空韻＝`十`、ㄗㄘㄙ空韻＝`ㄭ`；連續三聲自動變調），再用 tokenizer.json 的 vocab 轉 id，前後各補 0。
+- 在瀏覽器用 onnxruntime-web 1.20.1（wasm，單執行緒）跑，輸入 input_ids(int64)、style(float32 [1,256])、speed(1.0)，輸出 24kHz，降到 16kHz 後用 `build_voice.py k1 zh-k1` 做成 sprite。
+- 這個模型還有 55 女、45 男共 100 種中文聲音（zf_xxx／zm_xxx），要換別的聲音只要換 voice 檔重跑。
 
 ## 音效（sfx.mp3）
 - `sfx.py`：用物理模型（衰減共振頻率＋濾波雜訊）算出打牌落桌、碰槓拍桌、牌碰牌、摸牌、亮牌、洗牌、骰子、胡牌鐘聲、輪到你、按鈕、道具（花、番茄、炸彈），每種幾個變化版本；輸出 `sfx.wav`＋`sfx_off.json`，再用 ffmpeg 轉成 64kbps mp3，位置貼到 `index.html` 的 `SFX.off`。
