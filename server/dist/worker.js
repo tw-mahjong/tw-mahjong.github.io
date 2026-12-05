@@ -2372,6 +2372,7 @@ async function statsShow() {
   try {
     const t = window.__SRVTEST;
     const o = await srvPost('/stats', { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
+    if (o && o.e === 'member') { if ($('card')) $('card').querySelector('.sub').textContent = '房主同意你加入之後，才看得到戰績排行。'; return; }
     if (!o || !o.ok) throw 0; list = o.list || [];
   } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
   list.sort((a, b) => b.sc - a.sc);
@@ -2464,7 +2465,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205015213';
+const BUILD_ID = '20261205022655';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3737,6 +3738,9 @@ export default {
         let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
         const prof = testIdentity(env, b) || await readSession(env, b.session);
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        // 房主還沒同意（或拒絕）的陌生人：看不到朋友的名字、頭像和戰績
+        const mc = await memberCheck(env, prof);
+        if (mc.st === 'pend' || mc.st === 'no') return cors(env, req, json({ ok: false, e: 'member' }, 403));
         const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
         return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }

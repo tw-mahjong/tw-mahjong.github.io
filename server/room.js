@@ -619,6 +619,9 @@ export default {
         let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
         const prof = testIdentity(env, b) || await readSession(env, b.session);
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        // 房主還沒同意（或拒絕）的陌生人：看不到朋友的名字、頭像和戰績
+        const mc = await memberCheck(env, prof);
+        if (mc.st === 'pend' || mc.st === 'no') return cors(env, req, json({ ok: false, e: 'member' }, 403));
         const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
         return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }

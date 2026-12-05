@@ -87,6 +87,14 @@ async def main():
         n1 = len([x for x in h.log() if x['path'] == '/v2/bot/message/push'])
         h.me('nc', '阿怪')
         rec(len([x for x in h.log() if x['path'] == '/v2/bot/message/push']) == n1, '被拒絕的人再登入：不再通知')
+        # 等待中、被拒絕的人看不到戰績排行（朋友的名字和頭像）
+        h.me('nf', '偷看的人')
+        st1, t1 = h.req('/stats', {'test': 'harness-test-key', 'uid': 'nf', 'name': '偷看的人'})
+        st2, t2 = h.req('/stats', {'test': 'harness-test-key', 'uid': 'nc', 'name': '阿怪'})
+        st3, t3 = h.req('/stats', {'test': 'harness-test-key', 'uid': 'old', 'name': '老朋友'})
+        rec(st1 == 403 and '老朋友' not in t1, '等待中的人：看不到戰績排行', str(st1))
+        rec(st2 == 403 and '老朋友' not in t2, '被拒絕的人：看不到戰績排行', str(st2))
+        rec(st3 == 200 and '老朋友' in t3, '名單裡的朋友：看得到戰績排行', str(st3))
         # 非房主不能看名單
         o = json.loads(h.req('/members', {'test': 'harness-test-key', 'uid': 'nb', 'op': 'list'})[1])
         rec(not o.get('ok'), '不是房主：看不到名單')
@@ -105,6 +113,10 @@ async def main():
             # 直接用房號連線也會被伺服器擋下
             res = await pg.evaluate("""() => new Promise(r => { const w = new WebSocket(location.origin.replace('http','ws') + '/ws?room=123456'); w.onopen = () => w.send(JSON.stringify({t:'hello', room:'123456', create:{rounds:1}, test:'harness-test-key', uid:'nd', name:'大胖'})); w.onmessage = e => { r(e.data); w.close(); }; setTimeout(() => r('timeout'), 4000); })""")
             rec('pending' in res, '等待中的人直接連伺服器開房：被擋', res[:60])
+            await pg.locator('[data-act=stats]').dispatch_event('click'); await pg.wait_for_timeout(1500)
+            card = await pg.locator('#card').inner_text()
+            rec('房主同意你加入之後' in card and '老朋友' not in card, '畫面：等待中按戰績排行，顯示要等房主同意')
+            await pg.evaluate("document.getElementById('modal').className=''")
             h.hook([{'type': 'postback', 'source': {'userId': 'Uboss'}, 'replyToken': 'r6', 'postback': {'data': 'mj=ok&u=Tnd'}}])
             await pg.wait_for_timeout(6500)
             txt = await pg.locator('#screen').inner_text()
