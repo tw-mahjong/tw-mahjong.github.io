@@ -1329,10 +1329,10 @@ function avatarHTML(s, rep) {
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
     <div class="face" style="background:linear-gradient(135deg,${SEATCOL[s]},#1b1b1b)">${picOk(st.pic) ? `<img class="pic" src="${esc(st.pic)}" alt="" referrerpolicy="no-referrer">` : st.type === 'ai' && aiPic(s) ? `<img class="pic" src="${aiPic(s)}" alt="">` : `<span>${esc(ch)}</span>`}</div>
-    <div class="nm">${esc(nick)}</div><i class="sw">${W[seatWind(s)]}</i>
+    <div class="nm">${esc(nick)}</div>
     ${dealer ? `<i class="zhuang">莊</i>` : ''}${isHost ? '<i class="hostb">房主</i>' : ''}
   </div><div class="scb ${G.S.scores[s] < 0 ? 'neg' : ''}">${G.S.scores[s] > 0 ? '+' : ''}${G.S.scores[s]}</div>
-  <div class="avt">${tag ? `<span class="tag ${off ? 'off' : ''}">${tag}</span>` : ''}${tingTag}</div>${dealer ? (`<div class="lianb">${G.S.lian ? `連${G.S.lian}拉${G.S.lian}　<b>+${1 + 2 * G.S.lian}台</b>` : `莊家　<b>+1台</b>`}</div>`) : ''}
+  <div class="avt">${tag ? `<span class="tag ${off ? 'off' : ''}">${tag}</span>` : ''}${tingTag}</div>${dealer && G.S.lian ? `<div class="lianb">連${G.S.lian}拉${G.S.lian}</div>` : ''}
   <div class="avf">${pl.flowers.map(f => tileHTML(f)).join('')}</div>`;
 }
 function edgeHTML(s, rep) {
@@ -1455,7 +1455,6 @@ function drawTable(rep) {
   setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${UI.replay ? '重播' : G.code ? esc(G.code) : '單機'}</b></div>
     <div class="ib r"><small>圈數</small><b>${roundNo}/${G.cfg.rounds}</b></div>
     <div class="ib wind">${G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`}</div>
-    <div class="ib zhline">莊 ${esc(nameOf(G.S.dealer))}${G.S.lian ? `<br><b>連${G.S.lian}拉${G.S.lian}</b>` : ''}</div>
     <div class="dice">${(G.dice || [3, 5, 6]).map(diceSVG).join('')}</div>`);
   for (let r = 0; r < 4; r++) {
     const s = (view + r) % 4;
@@ -1758,7 +1757,6 @@ function renderResultNow() {
       if (eyes.length) breakdown += `<span class="plus">＋</span>` + eyes.map(x => `<span class="chip eye">眼牌 <b>1台</b>（${esc(nameOf(x.q))}付）</span>`).join('');
       if (ex.length) {
         breakdown += `<span class="plus">＋</span>` + ex[0].extra.filter(e => e[0] !== '眼牌').map(([n, t]) => `<span class="chip zh">${esc(n)} <b>${t}台</b></span>`).join('');
-        breakdown += `<small class="zhnote">${r.w === G.S.dealer ? `莊家 ${esc(nameOf(r.w))} 胡牌：每一家都要多付這些台` : `${esc(nameOf(ex[0].q))} 是莊家：只有 ${esc(nameOf(ex[0].q))} 多付這些台`}</small>`;
       }
       if (r.pays.some(x => x.capped)) breakdown += `<span class="chip cap">封頂 ${G.cfg.cap}台</span>`;
     }
@@ -2703,7 +2701,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206053204';
+const BUILD_ID = '20261206060130';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
