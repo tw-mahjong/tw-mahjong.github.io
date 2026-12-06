@@ -849,7 +849,7 @@ function srvRoom(code, createCfg) {
   open();
   return api;
 }
-if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, act: a => answer(a), seat: () => mySeat(), audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock, voiceOf }) };   // 只有本機測試頁才有
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, act: a => answer(a), seat: () => mySeat(), ev: src => eval(src), audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock, voiceOf }) };   // 只有本機測試頁才有
 if (!HEADLESS) {
   const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
@@ -1711,7 +1711,7 @@ function renderResultNow() {
         <div class="ost"><p><span>自摸次數</span><b>${t[0]}</b></p><p><span>胡牌次數</span><b>${t[1]}</b></p><p><span>放槍次數</span><b>${t[2]}</b></p></div>
         <div class="osc ${cls(sc)}">${sign(sc)}</div></div>`; }).join('')}</div>
       <div class="oinfo">${esc(overInfo())}<br><small>${fmtTime(wid)}　共打 ${G.S.hands} 局</small></div>`;
-    bottom = `<button class="rb green" data-act="home">返回大廳</button><button class="rb orange" data-act="shot">保存截圖</button><button class="rb orange" data-act="share">分　享</button>${MODE !== 'client' ? '<button class="rb gold" data-act="again">再來一將</button>' : G.server ? '<span class="rwait">這個房間已經結束，要再打請建立新的房間</span>' : '<span class="rwait">等房主開新的一將</span>'}<a class="rlink" data-act="replays">每局重播／紀錄</a>`;
+    bottom = `<button class="rb gold" data-act="home">返回大廳</button><button class="rb orange" data-act="shot">保存截圖</button><button class="rb orange" data-act="share">分　享</button>${MODE !== 'client' ? '<button class="rb gold" data-act="again">再來一將</button>' : G.server ? '<span class="rwait">這個房間已經結束，要再打請建立新的房間</span>' : '<span class="rwait">等房主開新的一將</span>'}<a class="rlink" data-act="replays">每局重播／紀錄</a>`;
   } else {
     const r = G.result, w = G.wait;
     const delta = [0, 0, 0, 0], tai = [0, 0, 0, 0];
@@ -2720,7 +2720,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206132809';
+const BUILD_ID = '20261206142217';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
