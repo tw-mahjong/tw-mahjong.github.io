@@ -28,8 +28,8 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .t.hl{box-shadow:0 0 0 3px var(--red),0 calc(var(--w,40px)*.08) calc(var(--w,40px)*.14) rgba(0,0,0,.42)}
 .meld{display:flex;gap:1px}
 /* 牌桌 */
-#infoBox{position:absolute;left:8px;top:8px;width:138px;padding:8px 6px;border-radius:10px;background:linear-gradient(#7b4a22,#4b2a12);box-shadow:inset 0 0 0 2px #a8713a,0 6px 14px rgba(0,0,0,.5);text-align:center;font-family:"Noto Serif TC",serif}
-.ib{line-height:1.1;margin-bottom:4px}.ib small{display:block;font-size:17px;color:#f0c88a;letter-spacing:.2em;font-weight:900}.ib b{font-size:24px;color:#fff3d0}
+#infoBox{position:absolute;left:8px;top:8px;width:138px;padding:8px 6px;border-radius:10px;background:linear-gradient(#2f86d6,#1b5aa8);box-shadow:inset 0 0 0 2px rgba(190,230,255,.7),0 6px 14px rgba(0,0,0,.45);text-align:center;font-family:"Noto Serif TC",serif}
+.ib{line-height:1.1;margin-bottom:4px}.ib small{display:block;font-size:17px;color:#cdeaff;letter-spacing:.2em;font-weight:900}.ib b{font-size:24px;color:#fff3d0}
 .ib.wind{font-size:15px;color:#f0c88a;font-weight:900}
 .dice{display:flex;justify-content:center;gap:5px}.die{width:34px;height:34px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
 #felt{position:absolute;left:calc(-1*var(--il,0px));right:calc(-1*var(--ir,0px));top:0;bottom:0;border-radius:90px 90px 34px 34px;background:radial-gradient(ellipse at 50% 42%,#2fa79a 0%,#1d8277 45%,#11564f 100%);box-shadow:inset 0 0 0 16px #7a4a22,inset 0 0 0 19px #3a200d,inset 0 0 0 21px #a8713a,inset 0 40px 70px rgba(0,0,0,.35),0 10px 30px rgba(0,0,0,.6);perspective:1300px;overflow:hidden}
@@ -88,7 +88,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .avf .t{margin-bottom:2px;--th:.12}
 /* 右側按鈕 */
 .sidebtns{position:absolute;right:8px;top:8px;width:122px;display:flex;flex-direction:column;gap:6px}
-.sb{display:flex;align-items:center;gap:8px;height:50px;padding:0 10px;border:0;border-radius:12px;background:linear-gradient(#6d4020,#3f220e);box-shadow:inset 0 0 0 2px #a8713a,0 4px 8px rgba(0,0,0,.5);color:var(--gold);cursor:pointer;font:900 21px/1 "Noto Serif TC",serif}
+.sb{display:flex;align-items:center;gap:8px;height:50px;padding:0 10px;border:0;border-radius:12px;background:linear-gradient(#7fd3ff,#3a9de8);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),inset 0 2px 0 rgba(255,255,255,.55),0 4px 8px rgba(0,0,0,.4);color:#fff;cursor:pointer;font:900 21px/1 "Noto Serif TC",serif}
 .sb svg{width:28px;height:28px;flex:none}
 .sb.on{background:linear-gradient(#f3cf55,#c99a1c);color:#3a2600}
 /* 自己 */
@@ -179,6 +179,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #rp,#modal{position:absolute;inset:0;z-index:45;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.5)}
 #modal{z-index:60}
 #rp.open,#modal.open{display:flex}
+.card:has(.btns.grid){width:780px!important}
 .card{background:#fbf7ea;color:#222;border-radius:20px;width:600px;max-height:680px;overflow:auto;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,.55)}
 .card.wide{width:960px}
 .card h2{margin:0 0 4px;font:900 32px/1.15 "Noto Serif TC",serif;color:#8f1d16}
@@ -188,7 +189,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .card td{padding:5px 2px;border-bottom:1px solid #e6dcc2}
 .card .stwrap{max-height:300px;overflow:auto;margin-top:6px;border-radius:10px;border:1px solid #e6dcc2}
 .card .stab{font-size:14px}.card .stab td{padding:5px 6px;vertical-align:middle}.card .stab small{color:#8a7a5a;font-size:12px}
-.card .stab .sth td{position:sticky;top:0;background:#3f220e;color:#ffe9a8;font-weight:700;font-size:13px;line-height:1.2;z-index:1}
+.card .stab .sth td{position:sticky;top:0;background:#1f5f9e;color:#ffe9a8;font-weight:700;font-size:13px;line-height:1.2;z-index:1}
 .card .stab .stt td{background:#fff3cf;font-weight:800;font-size:16px}.card .stab .stc td{background:#faf1db;font-size:13px;color:#5a4a2a}
 .card .stab .stl{white-space:nowrap;font-size:13px}.card .stab .str{font-size:13px}
 .card td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -201,10 +202,10 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .card .hrow:active{background:#fff3cf}.card .hrow .hd{display:flex;gap:10px;align-items:baseline}.card .hrow .hd b{font-size:16px}.card .hrow .hd span{font-size:14px;color:#6a5a3a}
 .card .hrow .hm{grid-column:1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:#5a4a2a}
 .card .hrow .hs{grid-column:2;grid-row:1/3;align-self:center;font:900 24px/1 "Noto Sans TC",sans-serif;text-align:right}.card .hrow .hs small{display:block;font-size:11px;color:#8a7a5a;margin-top:2px}
-.card .htag{background:#3f220e;color:#ffe9a8;border-radius:6px;padding:2px 7px;font-weight:700}.card .htag.s{background:#7a2e1b}
+.card .htag{background:#1f5f9e;color:#ffe9a8;border-radius:6px;padding:2px 7px;font-weight:700}.card .htag.s{background:#7a2e1b}
 .card:has(.hinfo),.card:has(.hlist){width:780px}.card .hinfo{display:grid;grid-template-columns:1fr 1fr .8fr 1.5fr;gap:8px;margin:4px 0 8px}.card .hinfo b{white-space:nowrap}.card .hinfo div{background:#fff3cf;border-radius:10px;padding:7px 10px}
 .card .hinfo small{display:block;font-size:12px;color:#8a7a5a}.card .hinfo b{font-size:15px}
-.card .htab{font-size:15px}.card .htab .hth td{background:#3f220e;color:#ffe9a8;font-weight:700;font-size:13px}.card .htab tr.me td{background:#fff8e0;font-weight:700}
+.card .htab{font-size:15px}.card .htab .hth td{background:#1f5f9e;color:#ffe9a8;font-weight:700;font-size:13px}.card .htab tr.me td{background:#fff8e0;font-weight:700}
 .card .hhs{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}.card .htab td{padding:4px 6px}.card h3{margin:8px 0 6px}
 .card .hh{display:grid;grid-template-columns:120px 1fr 70px 86px;align-items:center;gap:8px;padding:6px 10px;background:#fff;border:1px solid #e6dcc2;border-radius:10px;font-size:14px}
 .card .hh .hn{font-weight:700}.card .hh .hn small{display:block;font-weight:400;font-size:12px;color:#8a7a5a}.card .hh .hx{text-align:right;font-weight:800}
@@ -474,11 +475,11 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .setp .vlist button small{display:block;font-weight:400;color:#8a7a5a;font-size:12px}
 .setp .vlist button.on{border-color:#14653f;background:#e6f4ec;box-shadow:inset 0 0 0 2px #14653f}
 /* 選單：一排大圖示按鈕 */
-.card .btns.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:14px}
-.card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:8px 4px;border-radius:14px;background:linear-gradient(#7fd3ff,#3a9de8);color:#fff;text-shadow:0 1px 1px rgba(0,50,110,.45);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),inset 0 2px 0 rgba(255,255,255,.6),0 3px 0 #1f6fb3}
-.card .btns.grid button i{font-style:normal;font-size:28px;line-height:1}
-.card .btns.grid button b{font:900 16px/1.1 "Noto Sans TC",sans-serif}
-.card .btns.grid button small{font:500 12px/1.1 "Noto Sans TC",sans-serif;color:#e6f6ff}
+.card .btns.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:16px}
+.card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:122px;padding:10px 6px;border-radius:16px;background:linear-gradient(#7fd3ff,#3a9de8);color:#fff;text-shadow:0 1px 1px rgba(0,50,110,.45);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),inset 0 2px 0 rgba(255,255,255,.6),0 3px 0 #1f6fb3}
+.card .btns.grid button i{font-style:normal;font-size:38px;line-height:1}
+.card .btns.grid button b{font:900 21px/1.1 "Noto Sans TC",sans-serif}
+.card .btns.grid button small{font:500 14px/1.15 "Noto Sans TC",sans-serif;color:#e6f6ff}
 .card .btns.grid button:last-child{background:linear-gradient(#7ff0d2,#1fc9a0);color:#fff;text-shadow:0 1px 1px rgba(0,80,60,.5);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),inset 0 2px 0 rgba(255,255,255,.6),0 3px 0 #11906f}
 .card .btns.grid button:last-child small{color:#eafff8}
 /* 聽牌提示：打了會聽的牌，上方一個會上下跳的箭頭 */
@@ -589,7 +590,7 @@ html.cny #cnyDeco{display:block}
 .statw td.rk{font-size:20px;width:40px}
 .statw td.sc{font:900 18px "Noto Sans TC",sans-serif}.statw td.pos{color:#1b8a3a}.statw td.neg{color:#c62828}
 .statw tr.me td{background:rgba(255,215,106,.25)}
-#chatBox{position:absolute;right:76px;top:64px;z-index:60;width:430px;display:none;background:rgba(24,16,10,.95);border:2px solid #d9a84a;border-radius:16px;padding:10px 12px 12px;box-shadow:0 10px 26px rgba(0,0,0,.6)}
+#chatBox{position:absolute;right:76px;top:64px;z-index:60;width:430px;display:none;background:rgba(10,30,58,.95);border:2px solid #7fd3ff;border-radius:16px;padding:10px 12px 12px;box-shadow:0 10px 26px rgba(0,0,0,.6)}
 #chatBox.on{display:block;animation:ppin .15s ease-out}
 #chatBox .cbx-h{display:flex;justify-content:space-between;align-items:center;font:900 18px/1 "Noto Sans TC",sans-serif;color:#ffd76a;margin-bottom:6px}
 #chatBox .cbx-h button{border:0;background:none;color:#f3e6c8;font-size:20px;cursor:pointer}
@@ -598,9 +599,9 @@ html.cny #cnyDeco{display:block}
 #chatBox .cl b{color:#ffd76a;margin-right:6px}#chatBox .cl.none{color:#9b8a70}
 #chatBox .ce{font-size:18px}
 #chatBox .cbx-p{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
-#chatBox .cbx-p button{height:38px;border:0;border-radius:10px;background:linear-gradient(#5a4430,#36271a);box-shadow:inset 0 0 0 1px rgba(255,220,150,.35);color:#fff3d6;font:700 14px/1 "Noto Sans TC",sans-serif;cursor:pointer}
+#chatBox .cbx-p button{height:38px;border:0;border-radius:10px;background:linear-gradient(#7fd3ff,#3a9de8);box-shadow:inset 0 0 0 1px rgba(255,255,255,.55),0 2px 0 #1f6fb3;color:#fff;text-shadow:0 1px 1px rgba(0,50,110,.45);font:700 14px/1 "Noto Sans TC",sans-serif;cursor:pointer}
 #chatBox .cbx-e{display:flex;justify-content:space-between;margin-bottom:8px}
-#chatBox .cbx-e button{width:44px;height:44px;border:0;border-radius:10px;background:rgba(255,255,255,.08);font-size:26px;cursor:pointer}
+#chatBox .cbx-e button{width:44px;height:44px;border:0;border-radius:10px;background:rgba(127,211,255,.18);font-size:26px;cursor:pointer}
 #chatBox .cbx-t{display:flex;gap:6px}
 #chatBox .cbx-t input{flex:1;height:38px;border-radius:10px;border:0;padding:0 10px;font:500 15px "Noto Sans TC",sans-serif}
 #chatBox .cbx-t button{width:70px;border:0;border-radius:10px;background:linear-gradient(#2fb56a,#178347);color:#fff;font:800 15px "Noto Sans TC",sans-serif;cursor:pointer}
@@ -851,7 +852,7 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 #bChat svg{width:40px;height:40px}
 #chatBox{right:104px!important;top:50%!important;transform:translateY(-50%)}
 #chatBox.on{animation:none}
-#stage #av3{left:12px!important;right:auto!important;top:156px!important;bottom:auto!important}   /* 上家：往下一點，不擋左上的資訊（連莊時資訊會變高） */
+#stage #av3{left:12px!important;right:auto!important;top:166px!important;bottom:auto!important}   /* 上家：往下一點，不擋左上的資訊（連莊時資訊會變高） */
 #stage.compact .av .avb{width:66px!important;height:66px!important}
 #stage.compact .av .scb{width:66px!important}
 </style>
@@ -870,12 +871,12 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
   <div class="sidebtns">
     <button class="sb" id="bHelp" type="button"><svg viewBox="0 0 32 32"><rect x="4" y="5" width="24" height="5" rx="2.5" fill="currentColor"/><rect x="4" y="13.5" width="24" height="5" rx="2.5" fill="currentColor"/><rect x="4" y="22" width="24" height="5" rx="2.5" fill="currentColor"/></svg><b>玩法</b></button>
     <button class="sb" id="bPool" type="button"><svg viewBox="0 0 32 32"><rect x="5" y="9" width="14" height="19" rx="3" fill="currentColor" opacity=".55"/><rect x="12" y="4" width="14" height="19" rx="3" fill="currentColor"/></svg><b>牌庫</b></button>
-    <button class="sb" id="bAuto" type="button"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="16" rx="5" fill="currentColor"/><circle cx="12.5" cy="17" r="2.5" fill="#3f220e"/><circle cx="19.5" cy="17" r="2.5" fill="#3f220e"/><rect x="14.5" y="3" width="3" height="6" fill="currentColor"/></svg><b>托管</b></button>
+    <button class="sb" id="bAuto" type="button"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="16" rx="5" fill="currentColor"/><circle cx="12.5" cy="17" r="2.5" fill="#1f6fb3"/><circle cx="19.5" cy="17" r="2.5" fill="#1f6fb3"/><rect x="14.5" y="3" width="3" height="6" fill="currentColor"/></svg><b>托管</b></button>
     <button class="sb" id="bSpeed" type="button"><svg viewBox="0 0 32 32"><path d="M4 7l12 9-12 9zM16 7l12 9-12 9z" fill="currentColor"/></svg><b>倍速</b></button>
     <button class="sb" id="bFull" type="button" hidden><svg viewBox="0 0 32 32"><path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg><b>全螢幕</b></button>
     <button class="sb" id="bMenu" type="button"><svg viewBox="0 0 32 32"><circle cx="7" cy="16" r="3.2" fill="currentColor"/><circle cx="16" cy="16" r="3.2" fill="currentColor"/><circle cx="25" cy="16" r="3.2" fill="currentColor"/></svg><b>選單</b></button>
   </div>
-    <button class="sb" id="bChat" aria-label="聊天" type="button"><svg viewBox="0 0 32 32"><path d="M5 7.5C5 6 6.2 5 7.6 5h16.8C25.8 5 27 6 27 7.5v11c0 1.5-1.2 2.5-2.6 2.5H14l-6 5v-5H7.6C6.2 21 5 20 5 18.5z" fill="currentColor"/><circle cx="11" cy="13" r="1.8" fill="#3f220e"/><circle cx="16" cy="13" r="1.8" fill="#3f220e"/><circle cx="21" cy="13" r="1.8" fill="#3f220e"/></svg><b>聊天</b></button>
+    <button class="sb" id="bChat" aria-label="聊天" type="button"><svg viewBox="0 0 32 32"><path d="M5 7.5C5 6 6.2 5 7.6 5h16.8C25.8 5 27 6 27 7.5v11c0 1.5-1.2 2.5-2.6 2.5H14l-6 5v-5H7.6C6.2 21 5 20 5 18.5z" fill="currentColor"/><circle cx="11" cy="13" r="1.8" fill="#1f6fb3"/><circle cx="16" cy="13" r="1.8" fill="#1f6fb3"/><circle cx="21" cy="13" r="1.8" fill="#1f6fb3"/></svg><b>聊天</b></button>
   <div class="av" id="av0"></div><div class="av" id="av1"></div><div class="av" id="av2"></div><div class="av" id="av3"></div>
   <div id="hint"></div>
   <div id="actions"></div>
@@ -3584,7 +3585,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206050606';
+const BUILD_ID = '20261206051255';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
