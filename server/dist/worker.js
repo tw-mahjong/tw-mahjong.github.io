@@ -1462,7 +1462,7 @@ function drawTable(rep) {
     if (r > 0) setH($('edge' + r), edgeHTML(s, rep));
   }
   setH($('compass'), compassHTML(view, rep));
-  setH($('wmark'), G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`);   // 桌面字：原本「台灣北部麻將」，2026-12-06 改成目前圈風／局數（左上資訊框不再重複）
+  setH($('wmark'), G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}`);   // 桌面字（局數不顯示，使用者 2026-12-06 決定）：原本「台灣北部麻將」，2026-12-06 改成目前圈風／局數（左上資訊框不再重複）
   $('lefttiles').textContent = `剩牌:${G.wall.length}`;
   if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
@@ -2726,7 +2726,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206153035';
+const BUILD_ID = '20261206153345';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
