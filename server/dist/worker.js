@@ -811,6 +811,7 @@ function srvRoom(code, createCfg) {
           try { let cur = JSON.parse(m.f0); const fr = [m.f0]; for (const ops of m.d) { cur = applyOps(structuredClone(cur), ops); fr.push(JSON.stringify(cur)); } m.fr = fr; } catch (x) { return; }
         }
         if (Array.isArray(m.fr) && m.fr.length > 1) { UI.rec[m.k] = m.fr; UI.recGot = m.k; UI.histDirty && UI.histDirty.add(m.k); histTouch(); } }
+      else if (m.t === 'closed') { closed = true; api.paused = 'closed'; if (api.onClosed) try { api.onClosed(m.by || '房主'); } catch (x) { } }   // 房主解散房間
       else if (m.t === 'idle') { api.paused = m.p || 'game'; if (api.onIdle) try { api.onIdle(api.paused); } catch (x) { } }   // 太久沒人動作：伺服器暫停連線，等玩家按「回到房間」
       else if (m.t === 'err') { api.err = m.e; closed = m.e === 'auth' || m.e === 'notfound' || m.e === 'exists' || m.e === 'code' || m.e === 'ended' || m.e === 'pending' || m.e === 'denied'; if (api.onErr) api.onErr(m.e); }
     };
@@ -827,7 +828,7 @@ function srvRoom(code, createCfg) {
     tries = 0; open();
   }
   const api = {
-    srv: true, ok: false, err: '', onErr: null, paused: '', onIdle: null,
+    srv: true, ok: false, err: '', onErr: null, paused: '', onIdle: null, onClosed: null,
     resume: () => { api.paused = ''; tries = 0; if (!closed) open(); },
     presence: async p => { const d = {}; for (const k in p) { if (p[k] === null || p[k] === undefined) delete mine[k]; else mine[k] = p[k]; d[k] = p[k] === undefined ? null : p[k]; } sendRaw({ t: 'pres', p: d }); },
     peers: () => [...list.map(x => ({ peer: x.by, by: x.by, isMe: false, sameTab: false, kind: 'viewer', guest: false, presence: x.presence || {} })), ...(key ? [{ peer: 'me', by: key, isMe: true, sameTab: true, kind: 'viewer', presence: mine }] : [])],
@@ -1019,6 +1020,7 @@ function srvAfterState() {
     if (troom.getRec(k)) { UI.recAsked = k; UI.recAskT = now(); }
   }
 }
+const isRoomOwner = () => !!(troom && troom.srv && G && G.owner && G.owner === myKey);   // 真正開房的人（不是代理房主）
 const isOwner = () => !!(troom && troom.srv && G && G.ownerNow && G.ownerNow === myKey);
 function onNewState() {
   if (G.phase === 'lobby' && G.lid !== UI.lid) { UI.lid = G.lid; UI.lready = false; if (troom) troom.presence({ ready: false }).catch(() => { }); }
@@ -1038,6 +1040,11 @@ async function enterSrvRoom(code, asHost) {
     if (e === 'code') { await leaveRoom(); return showHome('房號格式不對。'); }
     if (e === 'ended') { await leaveRoom(); lsSet(ROOM_KEY, null); return showHome(`房號 ${code} 這一將已經打完了。要再打請建立新的房間。`); }
     if (e === 'pending' || e === 'denied') { await leaveRoom(); lsSet(ROOM_KEY, null); showHome(); return memGate(); }
+  };
+  troom.onClosed = async by => {
+    const r = troom; if (troom !== r) return;
+    lsSet(ROOM_KEY, null); UI.server = false; try { await r.leave(); } catch (e) { } troom = null; UI.adv = '';
+    showHome(`房主 ${by} 已經解散房間 ${code}。`);
   };
   troom.onIdle = async p => {
     const r = troom;
@@ -1059,9 +1066,10 @@ async function enterRoom(code, asHost) {
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
   return enterSrvRoom(code, asHost);
 }
-async function leaveRoom() {
+// dissolve：房主自己按「離開房間」→ 整個房間解散（其他人會被送回大廳）
+async function leaveRoom(dissolve) {
   lsSet(ROOM_KEY, null); UI.server = false;
-  if (troom && troom.srv) { try { await troom.presence({ leave: true }); await new Promise(r => setTimeout(r, 250)); } catch (e) { } }
+  if (troom && troom.srv) { try { await troom.presence(dissolve ? { leave: true, dissolve: true } : { leave: true }); await new Promise(r => setTimeout(r, 250)); } catch (e) { } }
   if (troom) { try { await troom.leave(); } catch (e) { } }
   troom = null; UI.adv = '';
 }
@@ -2695,7 +2703,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206051255';
+const BUILD_ID = '20261206052421';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2759,7 +2767,14 @@ function boot() {
     }
     if ((act === 'join' || act === 'create') && UI.gate) return;
     if (act === 'join') { const code = ($('code').value || '').trim(); if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
-    if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); return showHome(); }
+    if (act === 'home') {
+      if (MODE === 'host' || MODE === 'client') {
+        const own = isRoomOwner();
+        if (own && G.phase !== 'over') { const j = await showModal(`<h2>解散房間？</h2><p class="sub">你是房主，離開房間會把整個房間解散，其他人會回到大廳。</p>`, ['取消', '解散房間']); if (j !== 1) return; }
+        await leaveRoom(own);
+      }
+      return showHome();
+    }
     if (UI.setup) {
       const c = UI.cfg;
       if (act === 'base-' || act === 'base+') { const i = BASES.indexOf(c.base); c.base = BASES[Math.max(0, Math.min(BASES.length - 1, (i < 0 ? 4 : i) + (act === 'base+' ? 1 : -1)))]; }
@@ -2791,7 +2806,7 @@ function boot() {
     if (act === 'pool' && G && G.players) { showModal(poolHTML(), ['關閉']); return; }
     if (act === 'peek' || act === 'unpeek') { UI.peek = act === 'peek'; $('rp')._h = ''; render(); }
     if (act === 'again' && MODE !== 'client') { if (G.server) { mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); } else { const seats = G.seats; newMatch(G.cfg, seats); busyUntil = 0; commit(); } }
-    if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(); if (MODE === 'solo') lsSet(SOLO_KEY, null); showHome(); }
+    if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(isRoomOwner()); if (MODE === 'solo') lsSet(SOLO_KEY, null); showHome(); }
   });
   $('rbar').addEventListener('click', e => {
     const b = e.target.closest('[data-r]'); const R = UI.replay; if (!b || !R) return;
@@ -2836,7 +2851,7 @@ function boot() {
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
     if (i === 4) { await lookSettings(); return; }
-    if (i === 3) { if (online) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(); } showHome(); }
+    if (i === 3) { if (online) { const own = isRoomOwner(); const j = await showModal(own ? `<h2>解散房間？</h2><p class="sub">你是房主，離開房間會把整個房間解散，牌局到這裡結束，其他人會回到大廳。</p>` : `<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', own ? '解散房間' : '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(own); } showHome(); }
   };
   addEventListener('keydown', e => {
     const w = G && G.players && !UI.replay && myWait(); if (!w || w.kind !== 'turn' || $('modal').className === 'open') return;
@@ -3670,6 +3685,7 @@ export class Room {
     if (!s.key) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
       const p = m.p;
+      if (p.leave === true && p.dissolve === true && s.key === this.owner) return this.dissolve(s);   // 房主按「離開房間」：整個房間解散
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
       const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
       if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
@@ -3753,6 +3769,14 @@ export class Room {
     const p = G.phase === 'lobby' ? 'lobby' : G.phase === 'over' ? 'over' : 'game';
     for (const x of this.socks.values()) { this.send(x, { t: 'idle', p }); try { x.ws.close(4010, 'idle'); } catch (e) { } }
     this.socks.clear(); clearInterval(this.hk); this.hk = 0; clearTimeout(this.timer); this.timer = 0;
+  }
+  // 房主按「離開房間」：通知其他人房間已解散、斷開大家、清掉這個房間（房號之後可以重新開）
+  dissolve(s) {
+    const by = s.name || '房主';
+    for (const x of this.socks.values()) { if (x !== s) this.send(x, { t: 'closed', by }); try { x.ws.close(4011, 'closed'); } catch (e) { } }
+    this.socks.clear(); clearInterval(this.hk); this.hk = 0; clearTimeout(this.timer); this.timer = 0;
+    this.c = this.freshCtx(null); this.owner = ''; this.frames = {}; this.frSaved = { k: '', n: 0 }; this.nl = null;
+    this.state.storage.deleteAll().catch(() => { });
   }
   // 按「離開房間」：等待室裡才讓出座位（牌局中離開，座位保留、牌局等他回來）
   leaveSeat(key) {

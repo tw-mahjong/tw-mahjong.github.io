@@ -305,6 +305,7 @@ export class Room {
     if (!s.key) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
       const p = m.p;
+      if (p.leave === true && p.dissolve === true && s.key === this.owner) return this.dissolve(s);   // 房主按「離開房間」：整個房間解散
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
       const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
       if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
@@ -388,6 +389,14 @@ export class Room {
     const p = G.phase === 'lobby' ? 'lobby' : G.phase === 'over' ? 'over' : 'game';
     for (const x of this.socks.values()) { this.send(x, { t: 'idle', p }); try { x.ws.close(4010, 'idle'); } catch (e) { } }
     this.socks.clear(); clearInterval(this.hk); this.hk = 0; clearTimeout(this.timer); this.timer = 0;
+  }
+  // 房主按「離開房間」：通知其他人房間已解散、斷開大家、清掉這個房間（房號之後可以重新開）
+  dissolve(s) {
+    const by = s.name || '房主';
+    for (const x of this.socks.values()) { if (x !== s) this.send(x, { t: 'closed', by }); try { x.ws.close(4011, 'closed'); } catch (e) { } }
+    this.socks.clear(); clearInterval(this.hk); this.hk = 0; clearTimeout(this.timer); this.timer = 0;
+    this.c = this.freshCtx(null); this.owner = ''; this.frames = {}; this.frSaved = { k: '', n: 0 }; this.nl = null;
+    this.state.storage.deleteAll().catch(() => { });
   }
   // 按「離開房間」：等待室裡才讓出座位（牌局中離開，座位保留、牌局等他回來）
   leaveSeat(key) {
