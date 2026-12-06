@@ -217,3 +217,4 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 2026-12-06 23:50：桌面浮水印字從「台灣北部麻將／恭喜發財」改成「東風東　第N局」（顏色加深），左上資訊框拿掉這一行。
 - 2026-12-06 23:55：桌面字只留「東風東」，不顯示第幾局。
 - 2026-12-06 23:45：報聽「眼」鍵往左移（#actions:has(.ab.ting) right:250px），其他按鈕維持靠右。
+- 2026-12-06 23:55：iPhone 橫放（沒開直向鎖定）時提醒一次去開「直向鎖定」（localStorage mj_rotTip；測試頁 __SRVTEST 不跳）。iOS 網頁無法鎖方向。

@@ -2351,6 +2351,12 @@ function fit() {
   const pr = $('safe'); if (pr && !port) { const cs = getComputedStyle(pr); il = parseFloat(cs.paddingLeft) || 0; ir = parseFloat(cs.paddingRight) || 0; ib = parseFloat(cs.paddingBottom) || 0; }
   // 橫向 iPhone：最下面一條是系統手勢區（輕點兩下會叫出 Siri、往上滑會回主畫面），手牌整個往上避開
   if (!port && /iPhone/i.test(navigator.userAgent)) ib = Math.max(ib, 20) + 8;
+  // iPhone 橫放（沒開直向鎖定）：底部手勢區會在手牌正下方，網頁鎖不了方向 → 提醒一次去開「直向鎖定」（使用者 2026-12-06 要的）
+  if (!port && /iPhone/i.test(navigator.userAgent) && !lsGet('mj_rotTip', 0) && !window.__SRVTEST) setTimeout(() => {
+    if (innerHeight > innerWidth || lsGet('mj_rotTip', 0) || $('modal').className === 'open') return;
+    lsSet('mj_rotTip', 1);
+    showModal('<h2>小提醒</h2><p>手機橫放時，最下面那條「回主畫面」的手勢區會剛好在手牌下面，容易誤觸。</p><p>建議打開<b>控制中心 →「直向鎖定」🔒</b>，手機一樣橫著拿，遊戲會自己轉過來，底部就不會誤觸。</p>', ['知道了']);
+  }, 1500);
   const w = (port ? Hd : Wd) - il - ir, h = (port ? Wd : Hd) - it - ib;
   // 很寬的橫向畫面（上方被 App 工具列吃掉高度）改用較矮的設計高度，所有東西等比放大
   const H0 = w / h > 2.15 ? 640 : 720, s = Math.min(w / 1280, h / H0);
@@ -2726,7 +2732,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206154115';
+const BUILD_ID = '20261206154837';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
