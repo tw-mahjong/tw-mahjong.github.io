@@ -218,3 +218,4 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 2026-12-06 23:55：桌面字只留「東風東」，不顯示第幾局。
 - 2026-12-06 23:45：報聽「眼」鍵往左移（#actions:has(.ab.ting) right:250px），其他按鈕維持靠右。
 - 2026-12-06 23:55：iPhone 橫放（沒開直向鎖定）時提醒一次去開「直向鎖定」（localStorage mj_rotTip；測試頁 __SRVTEST 不跳）。iOS 網頁無法鎖方向。
+- 2026-12-06 24:00：桌面字（東風東）移到中間羅盤上方、放大到 74px。

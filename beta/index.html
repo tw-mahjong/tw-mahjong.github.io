@@ -998,6 +998,8 @@ html.abs-e #stage .ab.pass,#stage .abpv.v-e .ab.pass{background:radial-gradient(
 #actions{left:auto!important;right:112px!important;transform:none!important;justify-content:flex-end!important;max-width:calc(100% - 290px)!important}
 /* 報聽「眼」鍵往左一點，不要壓在最右邊剛摸的牌上 */
 #actions:has(.ab.ting){right:250px!important}
+/* 桌面字（東風東）放在中間羅盤上方，大一點（使用者 2026-12-06） */
+#wmark{top:calc(50% - 172px)!important;font-size:74px!important}
 </style>
 </head>
 <body>
@@ -3765,7 +3767,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206154837';
+const BUILD_ID = '20261206155417';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
