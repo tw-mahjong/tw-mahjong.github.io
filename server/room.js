@@ -151,6 +151,7 @@ function viewFor(base, seat) {
     delete o.wait.chiLater;
   }
   if (o.ctx) o.ctx = { lingshang: !!o.ctx.lingshang };
+  if (o.nxBy) { if (o.nxBy.s === seat) o.nx = o.nxBy.t; delete o.nxBy; }   // 牌尾補牌只給現在能槓的那一家
   return o;
 }
 
@@ -571,7 +572,7 @@ export class Room {
     const G = this.c.G;
     // 進行中：牌牆只送排序過、而且會被蓋住的版本；一局結束（牌庫要攤開）才送真正的摸牌順序
     const reveal = G.phase === 'result' || G.phase === 'over';
-    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
+    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; const k = !reveal && M.kongPeek(); if (k) o.nxBy = k; return o; });
     const own = this.ownerKey();
     const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null, ...(x.vc ? { vc: x.vc } : {}) } }])).values()];
     const views = new Map();

@@ -597,7 +597,7 @@ function answer(a) {
   if (!validAns(w, s, a)) return;
   UI.sel = -1;
   buzz(a.type === 'discard' ? 12 : a.type === 'pass' ? 8 : 25);
-  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); else optClaim(s, a, w); render(); return; }
+  if (MODE === 'client') { myAns[w.id] = a; if (troom) troom.presence({ ans: { id: w.id, a } }).catch(() => { }); if (a.type === 'discard') optDiscard(s, a.k); else if (a.type === 'ankong' || a.type === 'jiakong') optSelfKong(s, a); else optClaim(s, a, w); render(); return; }
   w.ans[s] = a; commit(); hostTick();
 }
 let myAns = {};
@@ -623,8 +623,36 @@ function optClaim(s, a, w) {
     else if (a.type === 'gang') { rm(k); rm(k); rm(k); md = { type: 'mgang', tiles: [k, k, k, k], from, ck: k }; }
     else { const arr = [a.s0, a.s0 + 1, a.s0 + 2]; arr.filter(x => x !== k).forEach(rm); md = { type: 'chi', tiles: arr, from, ck: k }; }
     pl.hand = hand; rv.pop(); pl.melds.push(md); G.last = null; G.cur = s;
+    if (a.type === 'gang') optKongDraw(s);
     optWatch();
   } catch (e) { }
+}
+// 自己暗槓、加槓也立刻反應（加槓可能被搶槓，所以只先把碰變成槓，不先補牌）
+function optSelfKong(s, a) {
+  try {
+    const pl = G.players[s];
+    if (a.type === 'ankong') {
+      if (pl.hand.filter(x => x === a.k).length < 4) return;
+      pl.hand = pl.hand.filter(x => x !== a.k); pl.melds.push({ type: 'agang', tiles: [a.k, a.k, a.k, a.k] }); G.drawn = null;
+      optKongDraw(s);
+    } else if (a.type === 'jiakong') {
+      const md = pl.melds.find(x => x.type === 'pong' && x.tiles[0] === a.k), i = pl.hand.indexOf(a.k); if (!md || i < 0) return;
+      pl.hand.splice(i, 1); md.type = 'jgang'; md.tiles = [a.k, a.k, a.k, a.k]; G.drawn = null;
+    } else return;
+    optWatch();
+  } catch (e) { }
+}
+// 槓完補牌：用伺服器先給的牌尾（G.nx），補到花就繼續補（跟伺服器 drawSync 一樣），補到特殊花牌組合就不先動
+function optKongDraw(s) {
+  const nx = G.nx; if (!Array.isArray(nx) || !nx.length) return;
+  const pl = G.players[s]; let i = 0;
+  while (i < nx.length) {
+    const t = nx[i++];
+    if (t >= 34) { if (pl.flowers.length >= 6 || G.players.some((q, j) => j !== s && q.flowers.length >= 6)) return; pl.flowers.push(t); sortH(pl.flowers); continue; }   // 花：先放到花區（快湊滿八仙／七搶一時交給伺服器判斷）
+    pl.hand.push(t); sortH(pl.hand); G.lastDraw[s] = t; G.drawn = { p: s, t };
+    G.wall = G.wall.slice(0, Math.max(0, G.wall.length - i)); G.nx = null;
+    return;
+  }
 }
 // 萬一 2.5 秒內伺服器沒有新狀態（例如被拒絕），畫面退回伺服器最後的狀態
 function optWatch() {
@@ -646,6 +674,7 @@ function pack(hideOrder = false) {
 function unpack(o) {
   const g = { ...o };
   g.wall = dec(o.wall);
+  if (typeof o.nx === 'string') g.nx = dec(o.nx);
   g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
   if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })) };
   return g;
@@ -819,7 +848,7 @@ function srvRoom(code, createCfg) {
   open();
   return api;
 }
-if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock, voiceOf }) };   // 只有本機測試頁才有
+if (!HEADLESS && window.__SRVTEST) window.__T = { troom: () => troom, G: () => G, UI: () => UI, act: a => answer(a), seat: () => mySeat(), audio: () => ({ SND, VP, VPS, SFX, VP_T, vpLoad, sayPack, sfx, sfxLoad, audioUnlock, voiceOf }) };   // 只有本機測試頁才有
 if (!HEADLESS) {
   const wake = () => { if (!document.hidden && troom && troom.srv) troom.wake(); };
   document.addEventListener('visibilitychange', wake); addEventListener('online', wake); addEventListener('pageshow', wake);
@@ -2602,7 +2631,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206021852';
+const BUILD_ID = '20261206024446';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3254,6 +3283,16 @@ if (!HEADLESS) boot();
 else globalThis.__MJ = { get G() { return G; }, set G(v) { G = v; }, newMatch, stepPhase, resolveWait, aiAnswer, pack, unpack, canWin, tingOption, claimOpts, turnOptions, validAns, settle, setMode(m){MODE=m;},
   // 雲端裁判用：伺服器每一桌各自保存一份執行環境，處理前換進來、處理完換出去
   hostTick, pullRemote, lobbySeats, serverHousekeep, mkLobby, cleanNick, picOk, CODE_RE,
+  // 先給槓牌的補牌：現在能槓的那一家，先拿到牌尾接下來幾張（含可能的花），按槓時手機立刻補上，不用等伺服器
+  kongPeek() {
+    const w = G && G.wait; if (!w || !G.wall) return null;
+    let s = -1;
+    if (w.kind === 'turn' && (w.opts || []).some(o => o.type === 'ankong' || o.type === 'jiakong')) s = w.seats[0];
+    else if (w.kind === 'claim' && w.seats.length === 1 && w.opts && w.opts[w.seats[0]] && w.opts[w.seats[0]].gang) s = w.seats[0];
+    if (s < 0) return null;
+    const t = []; for (let i = 1; i <= 4 && G.wall.length - i >= LEAVE; i++) t.push(G.wall[G.wall.length - i]);
+    return { s, t: enc(t) };
+  },
   ctx: {
     get() { return { G, MODE, myKey, troom, room, busyUntil, aiAt, SPEED, UI: { ...UI } }; },
     set(c) { G = c.G; MODE = c.MODE; myKey = c.myKey; troom = c.troom; room = c.room; busyUntil = c.busyUntil; aiAt = c.aiAt; SPEED = c.SPEED || 1; for (const k of Object.keys(UI)) delete UI[k]; Object.assign(UI, c.UI || {}); }
@@ -3413,6 +3452,7 @@ function viewFor(base, seat) {
     delete o.wait.chiLater;
   }
   if (o.ctx) o.ctx = { lingshang: !!o.ctx.lingshang };
+  if (o.nxBy) { if (o.nxBy.s === seat) o.nx = o.nxBy.t; delete o.nxBy; }   // 牌尾補牌只給現在能槓的那一家
   return o;
 }
 
@@ -3833,7 +3873,7 @@ export class Room {
     const G = this.c.G;
     // 進行中：牌牆只送排序過、而且會被蓋住的版本；一局結束（牌庫要攤開）才送真正的摸牌順序
     const reveal = G.phase === 'result' || G.phase === 'over';
-    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; return o; });
+    const base = this.run(() => { const o = M.pack(true); if (reveal) o.wall = M.pack(false).wall; const k = !reveal && M.kongPeek(); if (k) o.nxBy = k; return o; });
     const own = this.ownerKey();
     const others = [...new Map([...this.socks.values()].filter(x => x.key).map(x => [x.key, { by: x.key, presence: { nick: x.name, pic: x.pic || null, ...(x.vc ? { vc: x.vc } : {}) } }])).values()];
     const views = new Map();

@@ -147,6 +147,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' }); res.end('{}'); return;
     }
     if (u.pathname === '/__linelog') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(lineLog)); return; }
+    if (u.pathname === '/__eval') {   // 測試用：在某一桌的牌局裡執行一段程式（例如把手牌改成能暗槓），執行完廣播新狀態
+      const r = insts.get('room:' + u.searchParams.get('room')); if (!r) { res.end('null'); return; }
+      const fn = new Function('G', 'M', String(await readBody(req)));
+      const out = r.run(() => fn(globalThis.__MJ.G, globalThis.__MJ)); r.broadcast();
+      res.end(JSON.stringify(out === undefined ? null : out)); return;
+    }
     if (u.pathname === '/__do') {   // 測試用：直接呼叫某個 Durable Object（例如先放戰績）
       const body = req.method === 'POST' ? await readBody(req) : undefined;
       const r = await inst(u.searchParams.get('name')).fetch(new Request('https://do' + u.searchParams.get('path'), { method: req.method, body }));
