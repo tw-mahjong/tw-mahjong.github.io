@@ -475,12 +475,12 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 .setp .vlist button.on{border-color:#14653f;background:#e6f4ec;box-shadow:inset 0 0 0 2px #14653f}
 /* 選單：一排大圖示按鈕 */
 .card .btns.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:14px}
-.card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:8px 4px;border-radius:14px;background:linear-gradient(#f1e7cc,#e2d3ad);color:#3a2a14;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 2px 0 #c9b789}
+.card .btns.grid button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:8px 4px;border-radius:14px;background:linear-gradient(#7a4824,#4a2810);color:#ffe7a8;box-shadow:inset 0 0 0 2px #c08a45,inset 0 2px 0 rgba(255,255,255,.18),0 3px 0 #2a1406}
 .card .btns.grid button i{font-style:normal;font-size:28px;line-height:1}
 .card .btns.grid button b{font:900 16px/1.1 "Noto Sans TC",sans-serif}
-.card .btns.grid button small{font:500 12px/1.1 "Noto Sans TC",sans-serif;color:#7a6440}
-.card .btns.grid button:last-child{background:linear-gradient(#22a063,#14653f);color:#fff;box-shadow:0 2px 0 #0b4a2c}
-.card .btns.grid button:last-child small{color:#d6f5e4}
+.card .btns.grid button small{font:500 12px/1.1 "Noto Sans TC",sans-serif;color:#e0c08a}
+.card .btns.grid button:last-child{background:linear-gradient(#ffe48a,#f2b631 55%,#d48a10);color:#4a2408;box-shadow:inset 0 0 0 2px #fff0b8,inset 0 2px 0 rgba(255,255,255,.5),0 3px 0 #8a5206}
+.card .btns.grid button:last-child small{color:#6a3a0c}
 /* 聽牌提示：打了會聽的牌，上方一個會上下跳的箭頭 */
 #hand .t .tn{position:absolute;z-index:3;left:50%;top:calc(var(--w)*-.5);width:0;height:0;margin-left:calc(var(--w)*-.2);border-left:calc(var(--w)*.2) solid transparent;border-right:calc(var(--w)*.2) solid transparent;border-top:calc(var(--w)*.28) solid #ffd23f;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6)) drop-shadow(0 0 5px rgba(255,200,40,.8));pointer-events:none;animation:mjarrow .7s ease-in-out infinite alternate}
 #hand .t .tn.zero{border-top-color:#b8b8b8;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
@@ -845,7 +845,7 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 #stage #av1 .zhuang,#stage #av2 .zhuang{left:auto!important;right:-10px!important}
 #stage #av0{left:12px!important;right:auto!important;top:auto!important;bottom:150px!important}
 #stage #av1{right:12px!important;left:auto!important;top:auto!important;bottom:150px!important}
-#stage #av2{left:calc(50% + 254px)!important;right:auto!important;top:12px!important;bottom:auto!important}   /* 對家：牌桌上方偏右，在上方牌牆和右邊牌牆之間 */
+#stage #av2{left:calc(50% + 298px)!important;right:auto!important;top:12px!important;bottom:auto!important}   /* 對家：牌桌上方偏右，在上方牌牆和右邊牌牆之間 */
 /* 聊天按鈕：右邊中間，手機橫拿時右手大拇指按得到 */
 #bChat{position:absolute;right:14px;top:calc(50% - 96px);z-index:40;width:76px!important;height:76px!important}
 #bChat svg{width:40px;height:40px}
@@ -3584,7 +3584,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206044300';
+const BUILD_ID = '20261206045451';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3720,7 +3720,7 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>${scoreTable()}`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・震動・喊牌</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・震動・喊牌</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
