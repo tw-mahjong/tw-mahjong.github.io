@@ -1521,7 +1521,7 @@ function drawTable(rep) {
       if (!w.allow) a = `<span class="amsg">吃碰後打一張</span>` + a;
     } else if (w && (w.kind === 'claim' || w.kind === 'rob')) {
       const o = w.opts[s0];
-      a += `<span class="amsg">${esc(nameOf(w.from))}${w.kind === 'rob' ? '加槓' : '打出'} ${tileHTML(w.k)}</span>`;
+      a += `<span class="amsg">${w.kind === 'rob' ? '加槓 ' : ''}${tileHTML(w.k)}</span>`;   // 只放那張牌（誰打的看牌桌上的箭頭）
       if (o.chis) for (const c of o.chis) a += `<button class="ab chi wide" data-c="chi" data-s="${c}"><span>吃</span>${[c, c + 1, c + 2].map(x => tileHTML(x)).join('')}</button>`;
       if (o.pong) a += `<button class="ab pong" data-c="pong">碰</button>`;
       if (o.gang) a += `<button class="ab gang" data-c="gang">槓</button>`;
@@ -2525,6 +2525,11 @@ function bgmStop() {
   try { const ac = SND.ctx; if (g) g.gain.linearRampToValueAtTime(0, ac.currentTime + .8); setTimeout(() => { try { s && s.stop(); g && g.disconnect(); } catch (e) { } }, 900); } catch (e) { }
 }
 if (!HEADLESS) document.addEventListener('visibilitychange', () => { if (document.hidden) { if (BGM.on) { bgmStop(); BGM.resume = true; } } else if (BGM.resume) { BGM.resume = false; setTimeout(bgmStart, 400); } });
+// 名字牌：紅緞帶金邊、金色書法字，頭像金框（胡牌演出、大牌特效、上方橫條共用）
+function nplate(seat, small) {
+  let pic = ''; try { const st = G.seats[seat] || {}; if (st.pic && picOk(st.pic)) pic = `<span class="np-av"><img src="${esc(st.pic)}" alt=""></span>`; } catch (e) { }
+  return `<span class="nplate${small ? ' sm' : ''}"><i class="orn">✦</i>${pic}<span class="np-nm">${esc(nameOf(seat))}</span><i class="orn">✦</i></span>`;
+}
 // ---- 胡牌／自摸演出：誰胡、誰放槍、胡哪一張，大大地秀出來，停一下讓大家看清楚攤開的牌，再進小計（點一下可跳過） ----
 const WS = { key: '', until: 0, t: [] };
 const winShowOn = () => !!(WS.key && Date.now() < WS.until);
@@ -2541,27 +2546,35 @@ function winShowCheck() {
   const key = G.mid + '-' + G.S.hands; if (WS.key === key) return;
   WS.key = key; UI.bigKey = key;   // 大牌特效改由演出裡接著放
   const tsumo = r.payer === null || r.payer === undefined || r.payer < 0;
-  const bi = bigInfo(r), dur = bi ? (bi.big ? 5600 : 4800) : 3000;
+  // 大牌（使用者選 A）：不另外跳大牌特效，大字下面直接出牌型和台數、彩帶、光環、閃光
+  const bi = bigInfo(r), merge = !!bi, dur = bi ? (bi.big ? 4800 : 4200) : 3000;
   WS.until = Date.now() + dur;
   let el = $('winShow'); if (!el) { el = document.createElement('div'); el.id = 'winShow'; $('stage').appendChild(el); }
   const word = r.special ? r.res.items[0][0] : tsumo ? '自摸' : '胡';
   const tags = ((r.res && r.res.items) || []).map(x => x[0]).filter(n => /^(槓上開花|海底撈月|河底撈魚|搶槓|天胡|地胡|人胡|一炮雙響)$/.test(n));
+  { const b0 = bigInfo(r); if (b0) for (let i = tags.length - 1; i >= 0; i--) if (b0.name.includes(tags[i])) tags.splice(i, 1); }   // 牌型名稱已經寫在下面的就不再當標籤
   const pic = (() => { try { const st = G.seats[r.w] || {}; return st.pic && picOk(st.pic) ? `<span class="av"><img src="${esc(st.pic)}" alt=""></span>` : ''; } catch (e) { return ''; } })();
   const sparks = Array.from({ length: 26 }, (_, i) => { const a = i / 26 * Math.PI * 2, d = 160 + Math.random() * 200; return `<b class="spark" style="--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d * .7)}px;--c:${['#ffd76a', '#fff3c4', '#ff8a3c', '#ffe066'][i % 4]}"></b>`; }).join('');
-  const sum = `<b>${esc(nameOf(r.w))}</b> ${esc(word)}${!tsumo && !r.special ? `　<i>${esc(nameOf(r.payer))} 放槍</i>` : ''}`;
+  const sum = `${nplate(r.w, true)}<b class="wd">${esc(word)}</b>`;   // 誰放槍只看頭像紅框
   el.innerHTML = `<div class="ws-bg"></div><div class="ws-rays"></div><div class="ws-flash"></div>${sparks}
-    <div class="ws-box"><div class="ws-who">${pic}<span>${esc(nameOf(r.w))}</span></div>
+    <div class="ws-box"><div class="ws-who">${nplate(r.w)}</div>
       <b class="ws-big">${esc(word)}</b>
-      ${r.special ? '' : `<div class="ws-row"><span class="ws-tile">${tileHTML(r.winTile)}</span>${!tsumo ? `<span class="ws-pay">${esc(nameOf(r.payer))} 放槍</span>` : ''}</div>`}
-      ${tags.map(t => `<span class="ws-tag">${esc(t)}</span>`).join('')}</div>
-    <div class="ws-sum">${sum}</div><div class="ws-skip">點一下看結算</div>`;
+      ${r.special ? '' : `<div class="ws-row"><span class="ws-tile">${tileHTML(r.winTile)}</span></div>`}
+      ${tags.map(t => `<span class="ws-tag">${esc(t)}</span>`).join('')}
+      ${merge ? `<div class="ws-hand">${r.special ? '' : `<b>${esc(bi.name)}</b>`}<em>${bi.tai} 台</em></div>` : ''}</div>
+    ${merge ? '<div class="ws-ring"></div><div class="ws-ring r2"></div>' : `<div class="ws-sum">${sum}</div>`}<div class="ws-skip">點一下看結算</div>`;
   el.className = 'on' + (tsumo ? ' ts' : ' ron') + (r.special ? ' sp' : '');
   el.onclick = () => { if (Date.now() > WS.until - dur + 700) winShowEnd(); };
   try { const a = avEl(r.w); if (a) a.classList.add('wsWin'); if (!tsumo && r.payer >= 0) { const b = avEl(r.payer); if (b) b.classList.add('wsPay'); } } catch (e) { }
   try { const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } catch (e) { }
   buzz(bi && bi.big ? [120, 60, 120] : [90, 50, 60]);
   if (LOOK.theme === 'cny') WS.t.push(setTimeout(() => { try { cnyFirecracker(); } catch (e) { } }, 500));
-  if (bi) WS.t.push(setTimeout(() => { UI.bigKey = ''; try { bigWinCheck(); } catch (e) { } }, 1900));
+  if (merge) {
+    el.classList.add('merge'); if (bi.big) el.classList.add('huge');
+    const glints = Array.from({ length: bi.big ? 22 : 14 }, () => `<u class="gl" style="--x:${Math.round(-280 + Math.random() * 560)}px;--y:${Math.round(-150 + Math.random() * 300)}px;--d:${(.6 + Math.random() * 1.8).toFixed(2)}s;--s:${(.6 + Math.random() * .9).toFixed(2)}">✦</u>`).join('');
+    el.insertAdjacentHTML('beforeend', glints + Array.from({ length: bi.big ? 44 : 26 }, (_, i) => `<i class="cf" style="--x:${Math.round(Math.random() * 100)}%;--d:${(.7 + Math.random() * .9).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${['#ffd76a', '#ff5a4d', '#7be3b3', '#8fc3ff', '#fff'][i % 5]}"></i>`).join(''));
+    WS.t.push(setTimeout(() => { try { sfx('bigwin', .8) || tones(bi.big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { } buzz(bi.big ? [100, 60, 100, 60, 200] : [80, 60, 80]); }, 750));
+  }
   WS.t.push(setTimeout(winShowEnd, dur));
   try { $('rp').className = ''; } catch (e) { }
 }
@@ -2589,7 +2602,9 @@ function bigWinCheck() {
   const { items, tai, name, big } = bi;
   let el = $('bigWin'); if (!el) { el = document.createElement('div'); el.id = 'bigWin'; $('stage').appendChild(el); }
   const conf = Array.from({ length: big ? 36 : 20 }, (_, i) => `<i style="--x:${Math.round(Math.random() * 100)}%;--d:${(Math.random() * .6).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${['#ffd76a', '#ff5a4d', '#7be3b3', '#8fc3ff', '#fff'][i % 5]}"></i>`).join('');
-  el.innerHTML = `<div class="bw-rays"></div><div class="bw-box"><small>${esc(nameOf(r.w))}</small><b>${esc(name)}</b><em>${tai} 台</em></div>${conf}`;
+  const glints = Array.from({ length: big ? 22 : 14 }, () => `<u style="--x:${Math.round(-260 + Math.random() * 520)}px;--y:${Math.round(-120 + Math.random() * 240)}px;--d:${(Math.random() * 1.6).toFixed(2)}s;--s:${(.6 + Math.random() * .9).toFixed(2)}">✦</u>`).join('');
+  el.innerHTML = `<div class="bw-flash"></div><div class="bw-rays"></div>${big ? '<div class="bw-rays r2"></div>' : ''}<div class="bw-ring"></div><div class="bw-ring r2"></div><div class="bw-box">${nplate(r.w)}<b>${esc(name)}</b><em>${tai} 台</em><span class="bw-glints">${glints}</span></div>${conf}`;
+  try { const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } catch (e) { }
   el.className = 'on' + (big ? ' big' : '');
   clearTimeout(bigWinCheck.t); bigWinCheck.t = setTimeout(() => { el.className = ''; el.innerHTML = ''; }, big ? 3200 : 2500);
   try { sfx('bigwin', .8) || tones(big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { }
@@ -2701,7 +2716,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206061616';
+const BUILD_ID = '20261206064450';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
