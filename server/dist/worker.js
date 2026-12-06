@@ -560,7 +560,7 @@ function seatAuto(s) {
   if ((MODE === 'host' || MODE === 'client') && troom && !connectedKeys().has(st.key)) return false;   // 斷線的玩家一律等他回來，不由電腦代打
   if (st.auto) return true;
   // 聽牌後只自動打出摸到的牌；能自摸、能胡的時候一樣等玩家自己按
-  if (G.players[s] && G.players[s].ting && G.wait && G.wait.kind === 'turn' && !(G.wait.opts || []).some(o => o.type === 'tsumo')) return true;
+  if (G.players[s] && G.players[s].ting && G.wait && G.wait.kind === 'turn' && !((G.wait && G.wait.opts) || []).some(o => o.type === 'tsumo')) return true;
 
   return false;
 }
@@ -1323,7 +1323,7 @@ const aiImg = s => { const u = aiPic(s), k = u && u.match(/ai-(\w+)\.webp/); ret
 function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
   const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
-  const tag = st.type === 'ai' ? '電腦' : off ? '斷線中' : st.auto ? '托管' : '';
+  const tag = off ? '斷線中' : st.auto ? '托管' : '';
   const tingTag = pl.ting ? `<span class="tag tingt">${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
@@ -1484,7 +1484,7 @@ function drawTable(rep) {
   } else {
     const old = D && D.sortNow ? new Map([...document.querySelectorAll('#hand [data-did]')].map(e => [e.dataset.did, e.getBoundingClientRect()])) : null;
     // 聽牌提示：輪到自己出牌時，打出哪幾張就會聽牌，牌上標「聽」和能胡的總張數
-    const tingMap = (!rep && turn && s0 >= 0 && !G.players[s0].ting) ? tingHints(s0) : null;
+    const tingMap = (!rep && turn && s0 >= 0 && !G.players[s0].ting && !((G.wait && G.wait.opts) || []).some(o => o.type === 'tsumo')) ? tingHints(s0) : null;   // 能自摸時不顯示滿排聽牌箭頭
     // 練習提示（單機）：電腦建議打哪一張
     let coachK = -1; if (!rep && turn && MODE === 'solo' && G.cfg.coach && s0 >= 0 && !G.players[s0].ting) { try { coachK = aiChooseDiscard(s0, fb, 3); } catch (e) { } }
     setH($('hand'), me < 0 ? '<p class="spect">觀戰中</p>' : list.map((x, i) => { let h = tileHTML(x.k, (x.d ? 'drawn ' : '') + (!rep && UI.sel === i ? 'sel ' : '') + (fb.includes(x.k) ? 'forbid ' : '') + (tingMap && tingMap.has(x.k) ? 'tingopt ' : '') + (x.k === coachK && !list.slice(0, i).some(y => y.k === coachK) ? 'coach' : '')).replace('<div class="t', `<div data-i="${i}" class="t`); if (tingMap && tingMap.has(x.k)) { const n = tingMap.get(x.k); h = h.replace(/<\/div>$/, `<i class="tn${n ? '' : ' zero'}"></i></div>`); } return h; }).join(''));
@@ -1759,7 +1759,7 @@ function renderResultNow() {
       }
       if (r.pays.some(x => x.capped)) breakdown += `<span class="chip cap">封頂 ${G.cfg.cap}台</span>`;
     }
-    const ready = s => { if (!w || w.kind !== 'ready' || !w.seats.includes(s)) return ''; if (w.ans[s]) return '<em class="ok">✓ 已同意</em>'; if (offSeats(w).includes(s)) return '<em class="off">斷線中，等待重連</em>'; return '<em>等待中…</em>'; };
+    const ready = s => { if (!w || w.kind !== 'ready' || !w.seats.includes(s)) return ''; if (w.ans[s]) return '<em class="ok">✓ 已同意</em>'; if (offSeats(w).includes(s)) return '<em class="off">斷線中，等待重連</em>'; if (MODE === 'solo') return ''; return '<em>等待中…</em>'; };
     rowsHTML = `<div class="rhead"><span></span><span style="grid-column:span 2">玩家</span><span></span><span>台數</span><span>得分</span><span>總分</span></div>` + order.map(s => {
       let badge = '';
       if (!r.draw) { if (s === r.w) badge = r.special ? `<div class="rbadge hu">${r.res.items[0][0].slice(0, 2)}</div>` : r.payer === null ? '<div class="rbadge hu">自摸</div>' : '<div class="rbadge hu">胡牌</div>'; else if (s === r.payer) badge = '<div class="rbadge fang">放槍</div>'; }
@@ -2732,7 +2732,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206155417';
+const BUILD_ID = '20261206160511';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
