@@ -2694,7 +2694,7 @@ function lookSettings() {
   return new Promise(done => {
     const draw = () => {
       $('card').innerHTML = `<div class="setp"><h2>外觀設定</h2>
-        <div class="srow2"><span class="lb">節慶主題</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">一般</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">🧧 新春</button></div><small class="snote">紅色桌布、燈籠、福字，胡牌放鞭炮，還能丟紅包</small></div>
+        <div class="srow2"><span class="lb">🧧 新春主題</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small class="snote">紅色桌布、燈籠、福字，胡牌放鞭炮，還能丟紅包</small></div>
         <div class="srow2" style="display:block"><span class="lb">桌布顏色</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
         <div class="srow2" style="display:block"><span class="lb">牌背顏色</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
         <div class="srow2" style="display:block"><span class="lb">牌面樣式</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
@@ -2705,7 +2705,8 @@ function lookSettings() {
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
       const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme]'); if (!b) return;
-      if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme || undefined; try { if (G && G.players) render(); } catch (e) { } }
+      if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme && LOOK.theme !== b.dataset.theme ? b.dataset.theme : undefined;   // 再按一次「開」也會關掉
+        try { if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.face) LOOK.face = b.dataset.face;
       if (b.dataset.done) { $('modal').className = ''; $('card').onclick = null; done(); return; }
@@ -2716,7 +2717,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206064450';
+const BUILD_ID = '20261206124638';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
