@@ -1362,7 +1362,7 @@ function compassHTML(view, rep) {
   let h = '';
   for (let r = 0; r < 4; r++) { const s = (view + r) % 4; h += `<div class="wd ${pos[r]} ${G.cur === s ? 'on' : ''}"><span>${W[seatWind(s)]}</span></div>`; }
   const left = G.wall.length;
-  const center = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? `<b data-dl="${G.wait.dl}"></b><small>剩 ${left}</small>` : `<b class="sm">${left}</b><small>剩牌</small>`;
+  const center = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? `<b data-dl="${G.wait.dl}"></b><small>剩 ${left}</small>` : CMP === 'wind' ? `<b class="sm">${W[roundWind()]}</b><small>風圈</small>` : CMP === 'logo' ? `<b class="sm">麻</b>` : `<b class="sm">${left}</b><small>剩牌</small>`;
   return `${h}<div class="cc">${center}</div>`;
 }
 function render() {
@@ -2677,6 +2677,7 @@ const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') |
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
 function lookBack3() { return lookB()[4]; }
+let CMP = 'wind';   // 牌桌正中間：圈風大字（使用者 2026-12-06 選；剩牌數 2D/3D 都在左下）
 const LOOK_BTN = [['a', '描邊'], ['b', '白底'], ['c', '霓虹'], ['d', '扁平'], ['e', '金框']];   // 吃碰槓胡按鈕樣式，使用者 2026-12-06 選 A 當預設
 const CNY_FELT = ['cny', '新春紅', '#c42a24', '#951512', '#560605'];
 function applyLook() {
@@ -2726,7 +2727,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206150942';
+const BUILD_ID = '20261206152324';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3202,7 +3203,7 @@ const R3D = (() => {
     const left = G.wall.length;
     const dl = !rep && G.wait && G.wait.dl && (G.wait.kind === 'turn' || G.wait.seats.includes(mySeat())) ? G.wait.dl : 0;
     const secsLeft = dl ? Math.max(0, Math.ceil((dl - now()) / 1000)) : -1;
-    const key = [view, G.cur, left, secsLeft, G.S && G.S.moves].join('|'); if (key === st.cmpKey) return; st.cmpKey = key; st.dl = dl;
+    const key = [view, CMP, G.cur, left, secsLeft, G.S && G.S.moves].join('|'); if (key === st.cmpKey) return; st.cmpKey = key; st.dl = dl;
     const x = cmpCanvas.getContext('2d'), S = 512;
     x.clearRect(0, 0, S, S);
     const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#3b4241'); g.addColorStop(1, '#1f2423'); x.fillStyle = g; x.fillRect(0, 0, S, S);
@@ -3218,8 +3219,13 @@ const R3D = (() => {
     x.beginPath(); x.arc(S / 2, S / 2, 118, 0, Math.PI * 2); const cg = x.createRadialGradient(S / 2 - 20, S / 2 - 30, 10, S / 2, S / 2, 118); cg.addColorStop(0, '#4a5352'); cg.addColorStop(1, '#151a19'); x.fillStyle = cg; x.fill();
     x.lineWidth = 5; x.strokeStyle = '#7e8686'; x.stroke();
     x.fillStyle = secsLeft >= 0 ? '#6ef0ff' : '#ff3b2f'; x.font = 'bold 120px Arial,sans-serif'; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 6; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 12);
-    x.shadowBlur = 0; x.font = 'bold 38px sans-serif'; x.fillStyle = secsLeft >= 0 ? '#ff6a5f' : '#d8e0de'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 70);
+    if (CMP === 'num' || secsLeft >= 0) {
+      x.fillText(String(secsLeft >= 0 ? secsLeft : left), S / 2, S / 2 - 12);
+      x.shadowBlur = 0; x.font = 'bold 38px sans-serif'; x.fillStyle = secsLeft >= 0 ? '#ff6a5f' : '#d8e0de'; x.fillText(secsLeft >= 0 ? `剩 ${left}` : '剩牌', S / 2, S / 2 + 70);
+    } else if (CMP === 'wind') {
+      x.fillStyle = '#ffd86a'; x.font = '900 130px "Noto Serif TC",serif'; x.fillText(W[roundWind()], S / 2, S / 2 - 14);
+      x.shadowBlur = 0; x.font = 'bold 36px sans-serif'; x.fillStyle = '#d8e0de'; x.fillText('風圈', S / 2, S / 2 + 74);
+    } else { x.fillStyle = '#c9a14a'; x.font = '900 140px "Noto Serif TC",serif'; x.fillText('麻', S / 2, S / 2 + 4); }
     gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cmpCanvas);
     gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
