@@ -830,13 +830,13 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 #stage.compact #av0{bottom:128px!important}#stage.compact #av1{bottom:128px!important}#stage.compact #av3{top:138px!important}
 #stage.compact .avb{width:78px!important;height:78px!important}#stage.compact .scb{width:78px!important}
 /* ---- 頭像：四家同大小、分數在下方、放在四個桌角（不擋牌） ---- */
-#stage .av{display:flex!important;flex-direction:column!important;align-items:center!important;width:84px!important;gap:3px!important;grid-template-columns:none!important}
-#stage .av .avb{width:76px!important;height:76px!important;padding:2px!important;border-radius:10px!important;margin:0!important;flex:none}
-#stage .av .face span{font-size:34px!important;transform:translateY(-7px)}
-#stage.compact .av .face span{font-size:29px!important;transform:translateY(-6px)}
-#stage .av .nm{left:2px!important;right:2px!important;bottom:2px!important;border-radius:0 0 8px 8px!important;font-size:13px!important;line-height:17px!important;padding:0 1px 1px!important}
+#stage .av{display:flex!important;flex-direction:column!important;align-items:center!important;width:104px!important;gap:3px!important;grid-template-columns:none!important}
+#stage .av .avb{width:96px!important;height:96px!important;padding:2px!important;border-radius:10px!important;margin:0!important;flex:none}
+#stage .av .face span{font-size:44px!important;transform:translateY(-8px)}
+#stage.compact .av .face span{font-size:37px!important;transform:translateY(-7px)}
+#stage .av .nm{left:2px!important;right:2px!important;bottom:2px!important;border-radius:0 0 8px 8px!important;font-size:15px!important;line-height:19px!important;padding:0 1px 1px!important}
 #stage .av .sw{transform:scale(.8);transform-origin:top right}
-#stage .av .scb{width:76px!important;min-width:0!important;margin:0!important;padding:0!important;font-size:15px!important;line-height:20px!important}
+#stage .av .scb{width:96px!important;min-width:0!important;margin:0!important;padding:0!important;font-size:17px!important;line-height:22px!important}
 #stage .av .avt{justify-content:center!important;margin:0!important;min-height:0!important}
 #stage .av .avt:empty{display:none}
 #stage .av .avf{--w:16px!important;max-width:86px;justify-content:center!important;margin:0!important}
@@ -845,16 +845,16 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 #stage .av .zhuang{width:28px!important;height:28px!important;font-size:17px!important;left:-10px!important;right:auto!important;top:-10px!important}
 #stage #av1 .zhuang,#stage #av2 .zhuang{left:auto!important;right:-10px!important}
 #stage #av0{left:12px!important;right:auto!important;top:auto!important;bottom:150px!important}
-#stage #av1{right:12px!important;left:auto!important;top:auto!important;bottom:150px!important}
-#stage #av2{left:calc(50% + 298px)!important;right:auto!important;top:12px!important;bottom:auto!important}   /* 對家：牌桌上方偏右，在上方牌牆和右邊牌牆之間 */
+#stage #av1{right:12px!important;left:auto!important;top:calc(50% - 118px)!important;bottom:auto!important}   /* 下家：右邊中間（和聊天按鈕交換位置） */
+#stage #av2{left:calc(50% + 290px)!important;right:auto!important;top:12px!important;bottom:auto!important}   /* 對家：牌桌上方偏右，在上方牌牆和右邊牌牆之間 */
 /* 聊天按鈕：右邊中間，手機橫拿時右手大拇指按得到 */
-#bChat{position:absolute;right:14px;top:calc(50% - 96px);z-index:40;width:76px!important;height:76px!important}
+#bChat{position:absolute;right:18px;bottom:150px;z-index:40;width:76px!important;height:76px!important}
 #bChat svg{width:40px;height:40px}
 #chatBox{right:104px!important;top:50%!important;transform:translateY(-50%)}
 #chatBox.on{animation:none}
 #stage #av3{left:12px!important;right:auto!important;top:130px!important;bottom:auto!important}   /* 上家：往下一點，不擋左上的資訊（連莊時資訊會變高） */
-#stage.compact .av .avb{width:66px!important;height:66px!important}
-#stage.compact .av .scb{width:66px!important}
+#stage.compact .av .avb{width:84px!important;height:84px!important}
+#stage.compact .av .scb{width:84px!important}
 </style>
 </head>
 <body>
@@ -3591,7 +3591,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206060130';
+const BUILD_ID = '20261206061616';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
