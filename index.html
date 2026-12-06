@@ -415,10 +415,10 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 @media (hover:hover){#hand.turn .t:hover{transform:translateY(-18px) scale(1.04)}}
 /* 剛摸到的牌：斜 28 度白光每 3 秒掃過 */
 #hand .t.drawn::before{content:"";position:absolute;z-index:2;left:0;top:0;width:100%;height:calc(var(--w)*1.32);border-radius:inherit;pointer-events:none;
-  background:linear-gradient(118deg,rgba(255,255,255,0) 42%,rgba(255,255,255,.9) 50%,rgba(255,255,255,0) 58%) no-repeat;background-size:300% 100%;animation:mjsweep 3s ease-in-out infinite}
+  background:linear-gradient(118deg,rgba(255,255,255,0) 42%,rgba(255,255,255,.9) 50%,rgba(255,255,255,0) 58%) no-repeat;background-size:300% 100%;animation:mjsweep 3s ease-in-out 3}
 @keyframes mjsweep{0%,60%{background-position:140% 0}100%{background-position:-40% 0}}
 /* 打出的牌落桌：從大縮小再微彈 */
-.rvi .t.last{animation:mjslam .42s cubic-bezier(.2,.8,.2,1),pulse 1.2s .42s ease-in-out infinite alternate}
+.rvi .t.last{animation:mjslam .42s cubic-bezier(.2,.8,.2,1),pulse 1.2s .42s ease-in-out 4 alternate}
 @keyframes mjslam{0%{scale:1.35;filter:brightness(1.15)}55%{scale:.96}78%{scale:1.02}100%{scale:1;filter:none}}
 #felt.shake{animation:mjshake .28s cubic-bezier(.36,.07,.19,.97)}
 @keyframes mjshake{10%{translate:-1px 1px}25%{translate:2px -1px}45%{translate:-2px 1px}65%{translate:1px 0}85%{translate:-1px 0}100%{translate:0 0}}
@@ -1862,9 +1862,17 @@ async function leaveRoom() {
   if (troom) { try { await troom.leave(); } catch (e) { } }
   troom = null; UI.adv = '';
 }
-if (!HEADLESS) setInterval(hostTick, 60);
+// 單機或房主才需要 60 毫秒推進牌局；連線玩家、大廳時每 0.5 秒看一下就好（省電）
+if (!HEADLESS) (function hostLoop() { try { hostTick(); } catch (e) { } setTimeout(hostLoop, (MODE === 'solo' || MODE === 'host') && G && G.phase !== 'over' && G.phase !== 'lobby' ? 60 : 500); })();
 // 背景分頁的計時器會被瀏覽器放慢；另外開一個 Worker 打拍子，主機縮到背景也照常運作
-if (!HEADLESS) try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' }))); let n = 0; wk.onmessage = () => { if (document.hidden) { hostTick(); if (++n % 20 === 0) serverHousekeep(); } }; } catch (e) { }
+// 只在畫面切到背景、而且是單機／房主時才開 Worker（平常不用它一直叫醒手機）
+if (!HEADLESS) try {
+  const wurl = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' })); let wk = null, n = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (MODE === 'solo' || MODE === 'host') && !wk) { wk = new Worker(wurl); wk.onmessage = () => { if (document.hidden) { hostTick(); if (++n % 20 === 0) serverHousekeep(); } }; }
+    else if (!document.hidden && wk) { wk.terminate(); wk = null; }
+  });
+} catch (e) { }
 if (!HEADLESS) setInterval(() => tickDl(), 500);
 
 /* ---------- 牌面圖（SVG） ---------- */
@@ -2726,7 +2734,18 @@ function pickVoice() {
   } catch (e) { }
 }
 if (!HEADLESS && window.speechSynthesis) { try { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); } catch (e) { } }
-const actx = () => SND.on && !UI.server && SND.ctx && SND.ctx.state === 'running' ? SND.ctx : null;
+// 省電：20 秒沒有任何聲音（也沒開背景音樂）就讓手機的音效晶片休息；下一個聲音要播時再叫醒（iPhone 一直開著音效會比較耗電）
+const actx = () => {
+  if (!SND.on || UI.server || !SND.ctx) return null;
+  const c = SND.ctx; SND.used = Date.now();
+  if (c.state === 'running') return c;
+  if (SND.napped && c.state === 'suspended') { SND.napped = false; c.resume().catch(() => { }); return c; }
+  return null;
+};
+if (!HEADLESS) {
+  setInterval(() => { const c = SND.ctx; if (c && c.state === 'running' && !(typeof BGM !== 'undefined' && BGM.on) && Date.now() - (SND.used || 0) > 20000) { SND.napped = true; c.suspend().catch(() => { }); } }, 5000);
+  addEventListener('pointerdown', () => { const c = SND.ctx; SND.used = Date.now(); if (c && SND.napped && c.state === 'suspended') { SND.napped = false; c.resume().catch(() => { }); } }, { capture: true, passive: true });
+}
 // 音效：預先用物理模型算好的真實牌聲（打牌落桌、碰槓拍桌、摸牌、理牌、洗牌、骰子、胡牌鐘聲…），放在 /sfx.mp3
 // 每種有幾個變化版本隨機挑，播放速度也微調，不會像同一聲重複；還沒載入完成時用舊的合成聲代替
 const SFX = { buf: null, loading: false, off: {"discard":[[0.0,0.22],[0.34,0.22],[0.68,0.22],[1.02,0.22],[1.36,0.22]],"slam":[[1.7,0.42],[2.24,0.42],[2.78,0.42]],"click":[[3.32,0.08],[3.52,0.08],[3.72,0.08],[3.92,0.08]],"draw":[[4.12,0.2],[4.44,0.2],[4.76,0.2]],"meld":[[5.08,0.3],[5.5,0.3]],"shuffle":[[5.92,1.6]],"dice":[[7.64,0.9],[8.66,0.9]],"win":[[9.68,1.8]],"bigwin":[[11.6,2.4]],"turn":[[14.12,0.4]],"tap":[[14.64,0.05],[14.81,0.05]],"flower":[[14.98,0.9]],"splat":[[16.0,0.5]],"boom":[[16.62,1.4]],"slap":[[18.14,0.35]],"egg":[[18.61,0.6]],"clink":[[19.33,1.3]]} };
@@ -3409,7 +3428,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261205212251';
+const BUILD_ID = '20261206021852';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3695,7 +3714,7 @@ const R3D = (() => {
   // 陰影貼圖：手機用 1024（看起來幾乎一樣，GPU 少算 3/4，比較不燙、省電）；電腦用 2048
   const SHS = (() => { try { return matchMedia('(pointer: coarse)').matches ? 1024 : 2048; } catch (e) { return 2048; } })();
   let inst = new Float32Array(0), nInst = 0, cmpData = new Float32Array(20);
-  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, lastMyRect = null, marks = [], mkBox = null, cone = null, dealBusy = false;
+  let VP = null, LVP = null, eye = [0, 0, 0], raf = 0, needHL = false, hlKey = '', hlStart = 0, lastMyRect = null, marks = [], mkBox = null, cone = null, dealBusy = false;
   // 對手吃碰槓的小箭頭：投影到螢幕上，用 HTML 疊在 3D 上
   function drawMarks() {
     if (!mkBox) { mkBox = document.createElement('div'); mkBox.id = 'r3dmk'; cv.parentNode.appendChild(mkBox); }
@@ -3926,6 +3945,7 @@ const R3D = (() => {
         let yo = 0; for (const a of st.anim) if (a.s === s && a.i === i) { const t = Math.min(1, (performance.now() - a.t0) / 300); yo = t < .7 ? (1 - t / .7) ** 2 * (a.big ? 2.2 : .9) : Math.sin((t - .7) / .3 * Math.PI) * .12; }
         if (isLast) {
           needHL = true; if (r === 0) myLast = [wx, wz];
+          { const k = s + ':' + len; if (k !== hlKey) { hlKey = k; hlStart = performance.now(); } }   // 新打出的牌：外框閃 4 秒，之後停在亮黃色（省電：畫面不用一直重畫）
           // 黃色錐體（同鬥陣）：浮在這張牌靠桌子中央那一側（下一排還沒放牌的空位），尖端指著這張牌、也就是指向打出它的那一家
           const lx = -cols * cw / 2 + (col + .5) * cw, lz = D0 - row * ch;
           const [tx, tz] = W2(lx, lz - ch * .5 - .04), [bx, bz] = W2(lx, lz - ch * .5 - 1.15);
@@ -4018,7 +4038,7 @@ const R3D = (() => {
     gl.useProgram(prog);
     const U = n => (st.uloc || (st.uloc = {}))[n] || (st.uloc[n] = gl.getUniformLocation(prog, n));   // 每一格不用重新查一次
     gl.uniformMatrix4fv(U('uVP'), false, VP); gl.uniformMatrix4fv(U('uLVP'), false, LVP); gl.uniform1i(U('uSh'), 1); gl.uniform1i(U('uTex'), 0);
-    gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform3fv(U('uBack'), lookBack3()); gl.uniform1f(U('uTime'), performance.now() / 1000);
+    gl.uniform3fv(U('uLd'), ld); gl.uniform3fv(U('uEye'), eye); gl.uniform3fv(U('uBack'), lookBack3()); gl.uniform1f(U('uTime'), performance.now() - hlStart < HL_MS ? performance.now() / 1000 : Math.PI / 10);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, cmpTex); gl.uniform1i(U('uMode'), 1); gl.uniform3f(U('uHalf'), 1.6, 1.6, .26); gl.uniform1f(U('uSplit'), -9);
     gl.bindVertexArray(cmpGeo.main.vao); gl.drawElementsInstanced(gl.TRIANGLES, cmpGeo.main.n, gl.UNSIGNED_SHORT, 0, 1);
@@ -4029,9 +4049,10 @@ const R3D = (() => {
     loop();
   }
   let lastFrame = 0;
+  const HL_MS = 4000;
   function loop() {
     if (raf) return;
-    const busy = st.anim.length || needHL || st.dl || dealBusy;
+    const busy = st.anim.length || needHL && performance.now() - hlStart < HL_MS || st.dl || dealBusy;
     if (!busy) return;
     raf = requestAnimationFrame(t => { raf = 0; if (st.anim.length || dealBusy || t - lastFrame > 45) { lastFrame = t; draw(); } else loop(); });
   }
