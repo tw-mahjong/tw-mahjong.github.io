@@ -55,7 +55,7 @@ body{font:16px/1.45 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif
 #edge2 .edgei{top:calc(var(--bh,602px)/2 - 40px);--w:38px}
 #edge1 .edgei,#edge3 .edgei{top:calc(var(--fw,1280px)/2 - 196px);--w:32px}
 #edge1 .edgei{transform:translateX(calc(-50% - 24px))}#edge3 .edgei{transform:translateX(calc(-50% - 14px))}
-#wmark{position:absolute;left:50%;top:calc(50% + 96px);transform:translateX(-50%);font:900 46px/1 "Noto Serif TC",serif;letter-spacing:.18em;color:rgba(0,0,0,.16);text-shadow:0 1px 0 rgba(255,255,255,.08);pointer-events:none;white-space:nowrap;z-index:0}
+#wmark{position:absolute;left:50%;top:calc(50% + 96px);transform:translateX(-50%);font:900 46px/1 "Noto Serif TC",serif;letter-spacing:.18em;color:rgba(0,0,0,.27);text-shadow:0 1px 0 rgba(255,255,255,.08);pointer-events:none;white-space:nowrap;z-index:0}
 #windtx{position:absolute;left:calc(50% + 86px);top:calc(50% - 18px);font:900 30px/1 "Noto Serif TC",serif;color:rgba(255,255,255,.55);text-shadow:0 2px 4px rgba(0,0,0,.3);pointer-events:none;white-space:nowrap;letter-spacing:.06em}
 #compass{position:absolute;left:calc(50% - 70px);top:calc(50% - 74px);width:140px;height:140px;border-radius:14px;background:#2b2f2e;box-shadow:inset 0 0 0 5px #c9cfcf,inset 0 0 0 7px #7e8686,0 8px 16px rgba(0,0,0,.45);overflow:hidden}
 .wd{position:absolute;inset:7px;background:#3b4241;display:flex;font-family:"Noto Serif TC",serif;font-weight:900;font-size:20px;color:#d7dede}
@@ -514,7 +514,7 @@ html.cny #felt{box-shadow:inset 0 0 0 16px #8e1212,inset 0 0 0 19px #3a0404,inse
 html.cny #felt::before{content:"";position:absolute;inset:21px;border-radius:70px 70px 14px 14px;pointer-events:none;z-index:0;opacity:.13;
   background:repeating-linear-gradient(0deg,transparent 0 26px,#ffd36a 26px 28px,transparent 28px 34px),repeating-linear-gradient(90deg,transparent 0 26px,#ffd36a 26px 28px,transparent 28px 34px);
   -webkit-mask:radial-gradient(ellipse at 50% 50%,transparent 38%,#000 75%);mask:radial-gradient(ellipse at 50% 50%,transparent 38%,#000 75%)}
-html.cny #wmark{color:rgba(255,210,90,.28);text-shadow:0 2px 0 rgba(90,0,0,.35)}
+html.cny #wmark{color:rgba(255,210,90,.4);text-shadow:0 2px 0 rgba(90,0,0,.35)}
 #cnyDeco{display:none;position:absolute;inset:0;pointer-events:none;z-index:4}
 html.cny #cnyDeco{display:block}
 #cnyDeco .ln{position:absolute;top:2px;font-size:44px;line-height:1;transform-origin:50% 0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45));animation:cnyswing 2.4s ease-in-out 3 alternate}
@@ -2485,7 +2485,6 @@ function drawTable(rep) {
   const roundNo = Math.min(G.cfg.rounds, Math.floor(G.S.moves / 4) + 1);
   setH($('infoBox'), `<div class="ib r"><small>房號</small><b>${UI.replay ? '重播' : G.code ? esc(G.code) : '單機'}</b></div>
     <div class="ib r"><small>圈數</small><b>${roundNo}/${G.cfg.rounds}</b></div>
-    <div class="ib wind">${G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`}</div>
     <div class="dice">${(G.dice || [3, 5, 6]).map(diceSVG).join('')}</div>`);
   for (let r = 0; r < 4; r++) {
     const s = (view + r) % 4;
@@ -2494,7 +2493,7 @@ function drawTable(rep) {
     if (r > 0) setH($('edge' + r), edgeHTML(s, rep));
   }
   setH($('compass'), compassHTML(view, rep));
-  setH($('wmark'), LOOK.theme === 'cny' ? '恭喜發財' : `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
+  setH($('wmark'), G.phase === 'over' ? '牌局結束' : `${W[roundWind()]}風${W[G.S.moves % 4]}　第${G.S.hands + 1}局`);   // 桌面字：原本「台灣北部麻將」，2026-12-06 改成目前圈風／局數（左上資訊框不再重複）
   $('lefttiles').textContent = `剩牌:${G.wall.length}`;
   if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
@@ -3758,7 +3757,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206152324';
+const BUILD_ID = '20261206153035';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
