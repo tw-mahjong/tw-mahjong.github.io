@@ -125,8 +125,23 @@ def clink():   # 乾杯：兩聲玻璃杯碰撞＋氣泡
     for _ in range(40): place(rng.uniform(.15, 1.15), x, modes([rng.uniform(3000, 7000)], [0.008], [rng.uniform(.03, .08)], .03))
     return x
 
+def fire():   # 鞭炮：一連串劈哩啪啦（短促爆裂聲，間隔不規則，中間夾幾聲比較大的）
+    d = 1.6; x = np.zeros(int(d * SR)); t = 0.0
+    while t < 1.45:
+        big = rng.random() < .15
+        place(t, x, noise(.05 if big else .025, 400 if big else 900, 9000, .006 if big else .003, rng.uniform(.9, 1.2) if big else rng.uniform(.35, .7)))
+        if big: place(t, x, modes([90], [0.05], [.5], .12))
+        t += rng.uniform(.018, .07)
+    return x
+def coins():   # 紅包：一把金幣叮叮噹噹
+    d = 0.9; x = np.zeros(int(d * SR))
+    for i in range(7):
+        f0 = rng.uniform(3200, 5200)
+        place(i * .055 + rng.uniform(0, .02), x, modes([f0, f0 * 1.52, f0 * 2.1], [0.18, 0.12, 0.08], [rng.uniform(.25, .45), .2, .1], .4))
+    return x
+
 FX = {'discard': (discard, 5), 'slam': (slam, 3), 'click': (click, 4), 'draw': (draw, 3), 'meld': (meld, 2), 'shuffle': (shuffle, 1), 'dice': (dice, 2),
-      'win': (win, 1), 'bigwin': (bigwin, 1), 'turn': (turn, 1), 'tap': (tap, 2), 'flower': (flower, 1), 'splat': (splat, 1), 'boom': (boom, 1), 'slap': (slap, 1), 'egg': (egg, 1), 'clink': (clink, 1)}
+      'win': (win, 1), 'bigwin': (bigwin, 1), 'turn': (turn, 1), 'tap': (tap, 2), 'flower': (flower, 1), 'splat': (splat, 1), 'boom': (boom, 1), 'slap': (slap, 1), 'egg': (egg, 1), 'clink': (clink, 1), 'fire': (fire, 1), 'coins': (coins, 1)}
 out, off, pos = [], {}, 0.0
 GAP = 0.12
 for name, (fn, n) in FX.items():

@@ -1371,7 +1371,7 @@ function render() {
   if (G.phase === 'lobby') { UI.primed = true; showScreen(waitroomHTML()); return; }
   hideScreen();
   drawTable(false); UI.primed = true;
-  try { vibCheck(); bigWinCheck(); if (SND.bgm && !BGM.on) bgmStart(); } catch (e) { }
+  try { vibCheck(); winShowCheck(); if (SND.bgm && !BGM.on) bgmStart(); } catch (e) { }
   try { sfxState(); } catch (e) { }
   try { flyCheck(); } catch (e) { }
   renderResult();
@@ -1456,7 +1456,7 @@ function drawTable(rep) {
     if (r > 0) setH($('edge' + r), edgeHTML(s, rep));
   }
   setH($('compass'), compassHTML(view, rep));
-  setH($('wmark'), `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
+  setH($('wmark'), LOOK.theme === 'cny' ? '恭喜發財' : `台灣${G.cfg && G.cfg.south ? '南部' : '北部'}麻將`);
   $('lefttiles').textContent = `剩牌:${G.wall.length}`;
   if (R3D.on) { try { const me3 = mySeat(), F3 = UI.fly, rv3 = me3 >= 0 ? G.players[me3].river : null; R3D.setHold(!!(F3 && !rep && G.last && G.last.p === me3 && rv3 && rv3[rv3.length - 1] === F3.k && now() - F3.t < 3000)); R3D.update(view, rep); } catch (e) { console.warn(e); } }
   // 自己的手牌
@@ -1539,6 +1539,7 @@ let toastTimer = 0;
 function toastShow(seat, text, sub = '') {
   try { sfxFx(text, seat); } catch (e) { }
   if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;   // 擲骰動畫上已經寫了誰坐莊
+  if (!UI.replay && /^(胡|自摸|八仙過海|七搶一)$/.test(text)) return;   // 胡牌演出（winShow）會大大地秀出來，這裡只放聲音
   const el = $('toast'); const view = Math.max(0, mySeat());
   el.className = 'p' + (seat < 0 ? 'c' : (seat - view + 4) % 4);
   el.innerHTML = `${seat >= 0 ? `<small>${esc(nameOf(seat))}</small>` : ''}${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
@@ -1684,6 +1685,7 @@ function renderResult() {
 function renderResultNow() {
   const rp = $('rp');
   if (G.phase !== 'result' && G.phase !== 'over') { UI.peek = false; rp.className = ''; setH(rp, ''); return; }
+  if (G.phase === 'result' && winShowOn()) { rp.className = ''; return; }   // 胡牌演出中：先不出小計
   if (G.phase === 'result' && busyUntil > now() && MODE !== 'client') { rp.className = ''; setTimeout(render, busyUntil - now() + 30); return; }
   const me = mySeat(), online = MODE === 'host' || MODE === 'client';
   const recKey = G.mid ? G.mid + '-' + G.S.hands : '';
@@ -1951,11 +1953,11 @@ if (!HEADLESS) {
 }
 // 音效：預先用物理模型算好的真實牌聲（打牌落桌、碰槓拍桌、摸牌、理牌、洗牌、骰子、胡牌鐘聲…），放在 /sfx.mp3
 // 每種有幾個變化版本隨機挑，播放速度也微調，不會像同一聲重複；還沒載入完成時用舊的合成聲代替
-const SFX = { buf: null, loading: false, off: {"discard":[[0.0,0.22],[0.34,0.22],[0.68,0.22],[1.02,0.22],[1.36,0.22]],"slam":[[1.7,0.42],[2.24,0.42],[2.78,0.42]],"click":[[3.32,0.08],[3.52,0.08],[3.72,0.08],[3.92,0.08]],"draw":[[4.12,0.2],[4.44,0.2],[4.76,0.2]],"meld":[[5.08,0.3],[5.5,0.3]],"shuffle":[[5.92,1.6]],"dice":[[7.64,0.9],[8.66,0.9]],"win":[[9.68,1.8]],"bigwin":[[11.6,2.4]],"turn":[[14.12,0.4]],"tap":[[14.64,0.05],[14.81,0.05]],"flower":[[14.98,0.9]],"splat":[[16.0,0.5]],"boom":[[16.62,1.4]],"slap":[[18.14,0.35]],"egg":[[18.61,0.6]],"clink":[[19.33,1.3]]} };
+const SFX = { buf: null, loading: false, off: {"discard":[[0.0,0.22],[0.34,0.22],[0.68,0.22],[1.02,0.22],[1.36,0.22]],"slam":[[1.7,0.42],[2.24,0.42],[2.78,0.42]],"click":[[3.32,0.08],[3.52,0.08],[3.72,0.08],[3.92,0.08]],"draw":[[4.12,0.2],[4.44,0.2],[4.76,0.2]],"meld":[[5.08,0.3],[5.5,0.3]],"shuffle":[[5.92,1.6]],"dice":[[7.64,0.9],[8.66,0.9]],"win":[[9.68,1.8]],"bigwin":[[11.6,2.4]],"turn":[[14.12,0.4]],"tap":[[14.64,0.05],[14.81,0.05]],"flower":[[14.98,0.9]],"splat":[[16.0,0.5]],"boom":[[16.62,1.4]],"slap":[[18.14,0.35]],"egg":[[18.61,0.6]],"clink":[[19.33,1.3]],"fire":[[20.75,1.6]],"coins":[[22.47,0.9]]} };
 function sfxLoad() {
   const c = SND.ctx; if (SFX.buf || SFX.loading || !c) return;
   SFX.loading = true;
-  fetch('/sfx.mp3?v=8ff0e282').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { SFX.buf = buf; }).catch(() => { }).finally(() => { SFX.loading = false; });
+  fetch('/sfx.mp3?v=4d26fd1c').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(buf => { SFX.buf = buf; }).catch(() => { }).finally(() => { SFX.loading = false; });
 }
 function sfx(name, vol = 1, rate = 1) {
   const c = actx(); if (!c) return true;   // 沒開聲音：當作已處理，不要再播合成聲
@@ -2360,8 +2362,9 @@ function fit() {
 }
 
 // ---- 互動小道具：點對手頭像，丟玫瑰／乾杯／番茄／雞蛋／拖鞋／炸彈（線上四家都看得到） ----
-const PROPS = [['rose', '🌹', '送花'], ['beer', '🍻', '乾杯'], ['tomato', '🍅', '番茄'], ['egg', '🥚', '雞蛋'], ['slipper', '🩴', '拖鞋'], ['bomb', '💣', '炸彈']];
-const PROP_UPRIGHT = new Set(['rose', 'beer']);   // 飛過去不旋轉
+const PROPS = [['rose', '🌹', '送花'], ['beer', '🍻', '乾杯'], ['tomato', '🍅', '番茄'], ['egg', '🥚', '雞蛋'], ['slipper', '🩴', '拖鞋'], ['bomb', '💣', '炸彈'], ['hongbao', '🧧', '紅包']];
+const PROP_UPRIGHT = new Set(['rose', 'beer', 'hongbao']);
+const propList = () => PROPS.filter(p => p[0] !== 'hongbao' || LOOK.theme === 'cny');   // 紅包只有開新春主題才能丟（別人照樣看得到）   // 飛過去不旋轉
 let propCool = 0;
 function stageXY(el) {
   // 用版面位置算（不受整個畫面旋轉、縮放影響；手機直拿時畫面會轉 90 度）
@@ -2375,8 +2378,9 @@ function propPick(r) {
   let box = $('propPick'); if (!box) { box = document.createElement('div'); box.id = 'propPick'; $('stage').appendChild(box); }
   const el = avEl(to); if (!el) return;
   const [x, y] = stageXY(el);
-  box.innerHTML = `<div class="pp-name">${esc(nameOf(to))}</div><div class="pp-row">${PROPS.map(([k, e, n]) => `<button type="button" data-prop="${k}"><i>${e}</i><small>${n}</small></button>`).join('')}</div>`;
-  box.style.left = Math.max(150, Math.min($('stage').offsetWidth - 150, x)) + 'px';
+  box.innerHTML = `<div class="pp-name">${esc(nameOf(to))}</div><div class="pp-row">${propList().map(([k, e, n]) => `<button type="button" data-prop="${k}"><i>${e}</i><small>${n}</small></button>`).join('')}</div>`;
+  const half = (propList().length > 6 ? 330 : 250) / 2 + 12;   // 挑選框一半寬：靠邊的頭像也不會被切掉
+  box.style.left = Math.max(half, Math.min($('stage').offsetWidth - half, x)) + 'px';
   box.style.top = (r === 2 ? y + 70 : y - 10) + 'px';
   box.className = 'on' + (r === 2 ? ' below' : '');
   box.onclick = e => {
@@ -2385,7 +2389,7 @@ function propPick(r) {
     if (now() < propCool) return; propCool = now() + 1500;
     const me = mySeat(); if (me < 0) return;
     if (troom && troom.srv && troom.sendProp) troom.sendProp(to, b.dataset.prop);
-    else { propFly(me, to, b.dataset.prop); if (MODE === 'solo' && G.seats[to] && G.seats[to].type === 'ai' && Math.random() < .35) setTimeout(() => propFly(to, me, PROPS[Math.floor(Math.random() * PROPS.length)][0]), 1600 + Math.random() * 900); }
+    else { propFly(me, to, b.dataset.prop); if (MODE === 'solo' && G.seats[to] && G.seats[to].type === 'ai' && Math.random() < .35) setTimeout(() => propFly(to, me, PROPS[Math.floor(Math.random() * 6)][0]), 1600 + Math.random() * 900); }
   };
   clearTimeout(propPick.t); propPick.t = setTimeout(() => { box.className = ''; }, 4000);
 }
@@ -2410,6 +2414,7 @@ function propFly(from, to, kind) {
     if (kind === 'bomb') hit.innerHTML = '<s></s><b>💥</b>';
     if (kind === 'egg') hit.innerHTML = '<s></s><b>🥚</b><u>🍳</u>';
     if (kind === 'slipper') hit.innerHTML = '<b>🩴</b><u>💫</u>';
+    if (kind === 'hongbao') hit.innerHTML = '<b>🧧</b><em>恭喜發財</em>' + [0, 1, 2, 3, 4, 5].map(i => `<i style="--dx:${(i - 2.5) * 22}px;--d:${150 + i * 60}ms">🪙</i>`).join('');
     if (kind === 'beer') hit.innerHTML = '<b>🍻</b>' + [0, 1, 2, 3, 4].map(i => `<i style="--dx:${(i - 2) * 20}px;--d:${120 + i * 70}ms">🫧</i>`).join('');
     st.appendChild(hit); setTimeout(() => hit.remove(), 1800);
     if (kind === 'bomb' || kind === 'slipper') { b.classList.remove('pshake'); void b.offsetWidth; b.classList.add('pshake'); setTimeout(() => b.classList.remove('pshake'), 700); }
@@ -2418,6 +2423,7 @@ function propFly(from, to, kind) {
       else if (kind === 'tomato') sfx('splat') || (clack(1, .55), clack(.6, .4));
       else if (kind === 'egg') sfx('egg') || sfx('splat', .8, 1.3) || (clack(1, .5), clack(.7, .35));
       else if (kind === 'slipper') sfx('slap') || sfx('slam', .9, 1.4) || clack(1, .7);
+      else if (kind === 'hongbao') sfx('coins') || tones([1568, 2093, 2637], .12, 'triangle', .14, .07);
       else if (kind === 'beer') sfx('clink') || tones([2350, 2480], .5, 'sine', .12, .11);
       else sfx('boom') || (tones([110, 82, 65], .25, 'sawtooth', .22, .06), clack(1, .3));
     } catch (e) { }
@@ -2513,16 +2519,68 @@ function bgmStop() {
   try { const ac = SND.ctx; if (g) g.gain.linearRampToValueAtTime(0, ac.currentTime + .8); setTimeout(() => { try { s && s.stop(); g && g.disconnect(); } catch (e) { } }, 900); } catch (e) { }
 }
 if (!HEADLESS) document.addEventListener('visibilitychange', () => { if (document.hidden) { if (BGM.on) { bgmStop(); BGM.resume = true; } } else if (BGM.resume) { BGM.resume = false; setTimeout(bgmStart, 400); } });
+// ---- 胡牌／自摸演出：誰胡、誰放槍、胡哪一張，大大地秀出來，停一下讓大家看清楚攤開的牌，再進小計（點一下可跳過） ----
+const WS = { key: '', until: 0, t: [] };
+const winShowOn = () => !!(WS.key && Date.now() < WS.until);
+function winShowEnd() {
+  WS.t.forEach(clearTimeout); WS.t = []; WS.until = 0;
+  const el = $('winShow'); if (el) { el.className = ''; el.innerHTML = ''; }
+  document.querySelectorAll('.avb.wsWin,.avb.wsPay').forEach(x => x.classList.remove('wsWin', 'wsPay'));
+  const bw = $('bigWin'); if (bw && bw.className) { clearTimeout(bigWinCheck.t); bw.className = ''; bw.innerHTML = ''; }
+  try { render(); } catch (e) { }
+}
+function winShowCheck() {
+  const r = G && G.result;
+  if (!r || r.draw || G.phase !== 'result' || UI.replay || HEADLESS) return;
+  const key = G.mid + '-' + G.S.hands; if (WS.key === key) return;
+  WS.key = key; UI.bigKey = key;   // 大牌特效改由演出裡接著放
+  const tsumo = r.payer === null || r.payer === undefined || r.payer < 0;
+  const bi = bigInfo(r), dur = bi ? (bi.big ? 5600 : 4800) : 3000;
+  WS.until = Date.now() + dur;
+  let el = $('winShow'); if (!el) { el = document.createElement('div'); el.id = 'winShow'; $('stage').appendChild(el); }
+  const word = r.special ? r.res.items[0][0] : tsumo ? '自摸' : '胡';
+  const tags = ((r.res && r.res.items) || []).map(x => x[0]).filter(n => /^(槓上開花|海底撈月|河底撈魚|搶槓|天胡|地胡|人胡|一炮雙響)$/.test(n));
+  const pic = (() => { try { const st = G.seats[r.w] || {}; return st.pic && picOk(st.pic) ? `<span class="av"><img src="${esc(st.pic)}" alt=""></span>` : ''; } catch (e) { return ''; } })();
+  const sparks = Array.from({ length: 26 }, (_, i) => { const a = i / 26 * Math.PI * 2, d = 160 + Math.random() * 200; return `<b class="spark" style="--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d * .7)}px;--c:${['#ffd76a', '#fff3c4', '#ff8a3c', '#ffe066'][i % 4]}"></b>`; }).join('');
+  const sum = `<b>${esc(nameOf(r.w))}</b> ${esc(word)}${!tsumo && !r.special ? `　<i>${esc(nameOf(r.payer))} 放槍</i>` : ''}`;
+  el.innerHTML = `<div class="ws-bg"></div><div class="ws-rays"></div><div class="ws-flash"></div>${sparks}
+    <div class="ws-box"><div class="ws-who">${pic}<span>${esc(nameOf(r.w))}</span></div>
+      <b class="ws-big">${esc(word)}</b>
+      ${r.special ? '' : `<div class="ws-row"><span class="ws-tile">${tileHTML(r.winTile)}</span>${!tsumo ? `<span class="ws-pay">${esc(nameOf(r.payer))} 放槍</span>` : ''}</div>`}
+      ${tags.map(t => `<span class="ws-tag">${esc(t)}</span>`).join('')}</div>
+    <div class="ws-sum">${sum}</div><div class="ws-skip">點一下看結算</div>`;
+  el.className = 'on' + (tsumo ? ' ts' : ' ron') + (r.special ? ' sp' : '');
+  el.onclick = () => { if (Date.now() > WS.until - dur + 700) winShowEnd(); };
+  try { const a = avEl(r.w); if (a) a.classList.add('wsWin'); if (!tsumo && r.payer >= 0) { const b = avEl(r.payer); if (b) b.classList.add('wsPay'); } } catch (e) { }
+  try { const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } catch (e) { }
+  buzz(bi && bi.big ? [120, 60, 120] : [90, 50, 60]);
+  if (LOOK.theme === 'cny') WS.t.push(setTimeout(() => { try { cnyFirecracker(); } catch (e) { } }, 500));
+  if (bi) WS.t.push(setTimeout(() => { UI.bigKey = ''; try { bigWinCheck(); } catch (e) { } }, 1900));
+  WS.t.push(setTimeout(winShowEnd, dur));
+  try { $('rp').className = ''; } catch (e) { }
+}
+// 新春主題：胡牌時放鞭炮（紅紙片＋火花＋劈哩啪啦）
+function cnyFirecracker() {
+  let el = $('cnyFire'); if (!el) { el = document.createElement('div'); el.id = 'cnyFire'; $('stage').appendChild(el); }
+  const bits = Array.from({ length: 46 }, (_, i) => `<i style="--x:${Math.round(Math.random() * 100)}%;--d:${(Math.random() * 1.1).toFixed(2)}s;--t:${(1.8 + Math.random()).toFixed(2)}s;--r:${Math.round(Math.random() * 900 - 450)}deg;--c:${['#e3231a', '#c4120d', '#ff4a3a', '#ffd76a'][i % 4]}"></i>`).join('');
+  const pops = Array.from({ length: 16 }, () => `<u style="--x:${Math.round(10 + Math.random() * 80)}%;--y:${Math.round(10 + Math.random() * 60)}%;--d:${(Math.random() * 1.3).toFixed(2)}s"></u>`).join('');
+  el.innerHTML = bits + pops;
+  sfx('fire', .9) || tones([200, 180, 220, 160], .04, 'square', .06, .05);
+  clearTimeout(cnyFirecracker.t); cnyFirecracker.t = setTimeout(() => { el.innerHTML = ''; }, 3200);
+}
 // ---- 大牌胡牌特效 ----
 const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
+function bigInfo(r) {
+  const items = (r.res && r.res.items || []).filter(x => BIG_SET.has(x[0])).sort((a, b) => b[1] - a[1]);
+  const tai = Math.max(0, ...(r.pays || []).map(x => x.tai));
+  if (!items.length && tai < 8) return null;
+  return { items, tai, name: items.length ? items.slice(0, 2).map(x => x[0]).join('・') : `${tai} 台大牌`, big: !!(r.special || tai >= 8 || (items[0] && items[0][1] >= 8)) };
+}
 function bigWinCheck() {
   const r = G && G.result; if (!r || r.draw || G.phase !== 'result' || UI.replay) return;
   const key = G.mid + '-' + G.S.hands; if (UI.bigKey === key) return; UI.bigKey = key;
-  const items = (r.res && r.res.items || []).filter(x => BIG_SET.has(x[0])).sort((a, b) => b[1] - a[1]);
-  const tai = Math.max(0, ...(r.pays || []).map(x => x.tai));
-  if (!items.length && tai < 8) return;
-  const name = items.length ? items.slice(0, 2).map(x => x[0]).join('・') : `${tai} 台大牌`;
-  const big = r.special || tai >= 8 || (items[0] && items[0][1] >= 8);
+  const bi = bigInfo(r); if (!bi) return;
+  const { items, tai, name, big } = bi;
   let el = $('bigWin'); if (!el) { el = document.createElement('div'); el.id = 'bigWin'; $('stage').appendChild(el); }
   const conf = Array.from({ length: big ? 36 : 20 }, (_, i) => `<i style="--x:${Math.round(Math.random() * 100)}%;--d:${(Math.random() * .6).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg;--c:${['#ffd76a', '#ff5a4d', '#7be3b3', '#8fc3ff', '#fff'][i % 5]}"></i>`).join('');
   el.innerHTML = `<div class="bw-rays"></div><div class="bw-box"><small>${esc(nameOf(r.w))}</small><b>${esc(name)}</b><em>${tai} 台</em></div>${conf}`;
@@ -2598,9 +2656,13 @@ const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') |
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
 function lookBack3() { return lookB()[4]; }
+const CNY_FELT = ['cny', '新春紅', '#c42a24', '#951512', '#560605'];
 function applyLook() {
   if (HEADLESS) return;
-  const d = document.documentElement.style, f = lookF(), b = lookB();
+  const cny = LOOK.theme === 'cny';
+  document.documentElement.classList.toggle('cny', cny);
+  if (cny && !$('cnyDeco') && $('felt')) { const e = document.createElement('div'); e.id = 'cnyDeco'; e.innerHTML = '<span class="ln" style="left:15%">🏮</span><span class="ln" style="left:24%;animation-delay:.5s;font-size:34px">🏮</span><span class="ln" style="right:24%;animation-delay:.8s;font-size:34px">🏮</span><span class="ln" style="right:15%;animation-delay:.3s">🏮</span>'; $('felt').appendChild(e); }
+  const d = document.documentElement.style, f = cny ? CNY_FELT : lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
   d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]); d.setProperty('--bkHi', b[6]);
   if ((LOOK.face || 'orig') !== FACE.set) faceSet(LOOK.face || 'orig');
@@ -2611,6 +2673,7 @@ function lookSettings() {
   return new Promise(done => {
     const draw = () => {
       $('card').innerHTML = `<div class="setp"><h2>外觀設定</h2>
+        <div class="srow2"><span class="lb">節慶主題</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">一般</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">🧧 新春</button></div><small class="snote">紅色桌布、燈籠、福字，胡牌放鞭炮，還能丟紅包</small></div>
         <div class="srow2" style="display:block"><span class="lb">桌布顏色</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
         <div class="srow2" style="display:block"><span class="lb">牌背顏色</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
         <div class="srow2" style="display:block"><span class="lb">牌面樣式</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
@@ -2620,18 +2683,19 @@ function lookSettings() {
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
-      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done]'); if (!b) return;
+      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme]'); if (!b) return;
+      if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme || undefined; try { if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.face) LOOK.face = b.dataset.face;
       if (b.dataset.done) { $('modal').className = ''; $('card').onclick = null; done(); return; }
-      if (b.dataset.felt) LOOK.felt = b.dataset.felt;
+      if (b.dataset.felt) { LOOK.felt = b.dataset.felt; LOOK.theme = undefined; }   // 自己選了桌布顏色就關掉新春主題
       if (b.dataset.back) LOOK.back = b.dataset.back;
       applyLook(); draw();
     };
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206024446';
+const BUILD_ID = '20261206034154';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3591,7 +3655,7 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper'].includes(m.kind)) return;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao'].includes(m.kind)) return;
     const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
     const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
     for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }

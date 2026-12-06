@@ -290,7 +290,7 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper'].includes(m.kind)) return;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao'].includes(m.kind)) return;
     const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
     const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
     for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }
