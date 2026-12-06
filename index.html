@@ -952,6 +952,48 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 /* 自己喊碰吃槓的大字放在「打出」鍵右邊，不蓋住按鈕和提示 */
 #toast.p0{left:calc(50% + 250px);bottom:150px}
 
+/* ===== 吃碰槓胡按鈕樣式（外觀設定可選，預設 A 加粗描邊）；.abpv 是外觀設定裡的小預覽 ===== */
+#stage .ab,#stage .abpv.v-a .ab{font-family:"Noto Sans TC",sans-serif!important;font-weight:900!important;color:#fff!important;paint-order:stroke fill;-webkit-text-stroke:7px rgba(0,0,0,.55)!important;text-shadow:0 3px 0 rgba(0,0,0,.45)!important;box-shadow:inset 0 -10px 16px rgba(0,0,0,.3),inset 0 8px 12px rgba(255,255,255,.35),0 0 0 4px #fff,0 8px 16px rgba(0,0,0,.55)!important}
+#stage .ab.win,#stage .abpv.v-a .ab.win{background:radial-gradient(circle at 50% 35%,#ff7a6a,#e0281c 60%,#9a0c06)!important}
+#stage .ab.pong,#stage .abpv.v-a .ab.pong{background:radial-gradient(circle at 50% 35%,#ffc15a,#f08a00 60%,#b55a00)!important}
+#stage .ab.chi,#stage .abpv.v-a .ab.chi{background:radial-gradient(circle at 50% 35%,#6cf0a8,#16b862 60%,#0a7a3e)!important}
+#stage .ab.gang,#stage .abpv.v-a .ab.gang{background:radial-gradient(circle at 50% 35%,#d3a0ff,#9040f0 60%,#5a16a8)!important}
+#stage .ab.ting,#stage .abpv.v-a .ab.ting{background:radial-gradient(circle at 50% 35%,#ff8fb4,#e8336e 60%,#9c0f44)!important}
+#stage .ab.pass,#stage .abpv.v-a .ab.pass{background:radial-gradient(circle at 50% 35%,#a9b8c8,#5f7388 60%,#36475a)!important}
+html.abs-b #stage .ab,#stage .abpv.v-b .ab{font-family:"Noto Sans TC",sans-serif!important;font-weight:900!important;paint-order:normal;-webkit-text-stroke:0!important;background:radial-gradient(circle at 50% 30%,#fff,#eef4fa 70%,#d5e2ee)!important;text-shadow:0 2px 0 rgba(255,255,255,.9)!important;box-shadow:0 0 0 6px var(--c),0 0 0 8px rgba(255,255,255,.9),0 8px 18px rgba(0,0,0,.5),inset 0 -6px 10px rgba(0,0,0,.08)!important;color:var(--c)!important}
+html.abs-b #stage .ab.win,#stage .abpv.v-b .ab.win{--c:#e3261b}
+html.abs-b #stage .ab.pong,#stage .abpv.v-b .ab.pong{--c:#f07800}
+html.abs-b #stage .ab.chi,#stage .abpv.v-b .ab.chi{--c:#10a85a}
+html.abs-b #stage .ab.gang,#stage .abpv.v-b .ab.gang{--c:#8a36e8}
+html.abs-b #stage .ab.ting,#stage .abpv.v-b .ab.ting{--c:#e2306c}
+html.abs-b #stage .ab.pass,#stage .abpv.v-b .ab.pass{--c:#5f7388}
+html.abs-c #stage .ab,#stage .abpv.v-c .ab{font-family:"Noto Sans TC",sans-serif!important;font-weight:900!important;paint-order:normal;-webkit-text-stroke:0!important;background:radial-gradient(circle at 50% 35%,#1c3a63,#0a1a33 70%)!important;color:#fff!important;text-shadow:0 0 6px var(--c),0 0 16px var(--c),0 0 28px var(--c)!important;box-shadow:0 0 0 4px var(--c),0 0 18px 2px var(--c),0 8px 18px rgba(0,0,0,.6),inset 0 0 18px rgba(255,255,255,.08)!important}
+html.abs-c #stage .ab.win,#stage .abpv.v-c .ab.win{--c:#ff4d5e}
+html.abs-c #stage .ab.pong,#stage .abpv.v-c .ab.pong{--c:#ffab2e}
+html.abs-c #stage .ab.chi,#stage .abpv.v-c .ab.chi{--c:#2ef08f}
+html.abs-c #stage .ab.gang,#stage .abpv.v-c .ab.gang{--c:#c27bff}
+html.abs-c #stage .ab.ting,#stage .abpv.v-c .ab.ting{--c:#ff5fa8}
+html.abs-c #stage .ab.pass,#stage .abpv.v-c .ab.pass{--c:#8fb0d0}
+html.abs-d #stage .ab,#stage .abpv.v-d .ab{font-family:"Noto Sans TC",sans-serif!important;font-weight:900!important;paint-order:normal;-webkit-text-stroke:0!important;color:#fff!important;text-shadow:0 2px 3px rgba(0,0,0,.35)!important;background:var(--c)!important;box-shadow:0 6px 0 var(--d),0 10px 18px rgba(0,0,0,.45),inset 0 3px 0 rgba(255,255,255,.35)!important}
+html.abs-d #stage .ab.win,#stage .abpv.v-d .ab.win{--c:#ff3b30;--d:#a8160e}
+html.abs-d #stage .ab.pong,#stage .abpv.v-d .ab.pong{--c:#ff9500;--d:#b35f00}
+html.abs-d #stage .ab.chi,#stage .abpv.v-d .ab.chi{--c:#21c46b;--d:#0d7a3f}
+html.abs-d #stage .ab.gang,#stage .abpv.v-d .ab.gang{--c:#9b51ff;--d:#5b22b0}
+html.abs-d #stage .ab.ting,#stage .abpv.v-d .ab.ting{--c:#ff2d78;--d:#a80f47}
+html.abs-d #stage .ab.pass,#stage .abpv.v-d .ab.pass{--c:#6b7f95;--d:#3c4b5c}
+html.abs-e #stage .ab,#stage .abpv.v-e .ab{font-family:"Noto Serif TC",serif!important;font-weight:900!important;color:#fff!important;paint-order:stroke fill;-webkit-text-stroke:6px rgba(40,10,0,.6)!important;text-shadow:0 3px 0 rgba(0,0,0,.5),0 0 12px rgba(255,240,180,.5)!important;box-shadow:0 0 0 4px #fff3b0,0 0 0 7px #d4a22a,0 0 0 9px #7a5208,0 10px 20px rgba(0,0,0,.6),inset 0 -14px 20px rgba(0,0,0,.35),inset 0 10px 16px rgba(255,255,255,.4)!important}
+html.abs-e #stage .ab.win,#stage .abpv.v-e .ab.win{background:radial-gradient(circle at 50% 35%,#ff8a7a,#d81e14 60%,#7a0804)!important}
+html.abs-e #stage .ab.pong,#stage .abpv.v-e .ab.pong{background:radial-gradient(circle at 50% 35%,#ffcf7a,#ea7f00 60%,#8a4300)!important}
+html.abs-e #stage .ab.chi,#stage .abpv.v-e .ab.chi{background:radial-gradient(circle at 50% 35%,#7cf0b0,#14a35a 60%,#065a2e)!important}
+html.abs-e #stage .ab.gang,#stage .abpv.v-e .ab.gang{background:radial-gradient(circle at 50% 35%,#dcb0ff,#8a3fe0 60%,#46108a)!important}
+html.abs-e #stage .ab.ting,#stage .abpv.v-e .ab.ting{background:radial-gradient(circle at 50% 35%,#ff9ac0,#d82a68 60%,#7a0832)!important}
+html.abs-e #stage .ab.pass,#stage .abpv.v-e .ab.pass{background:radial-gradient(circle at 50% 35%,#8fb8e8,#2a5fa8 60%,#0d2c5a)!important}
+#stage .ab.win,#stage .ab.pong,#stage .ab.gang,#stage .ab.chi{animation:abpulse2 .9s ease-in-out infinite alternate!important}@keyframes abpulse2{to{transform:scale(1.07)}}
+#stage #card .abpv .ab{width:60px!important;height:60px!important;font-size:30px!important;animation:none!important;pointer-events:none;-webkit-text-stroke-width:3px!important}#stage #card .abpv.v-b .ab,#stage #card .abpv.v-c .ab,#stage #card .abpv.v-d .ab{-webkit-text-stroke-width:0!important}
+.setp.look .abpv{display:inline-flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;cursor:pointer;font:700 14px/1 "Noto Sans TC",sans-serif;color:#1d3550;padding:4px 2px}
+.setp.look .abpv.on{color:#1b6fc0}#card .setp.look .abpv.on .ab{outline:3px solid #2f9de8;outline-offset:9px}
+.setp.look .abmore{border:0;border-radius:10px;background:#e3f0fb;color:#1b4a7a;box-shadow:inset 0 0 0 2px #b9dcf5;font:800 15px/1 "Noto Sans TC",sans-serif;padding:10px 12px;cursor:pointer;white-space:nowrap}
+.setp.look .abopts{display:flex;gap:14px;align-items:flex-end}
 </style>
 </head>
 <body>
@@ -2499,11 +2541,11 @@ function drawTable(rep) {
   let a = '';
   if (!rep) {
     if (turn) {
-      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
+      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang wide" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
       if (UI.sel >= 0 && list[UI.sel]) {
         const tg = tingOption(s0, list[UI.sel].k);
         if (tg) a += `<button class="ab ting ${tg}" data-ting="${tg}"><b>${{ tian: '天聽', di: '地聽', eye: '眼' }[tg]}</b><small>報聽並打出</small></button>`;
-        a += `<button class="ab go" data-discard="1">打出</button>`;
+        // 「打出」鍵 2026-12-06 使用者決定拿掉：選中的牌再點一次就打出
       }
       if (!w.allow) a = `<span class="amsg">吃碰後打一張</span>` + a;
     } else if (w && (w.kind === 'claim' || w.kind === 'rob')) {
@@ -3664,11 +3706,13 @@ const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') |
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
 function lookBack3() { return lookB()[4]; }
+const LOOK_BTN = [['a', '描邊'], ['b', '白底'], ['c', '霓虹'], ['d', '扁平'], ['e', '金框']];   // 吃碰槓胡按鈕樣式，使用者 2026-12-06 選 A 當預設
 const CNY_FELT = ['cny', '新春紅', '#c42a24', '#951512', '#560605'];
 function applyLook() {
   if (HEADLESS) return;
   const cny = LOOK.theme === 'cny';
   document.documentElement.classList.toggle('cny', cny);
+  for (const [k] of LOOK_BTN) document.documentElement.classList.toggle('abs-' + k, k !== 'a' && (LOOK.btn || 'a') === k);
   if (cny && !$('cnyDeco') && $('felt')) { const e = document.createElement('div'); e.id = 'cnyDeco'; e.innerHTML = '<span class="ln" style="left:15%">🏮</span><span class="ln" style="left:24%;animation-delay:.5s;font-size:34px">🏮</span><span class="ln" style="right:24%;animation-delay:.8s;font-size:34px">🏮</span><span class="ln" style="right:15%;animation-delay:.3s">🏮</span>'; $('felt').appendChild(e); }
   const d = document.documentElement.style, f = cny ? CNY_FELT : lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
@@ -3678,6 +3722,7 @@ function applyLook() {
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
 function lookSettings() {
+  let btnOpen = false;   // 按鈕樣式：平常只顯示目前這款，按「換樣式」才展開 5 款
   return new Promise(done => {
     const draw = () => {
       // 一個畫面放得下：標題列放「完成」，下面左右兩欄（左：桌布、牌背；右：牌面、新春、畫面）
@@ -3687,6 +3732,7 @@ function lookSettings() {
           <div class="lrow"><span class="lb">牌背</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
         </div><div>
           <div class="lrow"><span class="lb">牌面</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
+          <div class="lrow"><span class="lb">按鈕</span>${btnOpen ? `<div class="abopts">${LOOK_BTN.map(([k, n]) => `<button type="button" class="abpv v-${k} ${(LOOK.btn || 'a') === k ? 'on' : ''}" data-btn="${k}"><i class="ab win">胡</i>${n}</button>`).join('')}</div>` : `<span class="abpv v-${LOOK.btn || 'a'} on"><i class="ab win">胡</i>${(LOOK_BTN.find(x => x[0] === (LOOK.btn || 'a')) || LOOK_BTN[0])[1]}</span><button type="button" class="abmore" data-btnopen="1">換樣式 ›</button>`}</div>
           <div class="lrow"><span class="lb">🧧 新春</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small>紅桌布、燈籠、鞭炮、紅包</small></div>
           <div class="lrow"><span class="lb">畫面</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small>手機會燙選 2D</small></div>
         </div></div>
@@ -3694,7 +3740,9 @@ function lookSettings() {
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
-      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme]'); if (!b) return;
+      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme],[data-btn],[data-btnopen]'); if (!b) return;
+      if (b.dataset.btnopen) { btnOpen = true; draw(); return; }
+      if (b.dataset.btn) { LOOK.btn = b.dataset.btn; btnOpen = false; }
       if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme && LOOK.theme !== b.dataset.theme ? b.dataset.theme : undefined;   // 再按一次「開」也會關掉
         try { if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
@@ -3707,7 +3755,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206142217';
+const BUILD_ID = '20261206145902';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

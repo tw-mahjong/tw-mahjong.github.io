@@ -64,9 +64,7 @@ async def run(b, name, look, flat, checks, radios):
                 try:
                     await tgt.click(timeout=2000); await pg.wait_for_timeout(120)
                     if time.time()-last > 6: last=time.time(); k+=1; await pg.screenshot(path=f'/tmp/matrix_shots/{name}_t{k:02d}.png')
-                    go = pg.locator('button.ab.go[data-discard]')
-                    if await go.count(): await go.first.click(timeout=2000)
-                    else: await tgt.click(timeout=2000)
+                    await tgt.click(timeout=2000)   # 選中的牌再點一次＝打出（已沒有「打出」鍵）
                 except Exception: pass
         await pg.wait_for_timeout(250)
     hands = await pg.evaluate("__T.G().S.hands")

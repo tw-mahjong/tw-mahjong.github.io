@@ -1512,11 +1512,11 @@ function drawTable(rep) {
   let a = '';
   if (!rep) {
     if (turn) {
-      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
+      w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang wide" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
       if (UI.sel >= 0 && list[UI.sel]) {
         const tg = tingOption(s0, list[UI.sel].k);
         if (tg) a += `<button class="ab ting ${tg}" data-ting="${tg}"><b>${{ tian: '天聽', di: '地聽', eye: '眼' }[tg]}</b><small>報聽並打出</small></button>`;
-        a += `<button class="ab go" data-discard="1">打出</button>`;
+        // 「打出」鍵 2026-12-06 使用者決定拿掉：選中的牌再點一次就打出
       }
       if (!w.allow) a = `<span class="amsg">吃碰後打一張</span>` + a;
     } else if (w && (w.kind === 'claim' || w.kind === 'rob')) {
@@ -2677,11 +2677,13 @@ const LOOK = (() => { try { return JSON.parse(localStorage.getItem('mj2_look') |
 const lookF = () => LOOK_FELT.find(x => x[0] === LOOK.felt) || LOOK_FELT[0];
 const lookB = () => LOOK_BACK.find(x => x[0] === LOOK.back) || LOOK_BACK[0];
 function lookBack3() { return lookB()[4]; }
+const LOOK_BTN = [['a', '描邊'], ['b', '白底'], ['c', '霓虹'], ['d', '扁平'], ['e', '金框']];   // 吃碰槓胡按鈕樣式，使用者 2026-12-06 選 A 當預設
 const CNY_FELT = ['cny', '新春紅', '#c42a24', '#951512', '#560605'];
 function applyLook() {
   if (HEADLESS) return;
   const cny = LOOK.theme === 'cny';
   document.documentElement.classList.toggle('cny', cny);
+  for (const [k] of LOOK_BTN) document.documentElement.classList.toggle('abs-' + k, k !== 'a' && (LOOK.btn || 'a') === k);
   if (cny && !$('cnyDeco') && $('felt')) { const e = document.createElement('div'); e.id = 'cnyDeco'; e.innerHTML = '<span class="ln" style="left:15%">🏮</span><span class="ln" style="left:24%;animation-delay:.5s;font-size:34px">🏮</span><span class="ln" style="right:24%;animation-delay:.8s;font-size:34px">🏮</span><span class="ln" style="right:15%;animation-delay:.3s">🏮</span>'; $('felt').appendChild(e); }
   const d = document.documentElement.style, f = cny ? CNY_FELT : lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
@@ -2691,6 +2693,7 @@ function applyLook() {
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
 function lookSettings() {
+  let btnOpen = false;   // 按鈕樣式：平常只顯示目前這款，按「換樣式」才展開 5 款
   return new Promise(done => {
     const draw = () => {
       // 一個畫面放得下：標題列放「完成」，下面左右兩欄（左：桌布、牌背；右：牌面、新春、畫面）
@@ -2700,6 +2703,7 @@ function lookSettings() {
           <div class="lrow"><span class="lb">牌背</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
         </div><div>
           <div class="lrow"><span class="lb">牌面</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
+          <div class="lrow"><span class="lb">按鈕</span>${btnOpen ? `<div class="abopts">${LOOK_BTN.map(([k, n]) => `<button type="button" class="abpv v-${k} ${(LOOK.btn || 'a') === k ? 'on' : ''}" data-btn="${k}"><i class="ab win">胡</i>${n}</button>`).join('')}</div>` : `<span class="abpv v-${LOOK.btn || 'a'} on"><i class="ab win">胡</i>${(LOOK_BTN.find(x => x[0] === (LOOK.btn || 'a')) || LOOK_BTN[0])[1]}</span><button type="button" class="abmore" data-btnopen="1">換樣式 ›</button>`}</div>
           <div class="lrow"><span class="lb">🧧 新春</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small>紅桌布、燈籠、鞭炮、紅包</small></div>
           <div class="lrow"><span class="lb">畫面</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small>手機會燙選 2D</small></div>
         </div></div>
@@ -2707,7 +2711,9 @@ function lookSettings() {
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
-      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme]'); if (!b) return;
+      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme],[data-btn],[data-btnopen]'); if (!b) return;
+      if (b.dataset.btnopen) { btnOpen = true; draw(); return; }
+      if (b.dataset.btn) { LOOK.btn = b.dataset.btn; btnOpen = false; }
       if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme && LOOK.theme !== b.dataset.theme ? b.dataset.theme : undefined;   // 再按一次「開」也會關掉
         try { if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
@@ -2720,7 +2726,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206142217';
+const BUILD_ID = '20261206145902';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
