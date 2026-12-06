@@ -950,7 +950,7 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 /* 聽牌提示框出現時，剩牌往上移，不要疊在一起 */
 #stage:has(#hint:not(:empty)) #lefttiles{bottom:236px}
 /* 自己喊碰吃槓的大字放在「打出」鍵右邊，不蓋住按鈕和提示 */
-#toast.p0{left:calc(50% + 250px);bottom:150px}
+#toast.p0{left:50%;bottom:150px}
 
 /* ===== 吃碰槓胡按鈕樣式（外觀設定可選，預設 A 加粗描邊）；.abpv 是外觀設定裡的小預覽 ===== */
 #stage .ab,#stage .abpv.v-a .ab{font-family:"Noto Sans TC",sans-serif!important;font-weight:900!important;color:#fff!important;paint-order:stroke fill;-webkit-text-stroke:7px rgba(0,0,0,.55)!important;text-shadow:0 3px 0 rgba(0,0,0,.45)!important;box-shadow:inset 0 -10px 16px rgba(0,0,0,.3),inset 0 8px 12px rgba(255,255,255,.35),0 0 0 4px #fff,0 8px 16px rgba(0,0,0,.55)!important}
@@ -994,6 +994,8 @@ html.abs-e #stage .ab.pass,#stage .abpv.v-e .ab.pass{background:radial-gradient(
 .setp.look .abpv.on{color:#1b6fc0}#card .setp.look .abpv.on .ab{outline:3px solid #2f9de8;outline-offset:9px}
 .setp.look .abmore{border:0;border-radius:10px;background:#e3f0fb;color:#1b4a7a;box-shadow:inset 0 0 0 2px #b9dcf5;font:800 15px/1 "Noto Sans TC",sans-serif;padding:10px 12px;cursor:pointer;white-space:nowrap}
 .setp.look .abopts{display:flex;gap:14px;align-items:flex-end}
+/* 吃碰槓胡按鈕靠右（手機橫拿右手按），留出右邊聊天鍵的位置 */
+#actions{left:auto!important;right:112px!important;transform:none!important;justify-content:flex-end!important;max-width:calc(100% - 290px)!important}
 </style>
 </head>
 <body>
@@ -3755,7 +3757,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206145902';
+const BUILD_ID = '20261206150942';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
