@@ -845,7 +845,12 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
 #stage #av1 .zhuang,#stage #av2 .zhuang{left:auto!important;right:-10px!important}
 #stage #av0{left:12px!important;right:auto!important;top:auto!important;bottom:150px!important}
 #stage #av1{right:12px!important;left:auto!important;top:auto!important;bottom:150px!important}
-#stage #av2{right:12px!important;left:auto!important;top:130px!important;bottom:auto!important}
+#stage #av2{left:calc(50% + 254px)!important;right:auto!important;top:12px!important;bottom:auto!important}   /* 對家：牌桌上方偏右，在上方牌牆和右邊牌牆之間 */
+/* 聊天按鈕：右邊中間，手機橫拿時右手大拇指按得到 */
+#bChat{position:absolute;right:14px;top:calc(50% - 96px);z-index:40;width:76px!important;height:76px!important}
+#bChat svg{width:40px;height:40px}
+#chatBox{right:104px!important;top:50%!important;transform:translateY(-50%)}
+#chatBox.on{animation:none}
 #stage #av3{left:12px!important;right:auto!important;top:130px!important;bottom:auto!important}
 #stage.compact .av .avb{width:66px!important;height:66px!important}
 #stage.compact .av .scb{width:66px!important}
@@ -868,9 +873,9 @@ html.cny #propPick .pp-row{grid-template-columns:repeat(4,72px)}
     <button class="sb" id="bAuto" type="button"><svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="16" rx="5" fill="currentColor"/><circle cx="12.5" cy="17" r="2.5" fill="#3f220e"/><circle cx="19.5" cy="17" r="2.5" fill="#3f220e"/><rect x="14.5" y="3" width="3" height="6" fill="currentColor"/></svg><b>托管</b></button>
     <button class="sb" id="bSpeed" type="button"><svg viewBox="0 0 32 32"><path d="M4 7l12 9-12 9zM16 7l12 9-12 9z" fill="currentColor"/></svg><b>倍速</b></button>
     <button class="sb" id="bFull" type="button" hidden><svg viewBox="0 0 32 32"><path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg><b>全螢幕</b></button>
-    <button class="sb" id="bChat" type="button"><svg viewBox="0 0 32 32"><path d="M5 7.5C5 6 6.2 5 7.6 5h16.8C25.8 5 27 6 27 7.5v11c0 1.5-1.2 2.5-2.6 2.5H14l-6 5v-5H7.6C6.2 21 5 20 5 18.5z" fill="currentColor"/><circle cx="11" cy="13" r="1.8" fill="#3f220e"/><circle cx="16" cy="13" r="1.8" fill="#3f220e"/><circle cx="21" cy="13" r="1.8" fill="#3f220e"/></svg><b>聊天</b></button>
     <button class="sb" id="bMenu" type="button"><svg viewBox="0 0 32 32"><circle cx="7" cy="16" r="3.2" fill="currentColor"/><circle cx="16" cy="16" r="3.2" fill="currentColor"/><circle cx="25" cy="16" r="3.2" fill="currentColor"/></svg><b>選單</b></button>
   </div>
+    <button class="sb" id="bChat" aria-label="聊天" type="button"><svg viewBox="0 0 32 32"><path d="M5 7.5C5 6 6.2 5 7.6 5h16.8C25.8 5 27 6 27 7.5v11c0 1.5-1.2 2.5-2.6 2.5H14l-6 5v-5H7.6C6.2 21 5 20 5 18.5z" fill="currentColor"/><circle cx="11" cy="13" r="1.8" fill="#3f220e"/><circle cx="16" cy="13" r="1.8" fill="#3f220e"/><circle cx="21" cy="13" r="1.8" fill="#3f220e"/></svg><b>聊天</b></button>
   <div class="av" id="av0"></div><div class="av" id="av1"></div><div class="av" id="av2"></div><div class="av" id="av3"></div>
   <div id="hint"></div>
   <div id="actions"></div>
@@ -3579,7 +3584,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206034154';
+const BUILD_ID = '20261206044300';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
