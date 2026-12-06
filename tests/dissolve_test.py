@@ -38,17 +38,10 @@ async def main():
             await C.locator('[data-act=home]').first.dispatch_event('click'); await C.wait_for_timeout(1500)
             st = state(code)
             rec(st and sum(1 for x in st['seats'] if x) == 2 and await B.locator('.wcode b').count() == 1, '一般玩家離開：只讓出座位，房間還在', str(st and st['seats']))
-            # 房主離開：先問要不要解散，按取消不會解散
-            await A.locator('[data-act=home]').first.dispatch_event('click'); await A.wait_for_timeout(500)
-            txt = await A.locator('#card').inner_text()
-            rec('解散房間' in txt, '房主按離開房間：先問要不要解散', txt[:60])
-            await A.locator('#card [data-m="0"]').dispatch_event('click'); await A.wait_for_timeout(800)
-            rec(state(code) is not None and await A.locator('.wcode b').count() == 1, '按取消：房間照常、房主還在等待室')
-            # 房主確定解散
-            await A.locator('[data-act=home]').first.dispatch_event('click'); await A.wait_for_timeout(500)
-            await A.locator('#card [data-m="1"]').dispatch_event('click'); await A.wait_for_timeout(2000)
+            # 房主離開：不用確認，直接解散
+            await A.locator('[data-act=home]').first.dispatch_event('click'); await A.wait_for_timeout(2000)
             btxt = await B.inner_text('body')
-            rec('解散' in btxt and await B.locator('[data-act=join]').count() > 0, '房主解散：其他人回到大廳，看到「房主已經解散房間」', btxt[:80])
+            rec('房間已解散' in btxt and await B.locator('[data-act=join]').count() > 0, '房主一按離開就解散：其他人回到大廳，看到「房間已解散」', btxt[:80])
             rec(await A.locator('[data-act=create]').count() > 0, '房主自己回到大廳')
             # 房號再也進不去
             await C.fill('#code', code); await C.locator('[data-act=join]').dispatch_event('click'); await C.wait_for_timeout(2000)

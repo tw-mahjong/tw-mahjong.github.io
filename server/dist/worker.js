@@ -1044,7 +1044,7 @@ async function enterSrvRoom(code, asHost) {
   troom.onClosed = async by => {
     const r = troom; if (troom !== r) return;
     lsSet(ROOM_KEY, null); UI.server = false; try { await r.leave(); } catch (e) { } troom = null; UI.adv = '';
-    showHome(`房主 ${by} 已經解散房間 ${code}。`);
+    showHome('房間已解散');
   };
   troom.onIdle = async p => {
     const r = troom;
@@ -2703,7 +2703,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206052421';
+const BUILD_ID = '20261206053204';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2770,7 +2770,6 @@ function boot() {
     if (act === 'home') {
       if (MODE === 'host' || MODE === 'client') {
         const own = isRoomOwner();
-        if (own && G.phase !== 'over') { const j = await showModal(`<h2>解散房間？</h2><p class="sub">你是房主，離開房間會把整個房間解散，其他人會回到大廳。</p>`, ['取消', '解散房間']); if (j !== 1) return; }
         await leaveRoom(own);
       }
       return showHome();
@@ -2851,7 +2850,7 @@ function boot() {
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
     if (i === 4) { await lookSettings(); return; }
-    if (i === 3) { if (online) { const own = isRoomOwner(); const j = await showModal(own ? `<h2>解散房間？</h2><p class="sub">你是房主，離開房間會把整個房間解散，牌局到這裡結束，其他人會回到大廳。</p>` : `<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', own ? '解散房間' : '離開']); if (j !== 1) return; if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(own); } showHome(); }
+    if (i === 3) { if (online) { const own = isRoomOwner(); if (!own) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; } if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(own); } showHome(); }
   };
   addEventListener('keydown', e => {
     const w = G && G.players && !UI.replay && myWait(); if (!w || w.kind !== 'turn' || $('modal').className === 'open') return;
