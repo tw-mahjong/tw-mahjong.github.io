@@ -2693,14 +2693,17 @@ function applyLook() {
 function lookSettings() {
   return new Promise(done => {
     const draw = () => {
-      $('card').innerHTML = `<div class="setp"><h2>外觀設定</h2>
-        <div class="srow2"><span class="lb">🧧 新春主題</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small class="snote">紅色桌布、燈籠、福字，胡牌放鞭炮，還能丟紅包</small></div>
-        <div class="srow2" style="display:block"><span class="lb">桌布顏色</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
-        <div class="srow2" style="display:block"><span class="lb">牌背顏色</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
-        <div class="srow2" style="display:block"><span class="lb">牌面樣式</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
-        <div class="srow2"><span class="lb">畫面模式</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small class="snote">手機會燙、比較耗電或比較舊的手機，選 2D 省電。</small></div>
-        <p class="note">只會改這支手機的畫面，其他人看到的不受影響。新牌面取自 KDE 開源麻將牌組（GPL 授權）。</p>
-        <div class="btns"><button type="button" data-done="1">完成</button></div></div>`;
+      // 一個畫面放得下：標題列放「完成」，下面左右兩欄（左：桌布、牌背；右：牌面、新春、畫面）
+      $('card').innerHTML = `<div class="setp look"><div class="lhead"><h2>外觀設定</h2><button type="button" class="ldone" data-done="1">完成</button></div>
+        <div class="lgrid"><div>
+          <div class="lrow"><span class="lb">桌布</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${LOOK.theme !== 'cny' && lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
+          <div class="lrow"><span class="lb">牌背</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
+        </div><div>
+          <div class="lrow"><span class="lb">牌面</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
+          <div class="lrow"><span class="lb">🧧 新春</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small>紅桌布、燈籠、鞭炮、紅包</small></div>
+          <div class="lrow"><span class="lb">畫面</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small>手機會燙選 2D</small></div>
+        </div></div>
+        <p class="note">只改這支手機的畫面。新牌面取自 KDE 開源麻將牌組（GPL）。</p></div>`;
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
@@ -2717,7 +2720,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206124638';
+const BUILD_ID = '20261206125711';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
