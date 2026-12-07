@@ -226,7 +226,7 @@ function newMatch(cfg, seats) {
     phase: 'deal', mid: Math.random().toString(36).slice(2, 8), wid: G && G.wid || 0, fxn: G && G.fxn || 0, fx: null, wait: null, result: null, players: emptyPlayers(), wall: [], cur: 0, last: null,
     noClaim: true, lastDraw: [null, null, null, null], drawn: null, ctx: {}, allow: true, fi: 0 };
   // 定莊：東座（第一個座位）擲三顆骰子，從東座起逆時針數到的位子坐莊
-  const dz = [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6)), sum = dz[0] + dz[1] + dz[2];
+  const dz = [1, 2, 3].map(() => 1 + rnd(6)), sum = dz[0] + dz[1] + dz[2];
   G.S.dealer = (sum - 1) % 4; G.dz = { dice: dz, sum };
 }
 function startHand() {
@@ -234,8 +234,16 @@ function startHand() {
   for (let k = 0; k < 34; k++) for (let j = 0; j < 4; j++) wall.push(k);
   if (!southOn()) for (let f = 34; f < 42; f++) wall.push(f);   // 南部玩法不打花牌（136 張）
   shuffle(wall);
-  Object.assign(G, { peiHua: null, dice: G.S.hands === 0 && G.dz ? G.dz.dice : [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6)), forbid: null, wall, players: emptyPlayers(), cur: G.S.dealer, last: null, noClaim: true, lastDraw: [null, null, null, null], drawn: null, result: null, ctx: {}, allow: true, fi: 0, wait: null });
-  for (let r = 0; r < 16; r++) for (let i = 0; i < 4; i++) G.players[(G.S.dealer + i) % 4].hand.push(G.wall.shift());
+  // 擬真砌牌開門（2026-12-07）：洗好的牌照座位砌成四面牌牆（每墩上下兩張），莊家擲三顆骰子，
+  // 從莊家數起（莊家＝1，逆時針）數到哪一家，就從他的牌牆數幾墩開門；開門處往後是牌頭（一般摸牌），開門處往前是牌尾（補花、補槓）。
+  // 洗牌本來就完全隨機，這一步只讓順序跟實體牌桌一樣，不影響機率。
+  const dice = G.S.hands === 0 && G.dz ? G.dz.dice : [1, 2, 3].map(() => 1 + rnd(6)), dsum = dice[0] + dice[1] + dice[2];
+  const per = wall.length / 2 / 4, wseat = (G.S.dealer + dsum - 1) % 4, start = (wseat * per + Math.min(dsum, per)) % (wall.length / 2);
+  const ring = wall.slice(start * 2).concat(wall.slice(0, start * 2));
+  wall.length = 0; wall.push(...ring);
+  Object.assign(G, { peiHua: null, brk: { s: wseat, n: Math.min(dsum, per) }, dice, forbid: null, wall, players: emptyPlayers(), cur: G.S.dealer, last: null, noClaim: true, lastDraw: [null, null, null, null], drawn: null, result: null, ctx: {}, allow: true, fi: 0, wait: null });
+  // 抓牌跟實體一樣：從莊家開始一家一次抓四張（兩墩），輪四圈每人 16 張，最後莊家跳牌多拿一張
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) G.players[(G.S.dealer + i) % 4].hand.push(G.wall.shift());
   const t = G.wall.shift(); G.players[G.S.dealer].hand.push(t); G.lastDraw[G.S.dealer] = t; G.drawn = { p: G.S.dealer, t };
   G.players.forEach(pl => sortH(pl.hand));
   G.phase = 'flower';
@@ -1400,7 +1408,8 @@ function diceRoll() {
   diceTimers.forEach(clearTimeout); diceTimers = [];
   const vals = G.dice.slice(0, 3), sum = vals.reduce((a, b) => a + b, 0);
   const first = G.S.hands === 0 && G.dz;
-  const label = first ? `${sum} 點　${esc(nameOf(G.S.dealer))} 坐莊` : `${sum} 點`;
+  const brk = G.brk ? `<small>${G.brk.s === mySeat() ? '從你' : '從' + esc(nameOf(G.brk.s))}的牌牆第 ${G.brk.n} 墩開門</small>` : '';
+  const label = first ? `${sum} 點　${esc(nameOf(G.S.dealer))} 坐莊${brk}` : `${sum} 點${brk}`;
   const from = [[-170, -90, 540], [10, -150, -620], [180, -70, 700]];
   box.innerHTML = `<div class="dtray">${vals.map((v, i) => `<div class="dd" style="--fx:${from[i][0]}px;--fy:${from[i][1]}px;--fr:${from[i][2]}deg;animation-delay:${i * 40}ms"><span>${diceSVG(1 + Math.floor(Math.random() * 6))}</span></div>`).join('')}</div><div class="dlabel">${first ? '<small>擲骰定莊</small>' : ''}${label}</div>`;
   box.className = 'on';
@@ -2734,7 +2743,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207031701';
+const BUILD_ID = '20261207035041';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
