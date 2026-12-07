@@ -1839,7 +1839,7 @@ function srvRoom(code, createCfg) {
         } catch (x) { sendRaw({ t: 'full' }); }
       }
       else if (m.t === 'sp') {   // 伺服器量延遲：馬上回答，附上網路種類、在不在前景、切到背景／重連的次數（找卡頓原因用）
-        const c = navigator.connection; sendRaw({ t: 'spr', i: m.i, net: c && c.effectiveType || '', vis: document.visibilityState === 'visible' ? 1 : 0, bg: NETSTAT.bg, rd: NETSTAT.rd });
+        const c = navigator.connection; sendRaw({ t: 'spr', i: m.i, net: c && c.effectiveType || '', vis: document.visibilityState === 'visible' ? 1 : 0, bg: NETSTAT.bg, rd: NETSTAT.rd, vc: SND.gender || 'f', vs: NETSTAT.vs || {} });
       }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
@@ -3046,6 +3046,8 @@ function tones(fs, dur = .12, type = 'triangle', vol = .22, gap = .1) {
 const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
 function sfxFx(text, seat = -1) {
   const gv = voiceOf(seat);
+  // 聲音診斷：記下每一家實際用哪個聲音喊（~＝預錄還沒下載好、改用手機語音），隨連線報告送回去（使用者回報換聲音沒成功，2026-12-07）
+  try { if (seat >= 0 && SAY[text]) { const ns = window.NETSTAT; if (ns) { const vs = ns.vs || (ns.vs = {}), m = vs[seat] || (vs[seat] = {}), id = vpId(gv), k = (id || gv) + (id && !VPS.buf[id] ? '~' : ''); m[k] = (m[k] || 0) + 1; } } } catch (e) { }
   const lm = /^連(\d+)拉\1$/.exec(text);
   if (lm) { const n = +lm[1], cn = n <= 10 ? '零一二三四五六七八九十'[n] : String(n); tones([784, 988], .14, 'triangle', .16, .12); say(`連${cn}拉${cn}`, gv); return; }
   if (!SAY[text]) return;
@@ -3769,7 +3771,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207011351';
+const BUILD_ID = '20261207031701';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

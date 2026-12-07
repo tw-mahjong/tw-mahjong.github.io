@@ -47,11 +47,17 @@ async def main():
             await A.locator('[data-act=create]').dispatch_event('click'); await A.wait_for_timeout(300)
             await A.locator('[data-act=confirm]').dispatch_event('click'); await A.wait_for_timeout(1500)
             code = (await A.locator('.wcode b').inner_text()).strip()
+            PGS = [A]
             for uid, nick, slow in [('ub', '小華', True), ('uc', '阿美', False), ('ud', '大雄', False)]:
-                pg = await player(uid, nick, slow); await pg.fill('#code', code); await pg.locator('[data-act=join]').dispatch_event('click')
+                pg = await player(uid, nick, slow); PGS.append(pg); await pg.fill('#code', code); await pg.locator('[data-act=join]').dispatch_event('click')
             await A.wait_for_timeout(2000)
             await A.evaluate("__T.troom().presence({cmd:{n:12,op:'start',s:0}})")
             await A.wait_for_timeout(23000)   # 約 4 輪量測
+            # 聲音診斷：阿明選柏文；小華的手機聽阿明卻是欣然（模擬換聲音沒傳到）
+            sa = await A.evaluate("__T.seat()")
+            await A.evaluate("s=>__T.ev(s)", "SND.gender='m2'")
+            for pg in PGS: await pg.evaluate("([s,v])=>{window.NETSTAT.vs={[s]:{[v]:3}}}", [sa, 'f' if pg is PGS[1] else 'm2'])
+            await A.wait_for_timeout(6000)   # 等下一次量測把聲音資料帶回伺服器
             await A.evaluate("window.__WS.send(JSON.stringify({t:'nlrep'}))")
             await A.wait_for_timeout(2500)
             st, body = http('/netlog', {'test': 'harness-test-key', 'uid': 'ua', 'name': '阿明'})
@@ -68,6 +74,8 @@ async def main():
             push = [x for x in lg if x['path'] == '/v2/bot/message/push' and '連線報告' in json.dumps(x['body'], ensure_ascii=False)]
             push = [x for x in push if x['body']['to'] == 'ua']
             rec(len(push) == 1 and push[0]['body']['to'] == 'ua', '用 LINE 推一則報告給房主', str(push[:1])[:200])
+            vo = r0.get('voice') or []
+            rec(any('阿明 選 柏文' in v and '小華聽到欣然' in v for v in vo) and any('喊牌聲音對不上' in w for w in r0.get('why', [])), '聲音診斷：選的聲音和別人手機實際喊的對不上會寫進報告', str(vo))
             st2, _ = http('/netlog', {'test': 'harness-test-key', 'uid': 'ub', 'name': '小華'})
             rec(st2 == 403, '不是房主看不到報告', str(st2))
             # ---- 錯誤自動回報 ----

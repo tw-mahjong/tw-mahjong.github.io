@@ -802,7 +802,7 @@ function srvRoom(code, createCfg) {
         } catch (x) { sendRaw({ t: 'full' }); }
       }
       else if (m.t === 'sp') {   // 伺服器量延遲：馬上回答，附上網路種類、在不在前景、切到背景／重連的次數（找卡頓原因用）
-        const c = navigator.connection; sendRaw({ t: 'spr', i: m.i, net: c && c.effectiveType || '', vis: document.visibilityState === 'visible' ? 1 : 0, bg: NETSTAT.bg, rd: NETSTAT.rd });
+        const c = navigator.connection; sendRaw({ t: 'spr', i: m.i, net: c && c.effectiveType || '', vis: document.visibilityState === 'visible' ? 1 : 0, bg: NETSTAT.bg, rd: NETSTAT.rd, vc: SND.gender || 'f', vs: NETSTAT.vs || {} });
       }
       else if (m.t === 'prop') { try { propRecv(m); } catch (x) { } }
       else if (m.t === 'chat') { try { chatRecv(m); } catch (x) { } }
@@ -2009,6 +2009,8 @@ function tones(fs, dur = .12, type = 'triangle', vol = .22, gap = .1) {
 const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
 function sfxFx(text, seat = -1) {
   const gv = voiceOf(seat);
+  // 聲音診斷：記下每一家實際用哪個聲音喊（~＝預錄還沒下載好、改用手機語音），隨連線報告送回去（使用者回報換聲音沒成功，2026-12-07）
+  try { if (seat >= 0 && SAY[text]) { const ns = window.NETSTAT; if (ns) { const vs = ns.vs || (ns.vs = {}), m = vs[seat] || (vs[seat] = {}), id = vpId(gv), k = (id || gv) + (id && !VPS.buf[id] ? '~' : ''); m[k] = (m[k] || 0) + 1; } } } catch (e) { }
   const lm = /^連(\d+)拉\1$/.exec(text);
   if (lm) { const n = +lm[1], cn = n <= 10 ? '零一二三四五六七八九十'[n] : String(n); tones([784, 988], .14, 'triangle', .16, .12); say(`連${cn}拉${cn}`, gv); return; }
   if (!SAY[text]) return;
@@ -2732,7 +2734,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207011351';
+const BUILD_ID = '20261207031701';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3923,6 +3925,9 @@ export class Room {
     const p = this.nlPer(s);
     const net = typeof m.net === 'string' && /^[a-z0-9-]{1,12}$/.test(m.net) ? m.net : '?'; p.net[net] = (p.net[net] || 0) + 1;
     for (const k of ['bg', 'rd']) { const v = +m[k]; if (v >= 0 && v < 1e5) { const b = 'b' + k; if (s[b] === undefined) s[b] = v; if (v > s[b]) { p[k] += v - s[b]; s[b] = v; } } }
+    // 聲音診斷：這個人選的聲音、他手機上每一家實際用哪個聲音喊
+    if (typeof m.vc === 'string' && /^(f|f2|m1|m2|m3|m4|d1|d2|dev)$/.test(m.vc)) p.vc = m.vc;
+    if (m.vs && typeof m.vs === 'object') { const vs = {}; for (const st of ['0', '1', '2', '3']) { const o = m.vs[st]; if (!o || typeof o !== 'object') continue; const q = {}; let n = 0; for (const k in o) { if (n++ > 12) break; const c = +o[k]; if (/^[a-z0-9]{1,4}~?$/.test(k) && c > 0 && c < 1e5) q[k] = c; } vs[st] = q; } p.vs = vs; }
     if (m.vis === 0) { p.hid++; return; }   // 手機在背景：瀏覽器會放慢，不算網路慢
     if (p.arr.length < 3000) p.arr.push(rtt);
     if (rtt > 600) { p.slow++; if (this.nlRound && this.nlRound.i === r) this.nlRound.slow.add(s.key); }
@@ -3952,14 +3957,28 @@ export class Room {
       if (S.tog >= 2 && bad <= S.tog * 2) guess = '和其他人同時變慢，應該不是他的網路';
       why.push(`${p.n}：${bits.join('、')}，平常延遲 ${p.med} 毫秒${netName[p.net] ? '（' + netName[p.net] + '）' : ''} → ${guess}`);
     }
-    const rec = { t: Date.now(), code: this.code, min: Math.round((Date.now() - nl.t0) / 60000), per, srv: S, why };
+    // 聲音診斷：每個人選的聲音 vs 同桌（含自己）手機實際喊出來的聲音，對不上就寫進報告
+    const VN = { f: '欣然', f2: '小晴', m1: '安辰', m2: '柏文', m3: '志明', m4: '家豪', d1: '怡君', d2: '怡君', dev: '怡君' };
+    const voice = [];
+    try {
+      const seats = (this.c && this.c.G && this.c.G.seats) || [];
+      seats.forEach((st, i) => {
+        if (!st || !st.key) return; const me = nl.per[st.key]; if (!me || !me.vc) return;
+        const want = me.vc === 'dev' || me.vc === 'd2' ? 'd1' : me.vc, bad = [];
+        for (const k in nl.per) { const hp = nl.per[k], h = hp.vs && hp.vs[String(i)]; if (!h) continue;
+          for (const v in h) { const base = v.replace('~', ''); if (base !== want || v.endsWith('~')) bad.push(`${hp.n}${k === st.key ? '(自己)' : ''}聽到${VN[base] || base}${v.endsWith('~') ? '（還沒下載好，用手機語音）' : ''}×${h[v]}`); } }
+        voice.push(`${me.n} 選 ${VN[me.vc] || me.vc}` + (bad.length ? `，但 ${bad.join('、')}` : '，大家聽到的都對'));
+        if (bad.length) why.push(`喊牌聲音對不上：${me.n} 選 ${VN[me.vc] || me.vc}，但 ${bad.join('、')}`);
+      });
+    } catch (e) { }
+    const rec = { t: Date.now(), code: this.code, min: Math.round((Date.now() - nl.t0) / 60000), per, srv: S, why, voice };
     const env = this.env;
     (async () => {
       S.colo = await this.nlColo(); rec.srv = S;
       try { await env.ROOM.get(env.ROOM.idFromName('netlog')).fetch('https://do/netlog', { method: 'POST', body: JSON.stringify(rec) }); } catch (e) { }
       if (!why.length || !botOn(env)) return;
       const ppl = per.map(p => `${p.n} ${p.med}ms`).join('、');
-      const text = clip(`麻將連線報告（房號 ${this.code}，打了 ${rec.min} 分鐘）\n有卡頓：\n・${why.join('\n・')}\n\n平常延遲：${ppl}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`, 1900);
+      const text = clip(`麻將連線報告（房號 ${this.code}，打了 ${rec.min} 分鐘）\n有狀況：\n・${why.join('\n・')}\n\n平常延遲：${ppl}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`, 1900);
       try { await memCall(env, { op: 'notify', text }); } catch (e) { }
     })();
     return rec;
