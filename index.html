@@ -1002,6 +1002,12 @@ html.abs-e #stage .ab.pass,#stage .abpv.v-e .ab.pass{background:radial-gradient(
 #wmark{top:calc(50% - 172px)!important;font-size:74px!important}
 /* 一般胡牌：只有一段，大字停約 2.3 秒再淡出 */
 #winShow.on:not(.merge) .ws-box{animation:wsboxm 3.2s ease-out forwards}#winShow.on:not(.merge) .ws-bg{animation:wsbgm 3.2s ease-out forwards}#winShow.on:not(.merge) .ws-rays{animation:wsrays 6s linear forwards,wsfadem 3.2s ease-out forwards}
+/* 等待秒數＋催一下 */
+#waitTags{position:absolute;inset:0;pointer-events:none;z-index:60}
+#waitTags .wtag{position:absolute;transform:translate(-50%,0);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
+#waitTags .wtag span{background:rgba(10,30,58,.92);color:#ffd86a;font:900 18px/1 "Noto Sans TC",sans-serif;padding:6px 10px;border-radius:10px;box-shadow:0 0 0 2px #7fd3ff;white-space:nowrap}
+#waitTags .wtag button{border:0;border-radius:12px;padding:8px 14px;font:900 18px/1 "Noto Sans TC",sans-serif;color:#fff;background:linear-gradient(#ffb36b,#f07800);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 3px 0 #b35f00;cursor:pointer;white-space:nowrap}
+#waitTags .wtag button:disabled{background:#8fa3b8;box-shadow:none}
 </style>
 </head>
 <body>
@@ -3456,7 +3462,41 @@ function propPick(r) {
   };
   clearTimeout(propPick.t); propPick.t = setTimeout(() => { box.className = ''; }, 4000);
 }
-function propRecv(m) { if (!G || !G.players) return; if ([m.from, m.to].every(x => x >= 0 && x < 4) && PROPS.some(p => p[0] === m.kind)) propFly(m.from, m.to, m.kind); }
+// ===== 等待秒數＋催一下（2026-12-07，有人睡著牌局停住）：輪到某人超過 20 秒沒動作，他頭像旁跳秒數，別人可以按「催」，他的手機會響、會震 =====
+const WAIT_SHOW = 20;
+function waitWho() {
+  if (!G || !G.wait || !(MODE === 'host' || MODE === 'client') || G.phase === 'over' || UI.replay) return [];
+  const w = G.wait; if (!['turn', 'claim', 'rob', 'ting'].includes(w.kind)) return [];
+  return w.seats.filter(x => !w.ans[x] && G.seats[x] && G.seats[x].type === 'human' && x !== mySeat());
+}
+function waitTick() {
+  let box = $('waitTags'); const st = $('stage'); if (!st) return;
+  if (!box) { box = document.createElement('div'); box.id = 'waitTags'; st.appendChild(box); }
+  const w = G && G.wait, who = waitWho();
+  if (!w || !who.length) { if (box.innerHTML) box.innerHTML = ''; UI.wsince = null; return; }
+  if (!UI.wsince || UI.wsince.id !== w.id) UI.wsince = { id: w.id, t: Date.now() };
+  const sec = Math.floor((Date.now() - UI.wsince.t) / 1000);
+  if (sec < WAIT_SHOW) { if (box.innerHTML) box.innerHTML = ''; return; }
+  const off = new Set(offSeats(w));
+  box.innerHTML = who.map(x => {
+    const a = avEl(x); if (!a) return ''; const [cx, cy] = stageXY(a);
+    return `<div class="wtag" style="left:${cx}px;top:${cy + 70}px"><span>⏳ ${sec} 秒</span>${off.has(x) ? '' : Date.now() - (UI.nudgeAt || 0) < 8000 ? '<button type="button" disabled>已催</button>' : `<button type="button" data-nudge="${x}">催一下</button>`}</div>`;
+  }).join('');
+}
+if (!HEADLESS) setInterval(() => { try { waitTick(); } catch (e) { } }, 1000);
+if (!HEADLESS) document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-nudge]'); if (!b || !troom || !troom.sendProp) return;
+  const to = +b.dataset.nudge, t = Date.now(); if (t - (UI.nudgeAt || 0) < 8000) { toastShow(-1, '剛催過了', '等幾秒再催'); return; }
+  UI.nudgeAt = t; troom.sendProp(to, 'nudge'); b.textContent = '已催'; b.disabled = true;
+});
+function nudgeRecv(m) {
+  if (m.to === mySeat()) {
+    toastShow(-1, '輪到你囉！', `${nameOf(m.from)} 在催你`);
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { }
+    sfx('clink') || tones([1318, 1760, 1318, 1760], .1, 'triangle', .2, .05);
+  } else toastShow(-1, '催一下', `${nameOf(m.from)} 催了 ${nameOf(m.to)}`);
+}
+function propRecv(m) { if (!G || !G.players) return; if (m.kind === 'nudge') return nudgeRecv(m); if ([m.from, m.to].every(x => x >= 0 && x < 4) && PROPS.some(p => p[0] === m.kind)) propFly(m.from, m.to, m.kind); }
 function propFly(from, to, kind) {
   const a = avEl(from), b = avEl(to), st = $('stage'); if (!a || !b || !st) return;
   const P = PROPS.find(p => p[0] === kind); if (!P) return;
@@ -3784,7 +3824,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207035534';
+const BUILD_ID = '20261207064704';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

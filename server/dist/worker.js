@@ -2419,7 +2419,41 @@ function propPick(r) {
   };
   clearTimeout(propPick.t); propPick.t = setTimeout(() => { box.className = ''; }, 4000);
 }
-function propRecv(m) { if (!G || !G.players) return; if ([m.from, m.to].every(x => x >= 0 && x < 4) && PROPS.some(p => p[0] === m.kind)) propFly(m.from, m.to, m.kind); }
+// ===== 等待秒數＋催一下（2026-12-07，有人睡著牌局停住）：輪到某人超過 20 秒沒動作，他頭像旁跳秒數，別人可以按「催」，他的手機會響、會震 =====
+const WAIT_SHOW = 20;
+function waitWho() {
+  if (!G || !G.wait || !(MODE === 'host' || MODE === 'client') || G.phase === 'over' || UI.replay) return [];
+  const w = G.wait; if (!['turn', 'claim', 'rob', 'ting'].includes(w.kind)) return [];
+  return w.seats.filter(x => !w.ans[x] && G.seats[x] && G.seats[x].type === 'human' && x !== mySeat());
+}
+function waitTick() {
+  let box = $('waitTags'); const st = $('stage'); if (!st) return;
+  if (!box) { box = document.createElement('div'); box.id = 'waitTags'; st.appendChild(box); }
+  const w = G && G.wait, who = waitWho();
+  if (!w || !who.length) { if (box.innerHTML) box.innerHTML = ''; UI.wsince = null; return; }
+  if (!UI.wsince || UI.wsince.id !== w.id) UI.wsince = { id: w.id, t: Date.now() };
+  const sec = Math.floor((Date.now() - UI.wsince.t) / 1000);
+  if (sec < WAIT_SHOW) { if (box.innerHTML) box.innerHTML = ''; return; }
+  const off = new Set(offSeats(w));
+  box.innerHTML = who.map(x => {
+    const a = avEl(x); if (!a) return ''; const [cx, cy] = stageXY(a);
+    return `<div class="wtag" style="left:${cx}px;top:${cy + 70}px"><span>⏳ ${sec} 秒</span>${off.has(x) ? '' : Date.now() - (UI.nudgeAt || 0) < 8000 ? '<button type="button" disabled>已催</button>' : `<button type="button" data-nudge="${x}">催一下</button>`}</div>`;
+  }).join('');
+}
+if (!HEADLESS) setInterval(() => { try { waitTick(); } catch (e) { } }, 1000);
+if (!HEADLESS) document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-nudge]'); if (!b || !troom || !troom.sendProp) return;
+  const to = +b.dataset.nudge, t = Date.now(); if (t - (UI.nudgeAt || 0) < 8000) { toastShow(-1, '剛催過了', '等幾秒再催'); return; }
+  UI.nudgeAt = t; troom.sendProp(to, 'nudge'); b.textContent = '已催'; b.disabled = true;
+});
+function nudgeRecv(m) {
+  if (m.to === mySeat()) {
+    toastShow(-1, '輪到你囉！', `${nameOf(m.from)} 在催你`);
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) { }
+    sfx('clink') || tones([1318, 1760, 1318, 1760], .1, 'triangle', .2, .05);
+  } else toastShow(-1, '催一下', `${nameOf(m.from)} 催了 ${nameOf(m.to)}`);
+}
+function propRecv(m) { if (!G || !G.players) return; if (m.kind === 'nudge') return nudgeRecv(m); if ([m.from, m.to].every(x => x >= 0 && x < 4) && PROPS.some(p => p[0] === m.kind)) propFly(m.from, m.to, m.kind); }
 function propFly(from, to, kind) {
   const a = avEl(from), b = avEl(to), st = $('stage'); if (!a || !b || !st) return;
   const P = PROPS.find(p => p[0] === kind); if (!P) return;
@@ -2747,7 +2781,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207035534';
+const BUILD_ID = '20261207064704';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3718,8 +3752,11 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao'].includes(m.kind)) return;
-    const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao', 'nudge'].includes(m.kind)) return;
+    if (m.kind === 'nudge') {   // 催一下：只能催「正在等他、他還沒動作」的人，每人 8 秒最多一次
+      const w = G.wait; if (!w || !w.seats.includes(to) || (w.ans && w.ans[to])) return;
+      const t = Date.now(); if (t - (s.nudgeAt || 0) < 8000) return; s.nudgeAt = t;
+    } else { const t = Date.now(); if (t - (s.propAt || 0) < 1200) return; s.propAt = t; }
     const v = JSON.stringify({ t: 'prop', from, to, kind: m.kind });
     for (const x of this.socks.values()) if (x.key) { try { x.ws.send(v); } catch (e) { } }
   }
