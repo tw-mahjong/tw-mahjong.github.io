@@ -2552,7 +2552,7 @@ function winShowCheck() {
   WS.key = key; UI.bigKey = key;   // 大牌特效改由演出裡接著放
   const tsumo = r.payer === null || r.payer === undefined || r.payer < 0;
   // 大牌（使用者選 A）：不另外跳大牌特效，大字下面直接出牌型和台數、彩帶、光環、閃光
-  const bi = bigInfo(r), merge = !!bi, dur = bi ? (bi.big ? 4800 : 4200) : 3000;
+  const bi = bigInfo(r), merge = !!bi, dur = bi ? (bi.big ? 4800 : 4200) : 3200;
   WS.until = Date.now() + dur;
   let el = $('winShow'); if (!el) { el = document.createElement('div'); el.id = 'winShow'; $('stage').appendChild(el); }
   const word = r.special ? r.res.items[0][0] : tsumo ? '自摸' : '胡';
@@ -2567,7 +2567,7 @@ function winShowCheck() {
       ${r.special ? '' : `<div class="ws-row"><span class="ws-tile">${tileHTML(r.winTile)}</span></div>`}
       ${tags.map(t => `<span class="ws-tag">${esc(t)}</span>`).join('')}
       ${merge ? `<div class="ws-hand">${r.special ? '' : `<b>${esc(bi.name)}</b>`}<em>${bi.tai} 台</em></div>` : ''}</div>
-    ${merge ? '<div class="ws-ring"></div><div class="ws-ring r2"></div>' : `<div class="ws-sum">${sum}</div>`}<div class="ws-skip">點一下看結算</div>`;
+    ${merge ? '<div class="ws-ring"></div><div class="ws-ring r2"></div>' : ''}<div class="ws-skip">點一下看結算</div>`;
   el.className = 'on' + (tsumo ? ' ts' : ' ron') + (r.special ? ' sp' : '');
   el.onclick = () => { if (Date.now() > WS.until - dur + 700) winShowEnd(); };
   try { const a = avEl(r.w); if (a) a.classList.add('wsWin'); if (!tsumo && r.payer >= 0) { const b = avEl(r.payer); if (b) b.classList.add('wsPay'); } } catch (e) { }
@@ -2732,7 +2732,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261206160511';
+const BUILD_ID = '20261207011351';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
