@@ -280,7 +280,7 @@ export class Room {
     const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
     const k = m.k, i = Math.floor(+m.i) || 0;
     let o;
-    if (k === 'p' && i >= 0 && i < 40) o = { t: 'chat', from, k, i };
+    if (k === 'p' && i >= 0 && i < 80) o = { t: 'chat', from, k, i };
     else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
     else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
     if (!o) return;

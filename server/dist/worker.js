@@ -2795,9 +2795,10 @@ async function statsShow() {
 }
 // ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
 const PHRASES = ['快點啦～', '等我一下', '好牌！', '又放槍了', '運氣真好', '我要胡了喔', '不好意思', '謝謝大家', '牌好爛喔', '穩了穩了', '手氣好背', '你在聽什麼', '別放槍喔', '大牌來了', '恭喜恭喜', '再來一將',
-  '人品好，牌品自然就會好。', '越爛的牌，越要用心打，發脾氣是沒有用的。', '爛牌有爛牌的打法，愈爛的牌愈要用心打。', '只是打麻將而已，不用賭身家。', '打牌哪有不輸的，輸了再贏回來就是了。', '這是五筒扮四筒。', '你該不會是海底撈月十三么吧？', '好欸～好運還沒跑！', '我要替我兒子報仇！', '我要替我婆婆報仇！', '婆婆，妳剛才就已經來過了！', '我剛才來過了嗎？那我有沒有報仇啊？', '如果妳沒有報仇，妳媳婦就不會幫妳報仇了啊！', '那我媳婦有沒有幫我報仇啊？', '保安！可以讓人這樣打了又打、打了又打的嗎？！', '我這個人最講道理的，你們不跟我講道理，我就跟你們講物理。', '贏要衝，輸要縮。'];   // 新的加在最後（線上用編號傳，舊的編號不能動）；16 之後是賭神台詞（2026-12-08）
+  '人品好，牌品自然就會好。', '越爛的牌，越要用心打，發脾氣是沒有用的。', '爛牌有爛牌的打法，愈爛的牌愈要用心打。', '只是打麻將而已，不用賭身家。', '打牌哪有不輸的，輸了再贏回來就是了。', '這是五筒扮四筒。', '你該不會是海底撈月十三么吧？', '好欸～好運還沒跑！', '我要替我兒子報仇！', '我要替我婆婆報仇！', '婆婆，妳剛才就已經來過了！', '我剛才來過了嗎？那我有沒有報仇啊？', '如果妳沒有報仇，妳媳婦就不會幫妳報仇了啊！', '那我媳婦有沒有幫我報仇啊？', '保安！可以讓人這樣打了又打、打了又打的嗎？！', '我這個人最講道理的，你們不跟我講道理，我就跟你們講物理。', '贏要衝，輸要縮。',
+  '你明知輸定了還跟我賭，所以說每個賭徒都有他們的藉口。', '我這裡有一張瑞士銀行的本票。', '跟我賭，是你的不幸。', '年輕人終究是年輕人，太衝動了。', '小賭可以養家糊口，大賭可以創業致富。', '高義，你他媽雜碎！', '公海到了沒？', '不行，我笑得好難看的。', '賭神怎麼還不變超級賽亞人？', '要殺我？沒那麼容易，我已經買了三千萬美金的人壽保險！', '他好像永遠對著你笑，笑得你心裡發寒。', '龍五的手上只要有槍，誰都沒有辦法殺他的。', '同花打不打得過Full house？那除非你爸變成了兔子！', '我老爸不只變成了兔子，還跟你老媽結婚生子，所以才生下你這個獨眼龍的兒子！', '抄下我的聯絡電話是香港3345678，十點鐘以後不要打來，因為我睡啦！', '這裡有張A士，只要我輕輕一搓，就立刻變成一張皺了的A士！', '投降輸一半！', '我要驗牌！', '今晚打老虎！', '小弟三歲到澳門，四歲進葡京，五歲賭到變成精，六歲學人不正經，怎知七歲就輸得亮晶晶，今年二十七歲還是無事一身輕。'];   // 新的加在最後（線上用編號傳，舊的編號不能動）；16 之後是賭神台詞（2026-12-08）
 // 對話框實際列出來的：常用（拿掉幾句重複的）＋經典台詞
-const CHAT_COMMON = [0, 1, 2, 6, 7, 12, 5, 14, 15], CHAT_CLASSIC = Array.from({ length: 17 }, (_, i) => 16 + i);
+const CHAT_COMMON = [0, 1, 2, 6, 7, 12, 5, 14, 15], CHAT_CLASSIC = Array.from({ length: 17 }, (_, i) => 16 + i); const CHAT_GOD = Array.from({ length: 20 }, (_, i) => 33 + i);   // 第三頁「賭神語錄」（2026-12-08）
 let CHATV = 'c';   // 對話框版型：C 右半邊側欄＋右邊分類（使用者 2026-12-08 選）
 const EMOJIS = ['😀', '😂', '😭', '😡', '👍', '🙏', '😱', '🤑'];
 let chatCool = 0;
@@ -2817,7 +2818,7 @@ function chatOpen(tab) {
     box.innerHTML = head(`<div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('emo', '表情')}</div>`) + `<div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div><div class="cbx-sc">${body}</div>` + form;
   } else {   // C：右半邊整片（像側邊欄），左邊聊天紀錄、右邊台詞一條一條
     const tb = (k, n) => `<button type="button" data-ct="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`;
-    box.innerHTML = head('聊天') + `<div class="cbx-cols"><div class="cbx-left"><div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>${emo}${form}</div><div class="cbx-right"><div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}</div><div class="cbx-sc list">${(tab === 'classic' ? CHAT_CLASSIC : CHAT_COMMON).map(btn).join('')}</div></div></div>`;
+    box.innerHTML = head('聊天') + `<div class="cbx-cols"><div class="cbx-left"><div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>${emo}${form}</div><div class="cbx-right"><div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('god', '賭神語錄')}</div><div class="cbx-sc list">${(tab === 'classic' ? CHAT_CLASSIC : tab === 'god' ? CHAT_GOD : CHAT_COMMON).map(btn).join('')}</div></div></div>`;
   }
   box.className = 'on v' + CHATV;
   box.onclick = e => {
@@ -2943,7 +2944,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208035726';
+const BUILD_ID = '20261208055411';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3906,7 +3907,7 @@ export class Room {
     const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
     const k = m.k, i = Math.floor(+m.i) || 0;
     let o;
-    if (k === 'p' && i >= 0 && i < 40) o = { t: 'chat', from, k, i };
+    if (k === 'p' && i >= 0 && i < 80) o = { t: 'chat', from, k, i };
     else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
     else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
     if (!o) return;
