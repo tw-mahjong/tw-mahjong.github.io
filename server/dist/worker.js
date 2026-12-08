@@ -2149,7 +2149,7 @@ function recordFrame() {
 function frameOf(str) { const o = JSON.parse(str); o.wall = ''; const g = unpack(o); g.wall = new Array(o.wallN || 0).fill(0); return g; }
 function startReplay(key, arr) {
   const fr = (arr || UI.rec[key] || []).map(frameOf); if (fr.length < 2) return;
-  UI.replay = { key, frames: fr, i: 0, playing: true, speed: 1, lastFx: fr[0].fx ? fr[0].fx.n : 0 };
+  UI.replay = { key, frames: fr, i: 0, playing: true, speed: 1, pool: !!lsGet('mj_rpool', ''), op: +lsGet('mj_rpop', 0) || 0, lastFx: fr[0].fx ? fr[0].fx.n : 0 };
   $('rp').className = ''; $('modal').className = ''; hideScreen(); replayLoop(); render();
 }
 function replayLoop() {
@@ -2167,9 +2167,18 @@ const ICON = {
 };
 function drawReplayBar() {
   const R = UI.replay, el = $('rbar');
-  setH(el, `<div class="rprog">進度：${R.i + 1}/${R.frames.length}　　${R.speed}倍速</div><div class="rctl"><button data-r="ff" title="倍速">${ICON.ff}</button><button data-r="pp" title="${R.playing ? '暫停' : '播放'}">${R.playing ? ICON.pause : ICON.play}</button><button data-r="re" title="重頭">${ICON.re}</button><button data-r="x" title="關閉">${ICON.x}</button></div><input type="range" min="0" max="${R.frames.length - 1}" value="${R.i}" id="rslide" aria-label="重播進度">`);
+  // 牌庫：照目前播到的那一刻，算每種牌還有幾張沒出現（扣掉河裡、碰槓的明牌、看得到的手牌）；隨播放一起變
+  let pool = '';
+  if (R.pool) {
+    const g = R.frames[R.i], vis = new Array(34).fill(0), add = t => { if (t >= 0 && t < 34) vis[t]++; };
+    g.players.forEach(pl => { pl.river.forEach(add); pl.melds.forEach(m => m.tiles.forEach(add)); pl.hand.forEach(add); });
+    const cell = k => `<div class="rpc">${tileHTML(k)}<b class="${4 - vis[k] <= 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
+    const op = [.85, .55, .25][R.op || 0];
+    pool = `<div class="rpool" style="background:rgba(6,24,48,${op})"><div class="rpt">牌庫　每種還剩幾張沒出現　<small>牌牆剩 ${g.wall.length} 張</small><button type="button" data-r="op" class="rop">背景 ${['濃', '中', '淡'][R.op || 0]}</button></div>${[[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="rpr">${Array.from({ length: b - a }, (_, x) => cell(a + x)).join('')}</div>`).join('')}</div>`;
+  }
+  setH(el, `${pool}<div class="rprog">${R.i + 1}/${R.frames.length}　${R.speed}倍速</div><div class="rctl"><button data-r="ff" title="倍速">${ICON.ff}</button><button data-r="pp" title="${R.playing ? '暫停' : '播放'}">${R.playing ? ICON.pause : ICON.play}</button><button data-r="re" title="重播">${ICON.re}</button><button data-r="pool" class="rpb${R.pool ? ' on' : ''}" title="牌庫">牌庫</button><button data-r="x" title="關閉">${ICON.x}</button></div><input id="rslide" type="range" min="0" max="${R.frames.length - 1}" value="${R.i}">`);
   const sl = $('rslide'); if (sl && +sl.value !== R.i) sl.value = R.i;
-  el.className = 'open';
+  el.className = 'open' + (R.pool ? ' wp' : '');
 }
 function replayLabel(key) {
   const arr = UI.rec[key]; if (!arr || !arr.length) return key;
@@ -2849,7 +2858,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208011028';
+const BUILD_ID = '20261208014410';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -2959,6 +2968,8 @@ function boot() {
     if (r === 'ff') R.speed = R.speed >= 4 ? 1 : R.speed * 2;
     if (r === 'pp') { if (!R.playing && R.i >= R.frames.length - 1) R.i = 0; R.playing = !R.playing; }
     if (r === 're') { R.i = 0; R.playing = true; }
+    if (r === 'op') { R.op = ((R.op || 0) + 1) % 3; try { localStorage.setItem('mj_rpop', String(R.op)); } catch (x) { } }
+    if (r === 'pool') { R.pool = !R.pool; try { localStorage.setItem('mj_rpool', R.pool ? '1' : ''); } catch (x) { } }
     if (r === 'x') return stopReplay();
     render(); replayLoop();
   });
