@@ -232,3 +232,4 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 2026-12-08：快捷語加 17 句賭神台詞（PHRASES 16～32，伺服器上限改 i<40）；對話框改 C 版：右半邊側欄，左邊聊天紀錄＋表情＋打字，右邊「常用／經典台詞」分頁、一條一條大按鈕。常用只列 CHAT_COMMON 9 句（舊編號保留不動）。新台詞沒有預錄，用手機語音念；電腦講的賭神台詞也走編號，會念出來。
 - 2026-12-08：賭神台詞預錄準備好了（phrases.py 的 Q、ids_q.json、kokoro_ph_q.json；index.html 的 VP_Q／VPQ／vpLoadQ，sayPack 會從主檔或台詞包找每一段），但還沒產生聲音檔：需要使用者電腦連上內建瀏覽器跑模型（見 tools/audio/README.md）。
 - 2026-12-08：對話框第三頁「賭神語錄」20 句（PHRASES 33～52，伺服器上限改 i<80）。還沒做注音／預錄，產生台詞包時要一起加進 phrases.py 的 Q。
+- 2026-12-08：重播牌庫改成真正的摸牌順序：startHand 配完牌記 G.wall0（配牌後牌牆），摸牌記 G.wf（牌頭摸走幾張）／G.wb（牌尾）；wall0 只在 result/over 時才打包送出（不會在打牌時洩漏）。重播時從最後一格（結算）拿 wall0，照每格的 wf/wb 把摸走的變暗，下一張金框，最後 16 張紅框。更新前打的局沒有 wall0，會顯示提示。

@@ -246,6 +246,8 @@ function startHand() {
   for (let r = 0; r < 4; r++) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) G.players[(G.S.dealer + i) % 4].hand.push(G.wall.shift());
   const t = G.wall.shift(); G.players[G.S.dealer].hand.push(t); G.lastDraw[G.S.dealer] = t; G.drawn = { p: G.S.dealer, t };
   G.players.forEach(pl => sortH(pl.hand));
+  // 記下配牌後的牌牆順序（一局結束才公開，重播的牌庫用）；wf／wb＝從牌頭、牌尾各摸走幾張
+  G.wall0 = G.wall.slice(); G.wf = 0; G.wb = 0;
   G.phase = 'flower';
 }
 // 特效／喊聲：同一瞬間連續發生的（例如 槓 之後馬上 補花）排成一串，前端依序播出，不會互相蓋掉
@@ -267,7 +269,7 @@ function replaceFlowersSync(p) {
     const f = pl.hand.splice(i, 1)[0]; had = true;
     takeFlower(p, f);   // 配牌時湊滿花不馬上胡：補完花、等輪到自己摸牌（17張）才算「配牌花胡」
     if (G.wall.length <= LEAVE) return { exhaust: true };
-    const t = G.wall.pop(); pl.hand.push(t); G.lastDraw[p] = t;
+    const t = G.wall.pop(); G.wb = (G.wb || 0) + 1; pl.hand.push(t); G.lastDraw[p] = t;
     if (G.drawn && G.drawn.p === p) G.drawn = { p, t };
   }
   sortH(pl.hand);
@@ -277,7 +279,7 @@ function drawSync(p, back) {
   const pl = G.players[p]; let flowers = 0;
   while (true) {
     if (G.wall.length <= LEAVE) return { exhaust: true };
-    const t = back ? G.wall.pop() : G.wall.shift();
+    const t = back ? G.wall.pop() : G.wall.shift(); if (back) G.wb = (G.wb || 0) + 1; else G.wf = (G.wf || 0) + 1;
     if (t >= 34) { flowers++; const sp = takeFlower(p, t); if (sp) return sp; back = true; continue; }
     pl.hand.push(t); sortH(pl.hand); G.lastDraw[p] = t; G.drawn = { p, t };
     return { tile: t, flowers };
@@ -674,6 +676,7 @@ const dec = s => [...(s || '')].map(c => c.charCodeAt(0) - 48);
 function pack(hideOrder = false) {
   const o = { ...G };
   o.wall = enc(hideOrder ? G.wall.slice().sort((a, b) => a - b) : G.wall);
+  o.wall0 = (G.phase === 'result' || G.phase === 'over') && Array.isArray(G.wall0) ? enc(G.wall0) : '';   // 配牌後的牌牆順序：一局結束才帶出去
   if (hideOrder) delete o.code;   // 傳出去的狀態不帶房號
   o.players = G.players.map(p => ({ h: enc(p.hand), f: enc(p.flowers), r: enc(p.river), m: p.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]), d: p.draws, pw: p.passWin ? 1 : 0, pc: enc(p.passClaim || []), t: p.ting || 0 }));
   if (G.result && G.result.hand) o.result = { ...G.result, hand: enc(G.result.hand), flowers: enc(G.result.flowers), melds: G.result.melds.map(m => [m.type, enc(m.tiles), m.from ?? -1, m.ck ?? -1]) };
@@ -682,6 +685,7 @@ function pack(hideOrder = false) {
 function unpack(o) {
   const g = { ...o };
   g.wall = dec(o.wall);
+  g.wall0 = dec(o.wall0 || '');
   if (typeof o.nx === 'string') g.nx = dec(o.nx);
   g.players = o.players.map(p => ({ hand: dec(p.h), flowers: dec(p.f), river: dec(p.r), melds: p.m.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })), draws: p.d, passWin: !!p.pw, passClaim: dec(p.pc || ''), ting: p.t || null }));
   if (o.result && o.result.hand !== undefined) g.result = { ...o.result, hand: dec(o.result.hand), flowers: dec(o.result.flowers), melds: o.result.melds.map(m => ({ type: m[0], tiles: dec(m[1]), from: m[2], ck: m[3] >= 0 ? m[3] : undefined })) };
@@ -2179,11 +2183,16 @@ function drawReplayBar() {
   // 牌庫：照目前播到的那一刻，算每種牌還有幾張沒出現（扣掉河裡、碰槓的明牌、看得到的手牌）；隨播放一起變
   let pool = '';
   if (R.pool) {
-    const g = R.frames[R.i], vis = new Array(34).fill(0), add = t => { if (t >= 0 && t < 34) vis[t]++; };
-    g.players.forEach(pl => { pl.river.forEach(add); pl.melds.forEach(m => m.tiles.forEach(add)); pl.hand.forEach(add); });
-    const cell = k => `<div class="rpc">${tileHTML(k)}<b class="${4 - vis[k] <= 0 ? 'z' : ''}">${Math.max(0, 4 - vis[k])}</b></div>`;
+    // 牌庫＝這一局真正的摸牌順序：配牌後的牌牆從前到後排開；播放到哪，已經被摸走的就變暗（牌頭從左邊摸、補花補槓從右邊摸）
+    const g = R.frames[R.i], W0 = R.w0 || (R.w0 = (R.frames.slice().reverse().find(f => f.wall0 && f.wall0.length) || {}).wall0 || []);
     const op = [.85, .55, .25][R.op || 0];
-    pool = `<div class="rpool" style="background:rgba(6,24,48,${op})"><div class="rpt">牌庫　每種還剩幾張沒出現　<small>牌牆剩 ${g.wall.length} 張</small><button type="button" data-r="op" class="rop">背景 ${['濃', '中', '淡'][R.op || 0]}</button></div>${[[0, 9], [9, 18], [18, 27], [27, 34]].map(([a, b]) => `<div class="rpr">${Array.from({ length: b - a }, (_, x) => cell(a + x)).join('')}</div>`).join('')}</div>`;
+    if (!W0.length) pool = `<div class="rpool" style="background:rgba(6,24,48,${op})"><div class="rpt">這一局的紀錄沒有牌牆順序（更新前打的，或還沒打完）</div></div>`;
+    else {
+      const wf = g.phase === 'deal' ? 0 : g.wf || 0, wb = g.phase === 'deal' ? 0 : g.wb || 0, n = W0.length, iron = n - LEAVE;
+      const cells = W0.map((t, j) => { const gone = j < wf || j >= n - wb, nx = j === wf && !gone; return `<div class="rw${gone ? ' gone' : ''}${nx ? ' nx' : ''}${j >= iron ? ' iron' : ''}">${tileHTML(t)}</div>`; });
+      const rows = []; for (let a = 0; a < n; a += 27) rows.push(`<div class="rwr">${cells.slice(a, a + 27).join('')}</div>`);
+      pool = `<div class="rpool" style="background:rgba(6,24,48,${op})"><div class="rpt">牌庫（真正的摸牌順序）　<small>剩 ${Math.max(0, n - wf - wb)} 張</small>　<span class="rlg"><i class="nx"></i>下一張　<i class="iron"></i>最後 ${LEAVE} 張不摸</span><button type="button" data-r="op" class="rop">背景 ${['濃', '中', '淡'][R.op || 0]}</button></div>${rows.join('')}<div class="rnote">← 一般摸牌從這頭　　　　補花、補槓從這頭 →</div></div>`;
+    }
   }
   setH(el, `${pool}<div class="rprog">${R.i + 1}/${R.frames.length}　${R.speed}倍速</div><div class="rctl"><button data-r="ff" title="倍速">${ICON.ff}</button><button data-r="pp" title="${R.playing ? '暫停' : '播放'}">${R.playing ? ICON.pause : ICON.play}</button><button data-r="re" title="重播">${ICON.re}</button><button data-r="pool" class="rpb${R.pool ? ' on' : ''}" title="牌庫">牌庫</button><button data-r="x" title="關閉">${ICON.x}</button></div><input id="rslide" type="range" min="0" max="${R.frames.length - 1}" value="${R.i}">`);
   const sl = $('rslide'); if (sl && +sl.value !== R.i) sl.value = R.i;
@@ -2944,7 +2953,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208055411';
+const BUILD_ID = '20261208085512';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
