@@ -1257,7 +1257,7 @@ function buildFaces() {
 const $ = id => document.getElementById(id);
 const tickDl = () => { for (const el of document.querySelectorAll('[data-dl]')) el.textContent = secs(+el.dataset.dl); try { tickSound(); } catch (e) { } };
 const setH = (el, html) => { if (el && el._h !== html) { el.innerHTML = html; el._h = html; if (html.includes('data-dl')) tickDl(); } };
-const AINAMES = ['阿強', '阿明', '阿美', '阿華'];
+const AINAMES = ['小刀', '高進', '綺夢', '阿珍'];   // 電腦用賭神系列角色名（使用者 2026-12-08）
 const SEATCOL = ['#c0392b', '#2471a3', '#7d3c98', '#b9770e'];
 function tileHTML(k, cls = '') {
   if (k === -1) return `<div class="t back ${cls}"></div>`;
@@ -1313,7 +1313,7 @@ function handView(s) {
 const diceSVG = n => { const pos = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[25, 25], [50, 50], [75, 75]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] }[n] || []; return `<svg viewBox="0 0 100 100" class="die"><rect x="4" y="4" width="92" height="92" rx="20" fill="#fbfaf2"/>${pos.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${n === 1 ? 16 : 10}" fill="${n === 1 || n === 4 ? '#c8161d' : '#222'}"/>`).join('')}</svg>`; };
 
 // 電腦頭像：三張畫像（中／發／東），同一桌的電腦不會重複
-const AIPIC = { '阿美': 'zhong', '阿華': 'fa', '阿明': 'dong' }, AIPIC_ALL = ['dong', 'zhong', 'fa'];
+const AIPIC = { '綺夢': 'zhong', '阿珍': 'fa', '高進': 'dong', '阿美': 'zhong', '阿華': 'fa', '阿明': 'dong' }, AIPIC_ALL = ['dong', 'zhong', 'fa'];
 function aiPic(s) {
   if (HEADLESS) return '';
   const used = new Set(); let res = '';
@@ -1875,7 +1875,7 @@ function setupHTML() {
 function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...lsGet(CFG_KEY, {}) }; showScreen(setupHTML()); }
 function startSolo(cfg) {
   MODE = 'solo'; myKey = 'local'; G = null; UI.lastFx = 0; myAns = {};
-  newMatch(cfg, [{ type: 'human', key: 'local', nick: cleanNick(LINE.name || lsGet(NICK_KEY, '') || '你'), pic: LINE.pic || undefined }, { type: 'ai', nick: '阿明' }, { type: 'ai', nick: '阿美' }, { type: 'ai', nick: '阿華' }]);
+  newMatch(cfg, [{ type: 'human', key: 'local', nick: cleanNick(LINE.name || lsGet(NICK_KEY, '') || '你'), pic: LINE.pic || undefined }, { type: 'ai', nick: '高進' }, { type: 'ai', nick: '綺夢' }, { type: 'ai', nick: '阿珍' }]);
   busyUntil = 0; hideScreen(); commit();
 }
 
@@ -2430,6 +2430,67 @@ function propPick(r) {
   };
   clearTimeout(propPick.t); propPick.t = setTimeout(() => { box.className = ''; }, 4000);
 }
+// ===== 單機電腦自己講話（2026-12-08，使用者給的台詞）：看牌局發生什麼事挑台詞，桌面看得到時才冒泡泡，不會講太多 =====
+const BANTER = {
+  open: ['人品好，牌品自然就會好。', '只是打麻將而已，不用賭身家。', '贏要衝，輸要縮。'],
+  bad: ['越爛的牌，越要用心打，發脾氣是沒有用的。', '爛牌有爛牌的打法，愈爛的牌愈要用心打。'],
+  lose: ['打牌哪有不輸的，輸了再贏回來就是了。', '我這個人最講道理的，你們不跟我講道理，我就跟你們講物理。'],
+  win: ['好欸～好運還沒跑！'],
+  claim: ['保安！可以讓人這樣打了又打、打了又打的嗎？！'],
+  sea: ['你該不會是海底撈月十三么吧？'],
+  p5: ['這是五筒扮四筒。'],
+  skit1: [[0, '我要替我兒子報仇！'], [1, '我要替我婆婆報仇！']],
+  skit2: [[0, '我要替我兒子報仇！'], [1, '婆婆，妳剛才就已經來過了！'], [0, '我剛才來過了嗎？那我有沒有報仇啊？'], [1, '如果妳沒有報仇，妳媳婦就不會幫妳報仇了啊！'], [0, '那我媳婦有沒有幫我報仇啊？']],
+};
+const BT = { q: [], next: 0, last: 0, hand: -1, prev: null, flags: {}, winStreak: { w: -1, n: 0 }, skit: 0 };
+const btPick = a => a[Math.floor(Math.random() * a.length)];
+const aiSeats = () => G && G.seats ? G.seats.map((x, i) => x && x.type === 'ai' ? i : -1).filter(i => i >= 0) : [];
+function btSay(seat, text, gap = 2600) { if (seat >= 0) BT.q.push({ seat, text, gap }); }
+function banterWatch() {
+  if (MODE !== 'solo' || !G || !G.players || UI.replay || G.phase === 'lobby') return;
+  const ai = aiSeats(); if (!ai.length) return;
+  const snap = { phase: G.phase, hand: G.S.hands, melds: G.players.map(p => p.melds.length), river: G.players.map(p => p.river.length), wall: G.wall.length, res: !!G.result };
+  const pv = BT.prev; BT.prev = snap;
+  if (!pv) return;
+  const now = Date.now(), quiet = now - BT.last > 20000;   // 一般台詞至少隔 20 秒
+  // 新的一局
+  if (snap.hand !== BT.hand && G.phase !== 'result' && G.phase !== 'over' && G.players.every(p => p.hand.length >= 16 || p.melds.length)) {
+    BT.hand = snap.hand; BT.flags = {};
+    const bad = ai.filter(s => { try { return shanten(counts(G.players[s].hand), 5 - G.players[s].melds.length) >= 5; } catch (e) { return false; } });
+    if (bad.length && Math.random() < .5) btSay(btPick(bad), btPick(BANTER.bad));
+    else if (Math.random() < .35) btSay(btPick(ai), btPick(BANTER.open));
+  }
+  // 有人吃碰到第 3 組
+  for (let s = 0; s < 4; s++) if (snap.melds[s] > pv.melds[s] && snap.melds[s] >= 3 && !BT.flags.claim) {
+    const who = ai.filter(x => x !== s); if (who.length && Math.random() < .6) { BT.flags.claim = 1; btSay(btPick(who), BANTER.claim[0]); }
+  }
+  // 電腦打出五筒
+  for (const s of ai) if (snap.river[s] > pv.river[s] && G.players[s].river[G.players[s].river.length - 1] === 13 && !BT.flags.p5 && quiet && Math.random() < .3) { BT.flags.p5 = 1; btSay(s, BANTER.p5[0]); }
+  // 快海底了
+  if (snap.wall <= LEAVE + 6 && pv.wall > LEAVE + 6 && !BT.flags.sea && Math.random() < .5) { BT.flags.sea = 1; btSay(btPick(ai), BANTER.sea[0]); }
+  // 結算：贏的電腦開心、輸的電腦嘴硬；同一個人連胡兩把，兩個電腦演「報仇」
+  if (snap.res && !pv.res && G.result) {
+    const r = G.result;
+    if (r.draw) return;
+    BT.winStreak = BT.winStreak.w === r.w ? { w: r.w, n: BT.winStreak.n + 1 } : { w: r.w, n: 1 };
+    const losers = ai.filter(x => x !== r.w);
+    if (BT.winStreak.n >= 2 && losers.length >= 2 && BT.skit < 2) {
+      const fem = x => ['綺夢', '阿珍'].includes(nameOf(x)); losers.sort((x, y) => fem(y) - fem(x));   // 婆婆、媳婦盡量讓女生演
+      const [a, b] = losers, sk = BT.skit === 0 ? BANTER.skit1 : BANTER.skit2; BT.skit++;
+      BT.pend = sk.map(([k, t]) => ({ seat: k ? b : a, text: t, gap: 2300 }));
+    } else if (ai.includes(r.w) && Math.random() < .7) BT.pend = [{ seat: r.w, text: BANTER.win[0], gap: 2600 }];
+    else { const pay = r.payer != null && ai.includes(r.payer) ? r.payer : btPick(losers); if (pay != null && pay >= 0 && Math.random() < .6) BT.pend = [{ seat: pay, text: btPick(BANTER.lose), gap: 2600 }]; }
+  }
+}
+function banterFlush() {
+  if (MODE !== 'solo' || !G || !G.players || UI.replay) { BT.q = []; return; }
+  // 結算的台詞等下一局桌面出來再講（結算畫面會擋住泡泡）
+  if (BT.pend && G.phase !== 'result' && G.phase !== 'over' && !(typeof winShowOn === 'function' && winShowOn())) { BT.q.push(...BT.pend); BT.pend = null; BT.next = Date.now() + 1800; }
+  if (!BT.q.length || G.phase === 'result' || G.phase === 'over' || UI.deal || Date.now() < BT.next) return;
+  const it = BT.q.shift(); BT.last = Date.now(); BT.next = Date.now() + it.gap;
+  try { chatShow(it.seat, 't', 0, it.text); } catch (e) { }
+}
+if (!HEADLESS) setInterval(() => { try { banterWatch(); banterFlush(); } catch (e) { } }, 500);
 // ===== 等待秒數＋催一下（2026-12-07，有人睡著牌局停住）：輪到某人超過 20 秒沒動作，他頭像旁跳秒數，別人可以按「催」，他的手機會響、會震 =====
 const WAIT_SHOW = 20;
 function waitWho() {
@@ -2858,7 +2919,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208024051';
+const BUILD_ID = '20261208025224';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
