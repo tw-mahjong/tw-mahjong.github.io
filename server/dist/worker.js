@@ -2488,7 +2488,7 @@ function banterFlush() {
   if (BT.pend && G.phase !== 'result' && G.phase !== 'over' && !(typeof winShowOn === 'function' && winShowOn())) { BT.q.push(...BT.pend); BT.pend = null; BT.next = Date.now() + 1800; }
   if (!BT.q.length || G.phase === 'result' || G.phase === 'over' || UI.deal || Date.now() < BT.next) return;
   const it = BT.q.shift(); BT.last = Date.now(); BT.next = Date.now() + it.gap;
-  try { chatShow(it.seat, 't', 0, it.text); } catch (e) { }
+  try { const pi = PHRASES.indexOf(it.text); if (pi >= 0) chatShow(it.seat, 'p', pi); else chatShow(it.seat, 't', 0, it.text); } catch (e) { }
 }
 if (!HEADLESS) setInterval(() => { try { banterWatch(); banterFlush(); } catch (e) { } }, 500);
 // ===== 等待秒數＋催一下（2026-12-07，有人睡著牌局停住）：輪到某人超過 20 秒沒動作，他頭像旁跳秒數，別人可以按「催」，他的手機會響、會震 =====
@@ -2785,20 +2785,35 @@ async function statsShow() {
   $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><p class="sub">線上打過的每一局都會自動記錄（單機不算）。依總輸贏排名。</p>${list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>總輸贏</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="note">還沒有紀錄，打完一局就會出現。</p>'}<div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
 }
 // ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
-const PHRASES = ['快點啦～', '等我一下', '好牌！', '又放槍了', '運氣真好', '我要胡了喔', '不好意思', '謝謝大家', '牌好爛喔', '穩了穩了', '手氣好背', '你在聽什麼', '別放槍喔', '大牌來了', '恭喜恭喜', '再來一將'];   // 新的加在最後（線上用編號傳，舊的編號不能動）
+const PHRASES = ['快點啦～', '等我一下', '好牌！', '又放槍了', '運氣真好', '我要胡了喔', '不好意思', '謝謝大家', '牌好爛喔', '穩了穩了', '手氣好背', '你在聽什麼', '別放槍喔', '大牌來了', '恭喜恭喜', '再來一將',
+  '人品好，牌品自然就會好。', '越爛的牌，越要用心打，發脾氣是沒有用的。', '爛牌有爛牌的打法，愈爛的牌愈要用心打。', '只是打麻將而已，不用賭身家。', '打牌哪有不輸的，輸了再贏回來就是了。', '這是五筒扮四筒。', '你該不會是海底撈月十三么吧？', '好欸～好運還沒跑！', '我要替我兒子報仇！', '我要替我婆婆報仇！', '婆婆，妳剛才就已經來過了！', '我剛才來過了嗎？那我有沒有報仇啊？', '如果妳沒有報仇，妳媳婦就不會幫妳報仇了啊！', '那我媳婦有沒有幫我報仇啊？', '保安！可以讓人這樣打了又打、打了又打的嗎？！', '我這個人最講道理的，你們不跟我講道理，我就跟你們講物理。', '贏要衝，輸要縮。'];   // 新的加在最後（線上用編號傳，舊的編號不能動）；16 之後是賭神台詞（2026-12-08）
+// 對話框實際列出來的：常用（拿掉幾句重複的）＋經典台詞
+const CHAT_COMMON = [0, 1, 2, 6, 7, 12, 5, 14, 15], CHAT_CLASSIC = Array.from({ length: 17 }, (_, i) => 16 + i);
+let CHATV = 'c';   // 對話框版型：C 右半邊側欄＋右邊分類（使用者 2026-12-08 選）
 const EMOJIS = ['😀', '😂', '😭', '😡', '👍', '🙏', '😱', '🤑'];
 let chatCool = 0;
-function chatOpen() {
+function chatOpen(tab) {
   let box = $('chatBox'); if (!box) { box = document.createElement('div'); box.id = 'chatBox'; $('stage').appendChild(box); }
   const log = (UI.chatLog || []).slice(-6).map(c => `<div class="cl"><b>${esc(c.n)}</b>${c.k === 'e' ? `<span class="ce">${c.v}</span>` : esc(c.v)}</div>`).join('');
-  box.innerHTML = `<div class="cbx-h">聊天<button type="button" data-cx="close">✕</button></div>
-    <div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>
-    <div class="cbx-p">${PHRASES.map((t, i) => `<button type="button" data-cp="${i}">${t}</button>`).join('')}</div>
-    <div class="cbx-e">${EMOJIS.map((t, i) => `<button type="button" data-ce="${i}">${t}</button>`).join('')}</div>
-    <form class="cbx-t"><input maxlength="40" placeholder="輸入文字（最多 40 字）" autocomplete="off"><button type="submit">送出</button></form>`;
-  box.className = 'on';
+  const btn = i => `<button type="button" data-cp="${i}"${PHRASES[i].length > 9 ? ' class="lng"' : ''}>${PHRASES[i]}</button>`;
+  const emo = `<div class="cbx-e">${EMOJIS.map((t, i) => `<button type="button" data-ce="${i}">${t}</button>`).join('')}</div>`;
+  const form = `<form class="cbx-t"><input maxlength="40" placeholder="輸入文字（最多 40 字）" autocomplete="off"><button type="submit">送出</button></form>`;
+  const head = t => `<div class="cbx-h">${t}<button type="button" data-cx="close">✕</button></div>`;
+  tab = tab || UI.chatTab || 'common'; if (tab === 'emo') tab = 'common'; UI.chatTab = tab;
+  if (CHATV === 'a') {   // A：加大一頁，常用在上、經典台詞在下（兩欄，可捲動）
+    box.innerHTML = head('聊天') + `<div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div><div class="cbx-sc"><div class="cbx-sub">常用</div><div class="cbx-p">${CHAT_COMMON.map(btn).join('')}</div><div class="cbx-sub">經典台詞</div><div class="cbx-p two">${CHAT_CLASSIC.map(btn).join('')}</div></div>` + emo + form;
+  } else if (CHATV === 'b') {   // B：分頁（常用／經典台詞／表情）
+    const tb = (k, n) => `<button type="button" data-ct="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`;
+    const body = tab === 'classic' ? `<div class="cbx-p two">${CHAT_CLASSIC.map(btn).join('')}</div>` : tab === 'emo' ? emo.replace('cbx-e', 'cbx-e big') : `<div class="cbx-p">${CHAT_COMMON.map(btn).join('')}</div>`;
+    box.innerHTML = head(`<div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('emo', '表情')}</div>`) + `<div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div><div class="cbx-sc">${body}</div>` + form;
+  } else {   // C：右半邊整片（像側邊欄），左邊聊天紀錄、右邊台詞一條一條
+    const tb = (k, n) => `<button type="button" data-ct="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`;
+    box.innerHTML = head('聊天') + `<div class="cbx-cols"><div class="cbx-left"><div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>${emo}${form}</div><div class="cbx-right"><div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}</div><div class="cbx-sc list">${(tab === 'classic' ? CHAT_CLASSIC : CHAT_COMMON).map(btn).join('')}</div></div></div>`;
+  }
+  box.className = 'on v' + CHATV;
   box.onclick = e => {
-    const b = e.target.closest('[data-cx],[data-cp],[data-ce]'); if (!b) return;
+    const b = e.target.closest('[data-cx],[data-cp],[data-ce],[data-ct]'); if (!b) return;
+    if (b.dataset.ct) { chatOpen(b.dataset.ct); return; }
     if (b.dataset.cx) { box.className = ''; return; }
     if (b.dataset.cp) chatSend('p', +b.dataset.cp, '');
     if (b.dataset.ce) chatSend('e', +b.dataset.ce, '');
@@ -2919,7 +2934,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208025224';
+const BUILD_ID = '20261208034406';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3882,7 +3897,7 @@ export class Room {
     const t = Date.now(); if (t - (s.chatAt || 0) < 800) return; s.chatAt = t;
     const k = m.k, i = Math.floor(+m.i) || 0;
     let o;
-    if (k === 'p' && i >= 0 && i < 16) o = { t: 'chat', from, k, i };
+    if (k === 'p' && i >= 0 && i < 40) o = { t: 'chat', from, k, i };
     else if (k === 'e' && i >= 0 && i < 8) o = { t: 'chat', from, k, i };
     else if (k === 't' && typeof m.v === 'string') { const v = m.v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40); if (v) o = { t: 'chat', from, k, i: 0, v }; }
     if (!o) return;
