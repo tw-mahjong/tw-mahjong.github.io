@@ -2787,20 +2787,58 @@ function bigWinCheck() {
   try { sfx('bigwin', .8) || tones(big ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047], .16, 'triangle', .2, .09); } catch (e) { }
   buzz(big ? [100, 60, 100, 60, 200] : [80, 60, 80]);
 }
-// ---- 戰績排行（雲端記錄每個人打過的每一局） ----
-async function statsShow() {
-  showModal('<h2>戰績排行</h2><p class="sub">讀取中…</p>', ['關閉']);
-  let list = [];
+// ---- 戰績排行（雲端記錄每個人打過的每一局；可選日期區間看加總） ----
+const twDate = (t = Date.now()) => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);   // 台灣日期 YYYY-MM-DD
+const twShift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function statsRange(k) {   // 快選 → [從, 到]；'all' 回 null
+  const t = twDate(), mo = t.slice(0, 8) + '01', dow = (new Date(t + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  if (k === 'today') return [t, t];
+  if (k === 'yest') { const y = twShift(t, -1); return [y, y]; }
+  if (k === 'week') return [twShift(t, -dow), t];
+  if (k === 'd7') return [twShift(t, -6), t];
+  if (k === 'month') return [mo, t];
+  if (k === 'lmonth') { const e = twShift(mo, -1); return [e.slice(0, 8) + '01', e]; }
+  if (k === 'd30') return [twShift(t, -29), t];
+  return null;
+}
+const STAT_QK = [['all', '全部'], ['today', '今天'], ['yest', '昨天'], ['week', '本週'], ['d7', '近 7 天'], ['month', '本月'], ['lmonth', '上個月'], ['d30', '近 30 天']];
+async function statsShow(sel) {
+  const first = !sel || !$('stq');   // 從大廳按：重開視窗（沿用上次選的區間）
+  sel = sel || statsShow.sel || { k: 'all' }; statsShow.sel = sel;
+  const rng = sel.k === 'custom' ? [sel.from, sel.to] : statsRange(sel.k);
+  if (first) showModal('<h2>戰績排行</h2><p class="sub">讀取中…</p>', ['關閉']);
+  else { $('stq').classList.add('busy'); }
+  let list = [], d0 = '';
+  const fail = msg => { if ($('stq')) { $('stq').classList.remove('busy'); $('stb').innerHTML = `<p class="note">${msg}</p>`; } else if ($('card')) $('card').querySelector('.sub').textContent = msg; };
   try {
     const t = window.__SRVTEST;
-    const o = await srvPost('/stats', { session: srvSession(), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
-    if (o && o.e === 'member') { if ($('card')) $('card').querySelector('.sub').textContent = '線上對戰開放後，就能看到戰績排行。'; return; }
-    if (!o || !o.ok) throw 0; list = o.list || [];
-  } catch (e) { if ($('card')) $('card').querySelector('.sub').textContent = '讀不到戰績，請確認網路後再試一次。'; return; }
+    const o = await srvPost('/stats', { session: srvSession(), ...(rng ? { from: rng[0], to: rng[1] } : {}), ...(t ? { test: t.key, uid: t.uid, name: t.name } : {}) });
+    if (o && o.e === 'member') return fail('線上對戰開放後，就能看到戰績排行。');
+    if (!o || !o.ok) throw 0; list = (o.list || []).filter(x => x.h || x.m); d0 = o.d0 || '';
+  } catch (e) { return fail('讀不到戰績，請確認網路後再試一次。'); }
+  if (statsShow.sel !== sel) return;   // 讀取中又換了區間
   list.sort((a, b) => b.sc - a.sc);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
   const rows = list.map((x, i) => `<tr class="${x.me ? 'me' : ''}"><td class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td class="pn"><span>${x.p ? `<img src="${esc(x.p)}" alt="" referrerpolicy="no-referrer">` : ''}<b>${esc(x.n || '玩家')}</b></span></td><td class="sc ${x.sc >= 0 ? 'pos' : 'neg'}">${x.sc > 0 ? '+' : ''}${x.sc}</td><td>${x.m}<small>（第一 ${x.f}）</small></td><td>${x.h}</td><td>${pct(x.w, x.h)}</td><td>${x.z}</td><td>${pct(x.d, x.h)}</td><td>${x.mt ? `${x.mt} 台<small>${esc(x.mtn || '')}</small>` : '—'}</td></tr>`).join('');
-  $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><p class="sub">線上打過的每一局都會自動記錄（單機不算）。依總輸贏排名。</p>${list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>總輸贏</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="note">還沒有紀錄，打完一局就會出現。</p>'}<div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
+  const md = d => d ? +d.slice(5, 7) + '/' + +d.slice(8) : '';
+  const lbl = rng ? (rng[0] === rng[1] ? md(rng[0]) : `${rng[0].slice(0, 4) !== rng[1].slice(0, 4) ? rng[0].slice(0, 4) + '/' : ''}${md(rng[0])} ～ ${md(rng[1])}`) : '全部時間';
+  const early = rng && (!d0 || rng[0] < d0) ? `<span class="stw">每日紀錄從 ${d0 ? md(d0) : '今天'} 開始，更早的只算在「全部」。</span>` : '';
+  const table = list.length ? `<div class="stt"><table><thead><tr><th></th><th>玩家</th><th>${rng ? '輸贏' : '總輸贏'}</th><th>將數</th><th>局數</th><th>胡牌率</th><th>自摸</th><th>放槍率</th><th>最大台數</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p class="note">${rng ? '這段期間沒有打牌紀錄。' : '還沒有紀錄，打完一局就會出現。'}</p>`;
+  const body = `<p class="sub"><b>${lbl}</b>　依輸贏排名${early ? '　' + early : ''}</p>${table}`;
+  if (first) {
+    const t = twDate(), cf = sel.k === 'custom' ? sel : { from: (rng || [twShift(t, -6)])[0], to: (rng || [0, t])[1] };
+    $('card').innerHTML = `<div class="statw"><h2>戰績排行</h2><div id="stq" class="stq">${STAT_QK.map(([k, n]) => `<button type="button" data-k="${k}" class="${sel.k === k ? 'on' : ''}">${n}</button>`).join('')}<span class="stc"><input type="date" id="stf" value="${cf.from}" max="${t}"><i>～</i><input type="date" id="stt2" value="${cf.to}" max="${t}"><button type="button" data-k="custom" class="${sel.k === 'custom' ? 'on' : ''}">查詢</button></span></div><div id="stb">${body}</div><div class="btns"><button type="button" onclick="document.getElementById('modal').className=''">關閉</button></div></div>`;
+    $('stq').onclick = e => {
+      const k = e.target.closest('button') && e.target.closest('button').dataset.k; if (!k) return;
+      let s2 = { k };
+      if (k === 'custom') { let f = $('stf').value, g = $('stt2').value; if (!f || !g) return; if (f > g) [f, g] = [g, f]; $('stf').value = f; $('stt2').value = g; s2 = { k, from: f, to: g }; }
+      else { const r = statsRange(k); if (r) { $('stf').value = r[0]; $('stt2').value = r[1]; } }
+      $('stq').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+      statsShow(s2);
+    };
+    // 改了日期就直接查（不用再按查詢）
+    ['stf', 'stt2'].forEach(id => $(id).onchange = () => { const f = $('stf').value, g = $('stt2').value; if (f && g) $('stq').querySelector('[data-k="custom"]').click(); });
+  } else { $('stq').classList.remove('busy'); $('stb').innerHTML = body; }
 }
 // ---- 快捷語、表情、聊天（同桌四家都看得到；快捷語會唸出來） ----
 const PHRASES = ['快點啦～', '等我一下', '好牌！', '又放槍了', '運氣真好', '我要胡了喔', '不好意思', '謝謝大家', '牌好爛喔', '穩了穩了', '手氣好背', '你在聽什麼', '別放槍喔', '大牌來了', '恭喜恭喜', '再來一將',
@@ -2953,7 +2991,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208085512';
+const BUILD_ID = '20261208143903';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3652,6 +3690,7 @@ const enc8 = new TextEncoder();
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64uStr = s => b64u(enc8.encode(s));
 const unb64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+const twDay = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);   // 台灣日期 YYYY-MM-DD
 async function hmac(key, data) {
   const k = await crypto.subtle.importKey('raw', enc8.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', k, enc8.encode(data)));
@@ -3878,10 +3917,30 @@ export class Room {
           r.t = Date.now();
         }
         for (const e of (b.match || [])) { const r = all[e.uid]; if (!r) continue; r.m++; if (e.first) r.f++; }
-        await this.state.storage.put('stats', all);
+        // 每天一份（台灣日期），選日期區間時加總用
+        const day = twDay(Date.now()), dk = 'sd:' + day, dd = (await this.state.storage.get(dk)) || {};
+        for (const e of (b.hand || [])) {
+          const r = dd[e.uid] || (dd[e.uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.h++; r.w += e.win; r.z += e.zimo; r.d += e.deal; r.sc += e.dx;
+          if (e.win && e.tai > r.mt) { r.mt = e.tai; r.mtn = e.best || ''; }
+        }
+        for (const e of (b.match || [])) { if (!all[e.uid]) continue; const r = dd[e.uid] || (dd[e.uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 }); r.m++; if (e.first) r.f++; }
+        const puts = { stats: all, [dk]: dd };
+        if (!(await this.state.storage.get('sd0'))) puts.sd0 = day;
+        await this.state.storage.put(puts);
         return json({ ok: true });
       }
-      return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
+      const from = url.searchParams.get('from'), to = url.searchParams.get('to'), d0 = (await this.state.storage.get('sd0')) || '';
+      if (from && to) {   // 區間加總
+        const days = await this.state.storage.list({ prefix: 'sd:', start: 'sd:' + from, end: 'sd:' + to + '~' }), sum = {};
+        for (const dd of days.values()) for (const [uid, v] of Object.entries(dd)) {
+          const r = sum[uid] || (sum[uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.h += v.h; r.w += v.w; r.z += v.z; r.d += v.d; r.sc += v.sc; r.m += v.m; r.f += v.f;
+          if (v.mt > r.mt) { r.mt = v.mt; r.mtn = v.mtn; }
+        }
+        return json({ ok: true, d0, list: Object.entries(sum).map(([uid, v]) => ({ ...v, n: (all[uid] && all[uid].n) || '', p: (all[uid] && all[uid].p) || '', uid })) });
+      }
+      return json({ ok: true, d0, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
     }
     if (url.pathname === '/netlog') {   // 連線報告（只在名為 netlog 的那一個實例裡用，留最近 60 將）
       const list = (await this.state.storage.get('nl')) || [];
@@ -4483,8 +4542,9 @@ export default {
         // 房主還沒同意（或拒絕）的陌生人：看不到朋友的名字、頭像和戰績
         const mc = await memberCheck(env, prof);
         if (mc.st === 'pend' || mc.st === 'no') return cors(env, req, json({ ok: false, e: 'member' }, 403));
-        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
-        return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
+        const isD = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v), rng = isD(b.from) && isD(b.to) && b.from <= b.to;
+        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats' + (rng ? `?from=${b.from}&to=${b.to}` : ''))).json();
+        return cors(env, req, json({ ok: true, d0: o.d0 || '', list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }
       if (url.pathname === '/pair') {
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
