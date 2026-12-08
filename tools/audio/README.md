@@ -25,7 +25,11 @@
 - `sfx.py` 加了 slap（拖鞋）、egg（雞蛋）、clink（乾杯），接在最後，舊音效位置不變。
 - 改完檔案記得 `python3 tools/stamp_assets.py`。
 
-## 2026-12-08 賭神台詞包（還沒產生）
-- `phrases.py` 的 `Q`：17 句賭神台詞切成 32 段（照逗號、問號、驚嘆號切），有台灣注音；`python3 phrases.py` 輸出 `ids_q.json`（PrimeTTS），`python3 kokoro_ids.py` 輸出 `kokoro_ph_q.json`（Kokoro）。
-- 每個聲音另外做一個 `voice/zh-<聲音>-q.mp3`，位置貼到 `index.html` 的 `VPQ`（例：`VPQ.f = { file: '/voice/zh-f-q.mp3', off: [...] }`，順序照 `VP_Q`）。講到台詞才下載，不影響原本快捷語。
-- 產生方式同上：要使用者電腦開著、桌面版 Claude 的內建瀏覽器連上。還沒做之前，這些台詞用手機語音念。
+## 2026-12-08 台詞包（voice/zh-<聲音>-q.mp3，六種聲音）
+- `phrases.py` 的 `Q`：經典台詞 17 句＋賭神語錄 20 句，照逗號、問號、驚嘆號切成 74 段，每段手寫台灣注音（Full house→ㄈㄨ ㄏㄠ ㄙ、A士→ㄟ ㄙ、電話號碼逐字念）。`python3 phrases.py` 輸出 `ids_q.json`，`python3 kokoro_ids.py` 輸出 `kokoro_ph_q.json`。
+- 產生：在使用者電腦的內建瀏覽器打開 tw-mahjong.github.io 任一頁，用 onnxruntime-web 1.20.1 跑模型。
+  - PrimeTTS（欣然 sid0、安辰 sid1、柏文 sid2）：輸入要「插空白」（VITS add_blank：每個音素前後插 0，tone 同樣插 0），lang 全 0，noise_scale 0.45、length_scale 1.12。不插空白會快三倍。
+  - Kokoro（小晴 zf_001、志明 zm_009、家豪 zm_014）：tokenizer.json 的 vocab 逐字轉 id，前後補 0，style 取 voice 檔第「音素數」列。輸出 24kHz 原樣存，降頻在本機做。內建瀏覽器的分頁在背景會被節流，Kokoro 要放在自己建的 Web Worker 裡跑（可以開兩個平行跑）。
+  - 每個聲音存成 `mjq_<聲音>.pcm`（int16 串接）＋`mjq_<聲音>.json`（{sr, keys, lens}），用瀏覽器下載存到使用者的 D:\下載，再用 device_stage_files 拿回來。
+- `python3 build_q.py <資料夾> <聲音> <輸出名>`：24kHz 用 resample_poly 降到 16kHz，其餘跟 build_voice.py 一樣；位置貼到 `index.html` 的 `VPQ`，順序照 `VP_Q`（＝Q 的順序）。改完跑 `python3 tools/stamp_assets.py`。
+- 播放：講到台詞時才下載該聲音的台詞包（打開對話框會先下載自己的）；還沒下載好就等最多 3 秒，不先用手機語音念。

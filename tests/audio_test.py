@@ -23,7 +23,19 @@ async def main():
               out.missing = ['碰','吃','槓','胡了','自摸','補花','流局','天聽','地聽','眼牌','擲骰定莊','八仙過海','七搶一','聲音開啟','快點啦','等我一下','好牌','又放槍了','運氣真好','我要胡了喔','不好意思','謝謝大家'].filter(x => VP_T.indexOf(x) < 0);
               return out; }""")
             print(json.dumps(r, ensure_ascii=False))
-            ok = all(isinstance(r[i], dict) and r[i]['lastEnd'] <= r[i]['dur'] and r[i]['loudStart'] <= 2 for i in ('f', 'f2', 'm1', 'm2', 'm3', 'm4')) and isinstance(r['sfx'], dict) and r['say'] and r['sfxPlay'] and not r['missing'] and not errs
+            # 台詞包（賭神台詞）：六種聲音都下載、解碼得了，位置都在檔案裡；所有台詞每一段都有預錄；載好之後整句用預錄念
+            q = await pg.evaluate("s => __T.ev(s)", """(async () => { const out = {}; const ids = ['f','f2','m1','m2','m3','m4'];
+              ids.forEach(vpLoadQ); for (let i = 0; i < 80 && !ids.every(id => VPS.buf[id + ':q']); i++) await new Promise(r => setTimeout(r, 100));
+              for (const id of ids) { const B = VPS.buf[id + ':q']; if (!B || !VPQ[id]) { out[id] = 'notloaded'; continue; } const off = VPQ[id].off; const last = off[off.length - 1];
+                const d = B.getChannelData(0); let bad = 0; for (const [o] of off) { const i0 = Math.floor(o * B.sampleRate); let pk = 0; for (let i = i0; i < i0 + B.sampleRate * .02; i++) pk = Math.max(pk, Math.abs(d[i] || 0)); if (pk > .15) bad++; }
+                out[id] = { n: off.length, dur: +B.duration.toFixed(2), lastEnd: +(last[0] + last[1]).toFixed(2), loudStart: bad }; }
+              out.nq = VP_Q.length;
+              out.miss = []; for (const t of PHRASES.slice(16)) for (const x of t.split(/[，,、。？?！!～]/).map(x => x.trim()).filter(Boolean)) if (VP_T.indexOf(x) < 0 && VP_Q.indexOf(x) < 0) out.miss.push(x);
+              out.say = ids.map(id => sayPack(PHRASES[52], id)); return out; })()""")
+            print(json.dumps(q, ensure_ascii=False))
+            qok = all(isinstance(q[i], dict) and q[i]['n'] == q['nq'] and q[i]['lastEnd'] <= q[i]['dur'] and q[i]['loudStart'] <= 2 for i in ('f', 'f2', 'm1', 'm2', 'm3', 'm4')) and not q['miss'] and all(x is True for x in q['say'])
+            if not qok: print('台詞包檢查失敗')
+            ok = qok and all(isinstance(r[i], dict) and r[i]['lastEnd'] <= r[i]['dur'] and r[i]['loudStart'] <= 2 for i in ('f', 'f2', 'm1', 'm2', 'm3', 'm4')) and isinstance(r['sfx'], dict) and r['say'] and r['sfxPlay'] and not r['missing'] and not errs
             print('結果：' + ('全部通過' if ok else '失敗'), errs)
             if not ok: sys.exit(1)
             await b.close()

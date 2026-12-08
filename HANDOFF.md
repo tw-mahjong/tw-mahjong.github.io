@@ -233,3 +233,4 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 - 2026-12-08：賭神台詞預錄準備好了（phrases.py 的 Q、ids_q.json、kokoro_ph_q.json；index.html 的 VP_Q／VPQ／vpLoadQ，sayPack 會從主檔或台詞包找每一段），但還沒產生聲音檔：需要使用者電腦連上內建瀏覽器跑模型（見 tools/audio/README.md）。
 - 2026-12-08：對話框第三頁「賭神語錄」20 句（PHRASES 33～52，伺服器上限改 i<80）。還沒做注音／預錄，產生台詞包時要一起加進 phrases.py 的 Q。
 - 2026-12-08：重播牌庫改成真正的摸牌順序：startHand 配完牌記 G.wall0（配牌後牌牆），摸牌記 G.wf（牌頭摸走幾張）／G.wb（牌尾）；wall0 只在 result/over 時才打包送出（不會在打牌時洩漏）。重播時從最後一格（結算）拿 wall0，照每格的 wf/wb 把摸走的變暗，下一張金框，最後 16 張紅框。更新前打的局沒有 wall0，會顯示提示。
+- 2026-12-08：台詞包完成：經典台詞＋賭神語錄共 37 句（74 段）六種聲音都預錄好（voice/zh-<聲音>-q.mp3，index.html 的 VPQ）。講到台詞才下載；打開對話框先下載自己的；還沒下載好會等最多 3 秒（sayPack 回 'q'），不先用手機語音。產生方式見 tools/audio/README.md（build_q.py）。audio_test 加了台詞包檢查。

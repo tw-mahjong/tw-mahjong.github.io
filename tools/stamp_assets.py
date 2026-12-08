@@ -3,6 +3,7 @@
 import hashlib, os, re, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 FILES = ['sfx.mp3', 'voice/zh-f.mp3', 'voice/zh-f2.mp3', 'voice/zh-m1.mp3', 'voice/zh-m2.mp3', 'voice/zh-m3.mp3', 'voice/zh-m4.mp3',
+         'voice/zh-f-q.mp3', 'voice/zh-f2-q.mp3', 'voice/zh-m1-q.mp3', 'voice/zh-m2-q.mp3', 'voice/zh-m3-q.mp3', 'voice/zh-m4-q.mp3',
          'faces-color.webp', 'faces-elegant.webp', 'faces-lacquer.webp']
 p = os.path.join(ROOT, 'index.html'); s = open(p, encoding='utf8').read(); n = 0
 for f in FILES:
