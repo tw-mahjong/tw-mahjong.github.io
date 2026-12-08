@@ -290,7 +290,7 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao', 'nudge'].includes(m.kind)) return;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao', 'zongzi', 'mooncake', 'gift', 'champagne', 'nudge'].includes(m.kind)) return;
     if (m.kind === 'nudge') {   // 催一下：只能催「正在等他、他還沒動作」的人，每人 8 秒最多一次
       const w = G.wait; if (!w || !w.seats.includes(to) || (w.ans && w.ans[to])) return;
       const t = Date.now(); if (t - (s.nudgeAt || 0) < 8000) return; s.nudgeAt = t;

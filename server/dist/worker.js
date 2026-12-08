@@ -2388,9 +2388,11 @@ function fit() {
 }
 
 // ---- 互動小道具：點對手頭像，丟玫瑰／乾杯／番茄／雞蛋／拖鞋／炸彈（線上四家都看得到） ----
-const PROPS = [['rose', '🌹', '送花'], ['beer', '🍻', '乾杯'], ['tomato', '🍅', '番茄'], ['egg', '🥚', '雞蛋'], ['slipper', '🩴', '拖鞋'], ['bomb', '💣', '炸彈'], ['hongbao', '🧧', '紅包']];
-const PROP_UPRIGHT = new Set(['rose', 'beer', 'hongbao']);
-const propList = () => PROPS.filter(p => p[0] !== 'hongbao' || LOOK.theme === 'cny');   // 紅包只有開新春主題才能丟（別人照樣看得到）   // 飛過去不旋轉
+const ZONGZI = '<svg class="festsvg" viewBox="0 0 64 64"><path d="M32 4 L60 56 Q32 64 4 56 Z" fill="#3f9b3a" stroke="#1f5e1c" stroke-width="3" stroke-linejoin="round"/><path d="M32 4 L22 58 M32 4 L44 58" stroke="#7fcf6a" stroke-width="3" fill="none"/><path d="M9 44 Q32 52 55 44" stroke="#c9a15a" stroke-width="5" fill="none"/></svg>';
+const PROPS = [['rose', '🌹', '送花'], ['beer', '🍻', '乾杯'], ['tomato', '🍅', '番茄'], ['egg', '🥚', '雞蛋'], ['slipper', '🩴', '拖鞋'], ['bomb', '💣', '炸彈'], ['hongbao', '🧧', '紅包'], ['zongzi', ZONGZI, '粽子'], ['mooncake', '🥮', '月餅'], ['gift', '🎁', '禮物'], ['champagne', '🍾', '香檳']];
+const PROP_UPRIGHT = new Set(['rose', 'beer', 'hongbao', 'gift', 'champagne']);
+const FEST_PROPS = new Set(['hongbao', 'zongzi', 'mooncake', 'gift', 'champagne']);   // 節慶專屬道具：開了那個節慶主題才能丟
+const propList = () => PROPS.filter(p => !FEST_PROPS.has(p[0]) || (theme() && THEMES[theme()].prop === p[0]));   // 紅包只有開新春主題才能丟（別人照樣看得到）   // 飛過去不旋轉
 let propCool = 0;
 function stageXY(el) {
   // 用版面位置算（不受整個畫面旋轉、縮放影響；手機直拿時畫面會轉 90 度）
@@ -2458,7 +2460,7 @@ function propFly(from, to, kind) {
   const a = avEl(from), b = avEl(to), st = $('stage'); if (!a || !b || !st) return;
   const P = PROPS.find(p => p[0] === kind); if (!P) return;
   const [x1, y1] = stageXY(a), [x2, y2] = stageXY(b);
-  const f = document.createElement('div'); f.className = 'pfly'; f.textContent = P[1]; st.appendChild(f);
+  const f = document.createElement('div'); f.className = 'pfly'; f.innerHTML = P[1]; st.appendChild(f);
   const mx = (x1 + x2) / 2, my = Math.max(40, Math.min(y1, y2) - 120 - Math.abs(x2 - x1) * .08);
   const anim = f.animate([
     { transform: `translate(${x1}px,${y1}px) translate(-50%,-50%) rotate(0deg) scale(.8)` },
@@ -2475,6 +2477,10 @@ function propFly(from, to, kind) {
     if (kind === 'egg') hit.innerHTML = '<s></s><b>🥚</b><u>🍳</u>';
     if (kind === 'slipper') hit.innerHTML = '<b>🩴</b><u>💫</u>';
     if (kind === 'hongbao') hit.innerHTML = '<b>🧧</b><em>恭喜發財</em>' + [0, 1, 2, 3, 4, 5].map(i => `<i style="--dx:${(i - 2.5) * 22}px;--d:${150 + i * 60}ms">🪙</i>`).join('');
+    if (kind === 'zongzi') hit.innerHTML = `<b>${ZONGZI}</b><em>端午安康</em>`;
+    if (kind === 'mooncake') hit.innerHTML = '<b>🥮</b><em>中秋快樂</em>' + [0, 1, 2, 3, 4].map(i => `<i style="--dx:${(i - 2) * 22}px;--d:${150 + i * 70}ms">✨</i>`).join('');
+    if (kind === 'gift') hit.innerHTML = '<b>🎁</b><em>聖誕快樂</em>' + [0, 1, 2, 3, 4, 5].map(i => `<i style="--dx:${(i - 2.5) * 22}px;--d:${150 + i * 60}ms">⭐</i>`).join('');
+    if (kind === 'champagne') hit.innerHTML = '<b>🍾</b><em>新年快樂</em>' + [0, 1, 2, 3, 4, 5].map(i => `<i style="--dx:${(i - 2.5) * 22}px;--d:${120 + i * 60}ms">🎉</i>`).join('');
     if (kind === 'beer') hit.innerHTML = '<b>🍻</b>' + [0, 1, 2, 3, 4].map(i => `<i style="--dx:${(i - 2) * 20}px;--d:${120 + i * 70}ms">🫧</i>`).join('');
     st.appendChild(hit); setTimeout(() => hit.remove(), 1800);
     if (kind === 'bomb' || kind === 'slipper') { b.classList.remove('pshake'); void b.offsetWidth; b.classList.add('pshake'); setTimeout(() => b.classList.remove('pshake'), 700); }
@@ -2484,6 +2490,10 @@ function propFly(from, to, kind) {
       else if (kind === 'egg') sfx('egg') || sfx('splat', .8, 1.3) || (clack(1, .5), clack(.7, .35));
       else if (kind === 'slipper') sfx('slap') || sfx('slam', .9, 1.4) || clack(1, .7);
       else if (kind === 'hongbao') sfx('coins') || tones([1568, 2093, 2637], .12, 'triangle', .14, .07);
+      else if (kind === 'zongzi') tones([392, 523, 659], .14, 'triangle', .14, .08);
+      else if (kind === 'mooncake') tones([784, 988, 1175, 1568], .16, 'sine', .12, .09);
+      else if (kind === 'gift') tones([1319, 1568, 1976, 2637], .14, 'triangle', .12, .08);
+      else if (kind === 'champagne') sfx('clink') || tones([180, 2350, 2480], .3, 'sine', .12, .09);
       else if (kind === 'beer') sfx('clink') || tones([2350, 2480], .5, 'sine', .12, .11);
       else sfx('boom') || (tones([110, 82, 65], .25, 'sawtooth', .22, .06), clack(1, .3));
     } catch (e) { }
@@ -2622,7 +2632,7 @@ function winShowCheck() {
   try { const a = avEl(r.w); if (a) a.classList.add('wsWin'); if (!tsumo && r.payer >= 0) { const b = avEl(r.payer); if (b) b.classList.add('wsPay'); } } catch (e) { }
   try { const f = $('felt'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } catch (e) { }
   buzz(bi && bi.big ? [120, 60, 120] : [90, 50, 60]);
-  if (LOOK.theme === 'cny') WS.t.push(setTimeout(() => { try { cnyFirecracker(); } catch (e) { } }, 500));
+  if (theme()) WS.t.push(setTimeout(() => { try { theme() === 'cny' ? cnyFirecracker() : festWin(theme()); } catch (e) { } }, 500));
   if (merge) {
     el.classList.add('merge'); if (bi.big) el.classList.add('huge');
     const glints = Array.from({ length: bi.big ? 22 : 14 }, () => `<u class="gl" style="--x:${Math.round(-280 + Math.random() * 560)}px;--y:${Math.round(-150 + Math.random() * 300)}px;--d:${(.6 + Math.random() * 1.8).toFixed(2)}s;--s:${(.6 + Math.random() * .9).toFixed(2)}">✦</u>`).join('');
@@ -2640,6 +2650,31 @@ function cnyFirecracker() {
   el.innerHTML = bits + pops;
   sfx('fire', .9) || tones([200, 180, 220, 160], .04, 'square', .06, .05);
   clearTimeout(cnyFirecracker.t); cnyFirecracker.t = setTimeout(() => { el.innerHTML = ''; }, 3200);
+}
+// 其他節慶胡牌特效：端午水花＋鼓聲、中秋孔明燈＋桂花、聖誕雪花＋鈴鐺、跨年煙火
+function festWin(k) {
+  let el = $('festFx'); if (!el) { el = document.createElement('div'); el.id = 'festFx'; $('stage').appendChild(el); }
+  const R = (a, b) => a + Math.random() * (b - a), f = v => v.toFixed(2);
+  let h = '';
+  if (k === 'ny') {   // 煙火：5 團，每團 18 顆往外散
+    h += Array.from({ length: 5 }, (_, n) => `<u class="fw" style="--x:${f(R(15, 85))}%;--d:${f(n * .35)}s"></u>`).join('');
+    for (let n = 0; n < 5; n++) { const x = R(15, 85), y = R(12, 45), d = n * .35, c = ['#ffd76a', '#ff5a8a', '#7fd3ff', '#9dff8a', '#d59bff'][n];
+      for (let j = 0; j < 24; j++) { const a = j / 24 * Math.PI * 2, r = R(120, 190); h += `<i style="--x:${f(x)}%;--y:${f(y)}%;--c:${c};--d:${f(d)}s;--t:1.7s;--w:11px;--h:11px;--dx:${f(Math.cos(a) * r)}px;--dy:${f(Math.sin(a) * r + 30)}px"></i>`; } }
+    [0, .35, .7, 1.05, 1.4].forEach(d => setTimeout(() => { try { tones([90, 70], .25, 'sawtooth', .12, .04); tones([2400, 1800, 2600], .05, 'square', .03, .03); } catch (e) { } }, d * 1000));
+  } else if (k === 'xmas') {
+    h = Array.from({ length: 40 }, (_, i) => `<b style="--x:${f(R(0, 100))}%;--d:${f(R(0, 1.2))}s;--t:${f(R(2, 3.2))}s;--r:${Math.round(R(-360, 360))}deg;--s:${Math.round(R(18, 36))}px">${i % 6 ? '❄️' : '⭐'}</b>`).join('');
+    tones([1319, 1568, 1319, 1568, 2093], .22, 'sine', .14, .16);
+  } else if (k === 'moon') {
+    h = Array.from({ length: 7 }, () => `<em style="--x:${f(R(8, 88))}%;--d:${f(R(0, 1))}s;--t:${f(R(2.6, 3.4))}s;--dx:${Math.round(R(-40, 40))}px;--s:${Math.round(R(30, 46))}px">🏮</em>`).join('')
+      + Array.from({ length: 30 }, () => `<b style="--x:${f(R(0, 100))}%;--d:${f(R(0, 1.4))}s;--t:${f(R(2.2, 3.2))}s;--r:${Math.round(R(-300, 300))}deg;--s:${Math.round(R(12, 20))}px;color:#ffcf4a">✿</b>`).join('');
+    tones([523, 659, 784, 1047, 1319], .3, 'sine', .12, .14);
+  } else if (k === 'dw') {   // 水花往上噴再落下＋咚咚鼓聲
+    h += '<em style="--x:44%;--d:0s;--t:3s;--dx:0px;--s:90px">🐉</em>';
+    for (let j = 0; j < 46; j++) { const x = R(8, 92); h += `<i style="--x:${f(x)}%;--y:96%;--c:${j % 3 ? '#9fe6ff' : '#ffffff'};--d:${f(R(0, .9))}s;--t:1.6s;--w:14px;--h:18px;--dx:${Math.round(R(-60, 60))}px;--dy:-${Math.round(R(160, 300))}px"></i>`; }
+    [0, .3, .6, .75, 1.05].forEach(d => setTimeout(() => { try { tones([110, 70], .18, 'sine', .3, .02); } catch (e) { } }, d * 1000));
+  }
+  el.innerHTML = h;
+  clearTimeout(festWin.t); festWin.t = setTimeout(() => { el.innerHTML = ''; }, 4000);
 }
 // ---- 大牌胡牌特效 ----
 const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
@@ -2734,13 +2769,44 @@ function lookBack3() { return lookB()[4]; }
 let CMP = 'wind';   // 牌桌正中間：圈風大字（使用者 2026-12-06 選；剩牌數 2D/3D 都在左下）
 const LOOK_BTN = [['a', '描邊'], ['b', '白底'], ['c', '霓虹'], ['d', '扁平'], ['e', '金框']];   // 吃碰槓胡按鈕樣式，使用者 2026-12-06 選 A 當預設
 const CNY_FELT = ['cny', '新春紅', '#c42a24', '#951512', '#560605'];
+// 節慶主題：k、名稱、圖示、桌布、說明（設定頁小字）、專屬道具
+const THEMES = {
+  cny: { n: '新春', i: '🧧', felt: CNY_FELT, note: '紅桌布、燈籠、鞭炮、紅包', prop: 'hongbao' },
+  dw: { n: '端午', i: '🐉', felt: ['dw', '端午綠', '#1f9a7e', '#0f6b55', '#063a2e'], note: '龍舟、艾草、划龍舟鼓聲、粽子', prop: 'zongzi' },
+  moon: { n: '中秋', i: '🥮', felt: ['moon', '中秋夜', '#2b4a8f', '#1a2d63', '#0a1433'], note: '滿月、玉兔、孔明燈、月餅', prop: 'mooncake' },
+  xmas: { n: '聖誕', i: '🎄', felt: ['xmas', '聖誕綠', '#2a8a4a', '#17602f', '#0a3519'], note: '下雪、鈴鐺、聖誕樹、禮物', prop: 'gift' },
+  ny: { n: '跨年', i: '🎆', felt: ['ny', '跨年夜', '#4a2a8a', '#2b175c', '#120830'], note: '星空、煙火、香檳', prop: 'champagne' },
+};
+// 農曆節日的國曆日期（春節初一、端午、中秋），「自動」照日期換主題用
+const FEST_DAYS = { cny: ['2026-02-17', '2027-02-06', '2028-01-26', '2029-02-13', '2030-02-03'], dw: ['2026-06-19', '2027-06-09', '2028-05-28', '2029-06-16', '2030-06-05'], moon: ['2026-09-25', '2027-09-15', '2028-10-03', '2029-09-22', '2030-09-12'] };
+function festAuto(d = new Date()) {
+  const day = 864e5, t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const near = (k, before, after) => FEST_DAYS[k].some(x => { const [y, m, dd] = x.split('-').map(Number), f = new Date(y, m - 1, dd).getTime(); return t >= f - before * day && t <= f + after * day; });
+  if (near('cny', 7, 15)) return 'cny';   // 除夕前一週到元宵
+  if (near('dw', 7, 2)) return 'dw';
+  if (near('moon', 7, 2)) return 'moon';
+  const m = d.getMonth() + 1, dd = d.getDate();
+  if (m === 12 && dd >= 15 && dd <= 26) return 'xmas';
+  if ((m === 12 && dd >= 27) || (m === 1 && dd <= 3)) return 'ny';
+  return '';
+}
+const theme = () => LOOK.theme === 'auto' ? festAuto() : (THEMES[LOOK.theme] ? LOOK.theme : '');
+function festDecoHTML(k) {
+  const ln = (e, x, d = 0, fs = 44) => `<span class="ln" style="${x};animation-delay:${d}s;font-size:${fs}px">${e}</span>`;
+  if (k === 'cny') return ln('🏮', 'left:15%') + ln('🏮', 'left:24%', .5, 34) + ln('🏮', 'right:24%', .8, 34) + ln('🏮', 'right:15%', .3);
+  if (k === 'dw') return ln('🌿', 'left:15%') + ln('🌿', 'right:15%', .4) + '<span class="boat">🛶</span>';
+  if (k === 'moon') return '<span class="moon"></span>' + [[12, 20], [22, 50], [30, 14], [70, 44], [78, 18], [40, 60]].map(([x, y], i) => `<span class="tw" style="left:${x}%;top:${y}px;animation-delay:${i * .4}s">✦</span>`).join('') + ln('🏮', 'left:15%', .2, 36);
+  if (k === 'xmas') return ln('🔔', 'left:15%') + ln('🔔', 'right:15%', .5) + Array.from({ length: 18 }, (_, i) => `<span class="sn" style="left:${(i * 5.7 + 3) % 100}%;font-size:${10 + (i * 7) % 12}px;--t:${7 + (i % 5)}s;--d:${(i * .45).toFixed(2)}s;--x2:${(i % 2 ? 1 : -1) * (20 + i * 2)}px">❄</span>`).join('');
+  if (k === 'ny') { const y = new Date().getMonth() === 11 ? new Date().getFullYear() + 1 : new Date().getFullYear(); return `<span class="yr">${y}</span>` + [[10, 24], [20, 60], [32, 16], [68, 18], [80, 56], [90, 22]].map(([x, yy], i) => `<span class="tw" style="left:${x}%;top:${yy}px;animation-delay:${i * .35}s">✦</span>`).join(''); }
+  return '';
+}
 function applyLook() {
   if (HEADLESS) return;
-  const cny = LOOK.theme === 'cny';
-  document.documentElement.classList.toggle('cny', cny);
+  const th = theme(), cny = th === 'cny', H = document.documentElement.classList;
+  H.toggle('cny', cny); H.toggle('fest', !!th); for (const k in THEMES) H.toggle('th-' + k, th === k);
   for (const [k] of LOOK_BTN) document.documentElement.classList.toggle('abs-' + k, k !== 'a' && (LOOK.btn || 'a') === k);
-  if (cny && !$('cnyDeco') && $('felt')) { const e = document.createElement('div'); e.id = 'cnyDeco'; e.innerHTML = '<span class="ln" style="left:15%">🏮</span><span class="ln" style="left:24%;animation-delay:.5s;font-size:34px">🏮</span><span class="ln" style="right:24%;animation-delay:.8s;font-size:34px">🏮</span><span class="ln" style="right:15%;animation-delay:.3s">🏮</span>'; $('felt').appendChild(e); }
-  const d = document.documentElement.style, f = cny ? CNY_FELT : lookF(), b = lookB();
+  if ($('felt')) { let e = $('festDeco'); if (!e) { e = document.createElement('div'); e.id = 'festDeco'; $('felt').appendChild(e); } if (e.dataset.k !== th) { e.dataset.k = th; e.innerHTML = festDecoHTML(th); } }
+  const d = document.documentElement.style, f = th ? THEMES[th].felt : lookF(), b = lookB();
   d.setProperty('--felt1', f[2]); d.setProperty('--felt2', f[3]); d.setProperty('--felt3', f[4]);
   d.setProperty('--bkL', b[2]); d.setProperty('--bkD', b[3]); d.setProperty('--bkF', b[5]); d.setProperty('--bkHi', b[6]);
   if ((LOOK.face || 'orig') !== FACE.set) faceSet(LOOK.face || 'orig');
@@ -2748,40 +2814,42 @@ function applyLook() {
   try { if (R3D.on && G && G.players) R3D.update(Math.max(0, mySeat()), false); } catch (e) { }
 }
 function lookSettings() {
+  let festOpen = false;   // 節慶主題：平常只顯示目前的，按「換主題」才展開
   let btnOpen = false;   // 按鈕樣式：平常只顯示目前這款，按「換樣式」才展開 5 款
   return new Promise(done => {
     const draw = () => {
       // 一個畫面放得下：標題列放「完成」，下面左右兩欄（左：桌布、牌背；右：牌面、新春、畫面）
       $('card').innerHTML = `<div class="setp look"><div class="lhead"><h2>外觀設定</h2><button type="button" class="ldone" data-done="1">完成</button></div>
         <div class="lgrid"><div>
-          <div class="lrow"><span class="lb">桌布</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${LOOK.theme !== 'cny' && lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
+          <div class="lrow"><span class="lb">桌布</span><div class="swr">${LOOK_FELT.map(([k, n, a, b, c]) => `<button type="button" class="lsw ${!theme() && lookF()[0] === k ? 'on' : ''}" data-felt="${k}"><i style="background:radial-gradient(ellipse at 50% 45%,${a},${b} 55%,${c})"></i>${n}</button>`).join('')}</div></div>
           <div class="lrow"><span class="lb">牌背</span><div class="swr">${LOOK_BACK.map(([k, n, a, b]) => `<button type="button" class="lsw tb ${lookB()[0] === k ? 'on' : ''}" data-back="${k}"><i style="background:linear-gradient(180deg,${a},${b})"></i>${n}</button>`).join('')}</div></div>
         </div><div>
           <div class="lrow"><span class="lb">牌面</span><div class="swr">${LOOK_FACE.map(([k, n]) => `<button type="button" class="lsw fc ${(LOOK.face || 'orig') === k ? 'on' : ''}" data-face="${k}"><i class="fcp">${k === 'orig' ? `<span class="fco" style="background-image:url(${PHOTO_FACES[31]})"></span>` : tileHTML(31, 'fcprev')}</i>${n}</button>`).join('')}</div></div>
           <div class="lrow"><span class="lb">按鈕</span>${btnOpen ? `<div class="abopts">${LOOK_BTN.map(([k, n]) => `<button type="button" class="abpv v-${k} ${(LOOK.btn || 'a') === k ? 'on' : ''}" data-btn="${k}"><i class="ab win">胡</i>${n}</button>`).join('')}</div>` : `<span class="abpv v-${LOOK.btn || 'a'} on"><i class="ab win">胡</i>${(LOOK_BTN.find(x => x[0] === (LOOK.btn || 'a')) || LOOK_BTN[0])[1]}</span><button type="button" class="abmore" data-btnopen="1">換樣式 ›</button>`}</div>
-          <div class="lrow"><span class="lb">🧧 新春</span><div class="seg"><button type="button" data-theme="" class="${LOOK.theme !== 'cny' ? 'on' : ''}">關</button><button type="button" data-theme="cny" class="${LOOK.theme === 'cny' ? 'on' : ''}">開</button></div><small>紅桌布、燈籠、鞭炮、紅包</small></div>
+          <div class="lrow"><span class="lb">節慶</span>${festOpen ? `<div class="festopts">${[['', '關'], ['auto', '自動']].concat(Object.keys(THEMES).map(k => [k, THEMES[k].i + ' ' + THEMES[k].n])).map(([k, n]) => `<button type="button" data-theme="${k}" class="${(LOOK.theme || '') === k ? 'on' : ''}">${n}</button>`).join('')}</div>` : `<span class="festcur">${LOOK.theme === 'auto' ? '自動' + (theme() ? `（現在：${THEMES[theme()].i} ${THEMES[theme()].n}）` : '（現在沒有節日）') : theme() ? THEMES[theme()].i + ' ' + THEMES[theme()].n : '關'}</span><button type="button" class="abmore" data-festopen="1">換主題 ›</button>`}${festOpen ? '' : `<small>${LOOK.theme === 'auto' ? '過年、端午、中秋、聖誕、跨年前後自動換' : theme() ? THEMES[theme()].note : ''}</small>`}</div>
           <div class="lrow"><span class="lb">畫面</span><div class="seg"><button type="button" data-lite="0" class="${!LOOK.lite ? 'on' : ''}">3D 精緻</button><button type="button" data-lite="1" class="${LOOK.lite ? 'on' : ''}">2D 省電</button></div><small>手機會燙選 2D</small></div>
         </div></div>
         <p class="note">只改這支手機的畫面。新牌面取自 KDE 開源麻將牌組（GPL）。</p></div>`;
     };
     draw(); $('modal').className = 'open';
     $('card').onclick = e => {
-      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme],[data-btn],[data-btnopen]'); if (!b) return;
+      const b = e.target.closest('[data-felt],[data-back],[data-face],[data-lite],[data-done],[data-theme],[data-btn],[data-btnopen],[data-festopen]'); if (!b) return;
       if (b.dataset.btnopen) { btnOpen = true; draw(); return; }
+      if (b.dataset.festopen) { festOpen = true; draw(); return; }
       if (b.dataset.btn) { LOOK.btn = b.dataset.btn; btnOpen = false; }
-      if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme && LOOK.theme !== b.dataset.theme ? b.dataset.theme : undefined;   // 再按一次「開」也會關掉
+      if (b.dataset.theme !== undefined) { LOOK.theme = b.dataset.theme || undefined; festOpen = false;
         try { if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.lite) { LOOK.lite = b.dataset.lite === '1'; try { if (LOOK.lite) R3D.stop(); else if (!R3D.on) { R3D.init(); fit(); } if (G && G.players) render(); } catch (e) { } }
       if (b.dataset.face) LOOK.face = b.dataset.face;
       if (b.dataset.done) { $('modal').className = ''; $('card').onclick = null; done(); return; }
-      if (b.dataset.felt) { LOOK.felt = b.dataset.felt; LOOK.theme = undefined; }   // 自己選了桌布顏色就關掉新春主題
+      if (b.dataset.felt) { LOOK.felt = b.dataset.felt; LOOK.theme = undefined; }   // 自己選了桌布顏色就關掉節慶主題
       if (b.dataset.back) LOOK.back = b.dataset.back;
       applyLook(); draw();
     };
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261207064704';
+const BUILD_ID = '20261208011028';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3752,7 +3820,7 @@ export class Room {
   prop(s, m) {
     const G = this.c && this.c.G; if (!G || !G.seats || G.phase === 'lobby') return;
     const from = G.seats.findIndex(x => x && x.key === s.key), to = +m.to;
-    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao', 'nudge'].includes(m.kind)) return;
+    if (from < 0 || !(to >= 0 && to < 4) || to === from || !['rose', 'tomato', 'bomb', 'beer', 'egg', 'slipper', 'hongbao', 'zongzi', 'mooncake', 'gift', 'champagne', 'nudge'].includes(m.kind)) return;
     if (m.kind === 'nudge') {   // 催一下：只能催「正在等他、他還沒動作」的人，每人 8 秒最多一次
       const w = G.wait; if (!w || !w.seats.includes(to) || (w.ans && w.ans[to])) return;
       const t = Date.now(); if (t - (s.nudgeAt || 0) < 8000) return; s.nudgeAt = t;
