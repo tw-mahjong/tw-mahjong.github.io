@@ -16,6 +16,7 @@ const enc8 = new TextEncoder();
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64uStr = s => b64u(enc8.encode(s));
 const unb64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+const twDay = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);   // 台灣日期 YYYY-MM-DD
 async function hmac(key, data) {
   const k = await crypto.subtle.importKey('raw', enc8.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', k, enc8.encode(data)));
@@ -242,10 +243,30 @@ export class Room {
           r.t = Date.now();
         }
         for (const e of (b.match || [])) { const r = all[e.uid]; if (!r) continue; r.m++; if (e.first) r.f++; }
-        await this.state.storage.put('stats', all);
+        // 每天一份（台灣日期），選日期區間時加總用
+        const day = twDay(Date.now()), dk = 'sd:' + day, dd = (await this.state.storage.get(dk)) || {};
+        for (const e of (b.hand || [])) {
+          const r = dd[e.uid] || (dd[e.uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.h++; r.w += e.win; r.z += e.zimo; r.d += e.deal; r.sc += e.dx;
+          if (e.win && e.tai > r.mt) { r.mt = e.tai; r.mtn = e.best || ''; }
+        }
+        for (const e of (b.match || [])) { if (!all[e.uid]) continue; const r = dd[e.uid] || (dd[e.uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 }); r.m++; if (e.first) r.f++; }
+        const puts = { stats: all, [dk]: dd };
+        if (!(await this.state.storage.get('sd0'))) puts.sd0 = day;
+        await this.state.storage.put(puts);
         return json({ ok: true });
       }
-      return json({ ok: true, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
+      const from = url.searchParams.get('from'), to = url.searchParams.get('to'), d0 = (await this.state.storage.get('sd0')) || '';
+      if (from && to) {   // 區間加總
+        const days = await this.state.storage.list({ prefix: 'sd:', start: 'sd:' + from, end: 'sd:' + to + '~' }), sum = {};
+        for (const dd of days.values()) for (const [uid, v] of Object.entries(dd)) {
+          const r = sum[uid] || (sum[uid] = { h: 0, w: 0, z: 0, d: 0, mt: 0, mtn: '', sc: 0, m: 0, f: 0 });
+          r.h += v.h; r.w += v.w; r.z += v.z; r.d += v.d; r.sc += v.sc; r.m += v.m; r.f += v.f;
+          if (v.mt > r.mt) { r.mt = v.mt; r.mtn = v.mtn; }
+        }
+        return json({ ok: true, d0, list: Object.entries(sum).map(([uid, v]) => ({ ...v, n: (all[uid] && all[uid].n) || '', p: (all[uid] && all[uid].p) || '', uid })) });
+      }
+      return json({ ok: true, d0, list: Object.entries(all).map(([uid, v]) => ({ ...v, uid })) });
     }
     if (url.pathname === '/netlog') {   // 連線報告（只在名為 netlog 的那一個實例裡用，留最近 60 將）
       const list = (await this.state.storage.get('nl')) || [];
@@ -847,8 +868,9 @@ export default {
         // 房主還沒同意（或拒絕）的陌生人：看不到朋友的名字、頭像和戰績
         const mc = await memberCheck(env, prof);
         if (mc.st === 'pend' || mc.st === 'no') return cors(env, req, json({ ok: false, e: 'member' }, 403));
-        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats')).json();
-        return cors(env, req, json({ ok: true, list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
+        const isD = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v), rng = isD(b.from) && isD(b.to) && b.from <= b.to;
+        const o = await (await env.ROOM.get(env.ROOM.idFromName('stats')).fetch('https://do/stats' + (rng ? `?from=${b.from}&to=${b.to}` : ''))).json();
+        return cors(env, req, json({ ok: true, d0: o.d0 || '', list: (o.list || []).map(x => ({ n: x.n, p: x.p, h: x.h, w: x.w, z: x.z, d: x.d, mt: x.mt, mtn: x.mtn, sc: x.sc, m: x.m, f: x.f, me: x.uid === prof.uid })) }));
       }
       if (url.pathname === '/pair') {
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });

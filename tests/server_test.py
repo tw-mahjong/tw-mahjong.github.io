@@ -262,6 +262,17 @@ async def main():
             lst = stj.get('list') or []
             rec(stj.get('ok') and len(lst) == 4 and all(x['h'] >= 1 for x in lst) and sum(1 for x in lst if x['me']) == 1, '戰績排行：四個人都有紀錄、標出自己', f"{len(lst)} 人")
             rec(sum(x['sc'] for x in lst) == 0, '戰績總輸贏加起來是 0', str([x['sc'] for x in lst]))
+            # 戰績選日期區間：今天的加總＝全部；很久以前的區間是空的；日期格式錯就當全部
+            q = lambda extra: B.evaluate("(x) => fetch('/stats', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(Object.assign({test:'harness-test-key', uid:'ub', name:'x'}, x))}).then(r => r.json())", extra)
+            import datetime as _dt
+            td = (_dt.datetime.utcnow() + _dt.timedelta(hours=8)).strftime('%Y-%m-%d')
+            st_today = await q({'from': td, 'to': td})
+            key = lambda L: sorted((x['n'], x['sc'], x['h'], x['w'], x['m']) for x in L)
+            rec(st_today.get('ok') and key(st_today.get('list', [])) == key(lst) and st_today.get('d0') == td, '戰績：選今天的加總和全部一樣', str(st_today)[:200])
+            st_old = await q({'from': '2020-01-01', 'to': '2020-01-31'})
+            rec(st_old.get('ok') and st_old.get('list') == [], '戰績：沒打牌的日期區間是空的', str(st_old)[:200])
+            st_bad = await q({'from': 'xx', 'to': '2020-01-31'})
+            rec(st_bad.get('ok') and key(st_bad.get('list', [])) == key(lst), '戰績：日期格式不對就顯示全部', '')
             # 重播分享：存得進去、拿得回來；沒登入不能存
             shr = await B.evaluate("() => fetch('/share', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({test:'harness-test-key', uid:'ub', name:'x', fr:['{\"a\":1}','{\"a\":2}'], label:'t'})}).then(r => r.json())")
             back = await B.evaluate(f"() => fetch('/rep?id={shr.get('id','x')}').then(r => r.json())") if shr.get('ok') else {}

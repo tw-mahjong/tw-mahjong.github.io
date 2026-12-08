@@ -51,6 +51,7 @@ const storeFor = id => {
     // 跟 Cloudflare 一樣：get/delete 可以一次給多個 key，put 可以一次給一個物件
     get: async k => Array.isArray(k) ? new Map(k.filter(x => m.has(x)).map(x => [x, structuredClone(m.get(x))])) : m.has(k) ? structuredClone(m.get(k)) : undefined,
     put: async (k, v) => { if (typeof k === 'object') { const e = Object.entries(k); if (e.length > 128) throw new Error('too many keys'); for (const [a, b] of e) m.set(a, structuredClone(b)); } else m.set(k, structuredClone(v)); },
+    list: async (o = {}) => new Map([...m.keys()].filter(k => (!o.prefix || k.startsWith(o.prefix)) && (!o.start || k >= o.start) && (!o.end || k < o.end)).sort().map(k => [k, structuredClone(m.get(k))])),
     delete: async k => Array.isArray(k) ? k.filter(x => m.delete(x)).length : m.delete(k)
   };
 };
