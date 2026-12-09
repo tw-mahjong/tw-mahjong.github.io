@@ -142,7 +142,7 @@ function viewFor(base, seat) {
   if (o.drawn && o.drawn.p !== seat && !reveal) o.drawn = { p: o.drawn.p, t: -1 };
   if (o.wait) {
     const w = o.wait, mine = seat >= 0 && w.seats.includes(seat);
-    if (w.kind === 'claim' || w.kind === 'rob') {
+    if (w.kind === 'claim' || w.kind === 'rob' || w.kind === 'ting0') {
       o.wait = { ...w, seats: mine ? [seat] : [], opts: mine && w.opts ? { [seat]: w.opts[seat] } : {}, ans: mine && w.ans[seat] ? { [seat]: w.ans[seat] } : {} };
     } else if (w.kind === 'turn') {
       o.wait = { ...w, opts: mine ? w.opts : [], ans: {}, forbid: mine ? w.forbid : [] };

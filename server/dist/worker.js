@@ -332,7 +332,7 @@ function mkWait(kind, seats, extra = {}) {
   G.wait = { id: ++G.wid, kind, seats, ans: {}, ...extra, dl: 0 };
   if (MODE === 'host' && (kind === 'claim' || kind === 'rob')) G.wait.minAt = t + CLAIM_WINDOW;
   // 出牌、吃碰槓胡都不計時：時間到也不會幫玩家決定，一律等玩家自己按
-  aiAt = t + ({ turn: 550, claim: 350, rob: 300, ready: 200 }[kind]) / SPEED;
+  aiAt = t + ({ turn: 550, claim: 350, rob: 300, ready: 200, ting0: 300 }[kind] || 300) / SPEED;
   // 強制胡：房間開了「強制胡牌」，或這個人已經報了眼牌 → 能自摸就自摸、能胡就胡，不能放棄
   {
     for (const s of seats) {
@@ -362,6 +362,9 @@ function stepPhase() {
       else if (w7 >= 0) G.peiHua = { special: 'qqy', winner: w7, payer: fl.indexOf(1) };
       G.cur = G.S.dealer; G.allow = true; G.ctx = {};
       if (G.peiHua && G.peiHua.winner === G.cur) return settlePei();
+      // 2026-12-09：配牌補完花就已經聽牌的閒家，先問要不要報天聽，再開始打牌（摸牌前就能報）
+      const t0 = [1, 2, 3].map(i => (G.S.dealer + i) % 4).filter(q => { const x = G.players[q]; return !x.ting && !x.melds.length && x.hand.length === 16 && waitsOf(x.hand, 0).length; });
+      if (t0.length) { G.phase = 'ting0'; mkWait('ting0', t0, { opts: Object.fromEntries(t0.map(q => [q, { ting: true }])) }); return r.had ? 550 : 0; }
       openTurn();
     }
     return r.had ? 550 : 0;
@@ -385,6 +388,10 @@ function resolveWait() {
   if (w.kind === 'turn') return applyTurn(w.ans[w.seats[0]]);
   if (w.kind === 'claim') return applyClaim(w);
   if (w.kind === 'rob') return applyRob(w);
+  if (w.kind === 'ting0') {
+    for (const q of w.seats) if (w.ans[q] && w.ans[q].type === 'ting' && G.noClaim) { G.players[q].ting = 'tian'; fx(q, '天聽', '報聽'); }
+    openTurn(); return PACE(300, 0);
+  }
   if (w.kind === 'ready') return nextHand();
   return 0;
 }
@@ -536,6 +543,7 @@ function aiAnswer(w, s) {
   if (w.kind === 'turn') return aiTurn(s, w.allow, w.forbid || []);
   if (w.kind === 'claim') return G.players[s].ting ? (w.opts[s].win ? { type: 'win' } : { type: 'pass' }) : aiClaim(s, w.k, w.opts[s]);
   if (w.kind === 'rob') return { type: 'win' };
+  if (w.kind === 'ting0') return aiLevel() > 1 ? { type: 'ting' } : { type: 'pass' };
   return { type: 'ready' };
 }
 function validAns(w, s, a) {
@@ -552,6 +560,7 @@ function validAns(w, s, a) {
   }
   if (w.kind === 'claim') { const o = w.opts[s]; if (a.type === 'pass') return true; if (a.type === 'win') return !!o.win; if (a.type === 'gang') return !!o.gang; if (a.type === 'pong') return !!o.pong; if (a.type === 'chi') return !!(o.chis && o.chis.includes(a.s0)); return false; }
   if (w.kind === 'rob') return a.type === 'win' || a.type === 'pass';
+  if (w.kind === 'ting0') return a.type === 'ting' || a.type === 'pass';
   return a.type === 'ready';
 }
 
@@ -1532,6 +1541,8 @@ function drawTable(rep) {
       if (o.gang) a += `<button class="ab gang" data-c="gang">槓</button>`;
       if (o.win) a += `<button class="ab win" data-c="win">胡</button>`;
       a += `<button class="ab pass" data-c="pass">棄</button>`;
+    } else if (w && w.kind === 'ting0' && w.seats.includes(s0) && !(w.ans && w.ans[s0])) {
+      a += `<span class="amsg">配牌就聽牌了</span><button class="ab ting tian" data-c="ting"><b>天聽</b><small>報聽</small></button><button class="ab pass" data-c="pass">不報</button>`;
     } else if (G.wait && G.wait.id && myAns[G.wait.id]) a = `<span class="amsg">已送出，等待其他玩家…</span>`;
   }
   if (UI.deal) { a = ''; hint = ''; setH($('hint'), ''); }
@@ -2093,7 +2104,7 @@ function sfxState() {
   if (dk && dk !== SND.lastDrawn) sfx('draw', .6) || clack(.45, 1.5);
   SND.lastDrawn = dk;
   const w = G.wait && me >= 0 && G.wait.seats.includes(me) && !G.wait.ans[me] ? G.wait : null;
-  if (w && w.id !== SND.lastTurn && (w.kind === 'turn' || w.kind === 'claim' || w.kind === 'rob')) { SND.lastTurn = w.id; sfx('turn', w.kind === 'turn' ? .55 : .8, w.kind === 'turn' ? 1 : 1.12) || tones(w.kind === 'turn' ? [880, 1318] : [1046, 1046], .09, 'sine', .12, .08); }
+  if (w && w.id !== SND.lastTurn && (w.kind === 'turn' || w.kind === 'claim' || w.kind === 'rob' || (w.kind === 'ting0' && w.seats.includes(mySeat())))) { SND.lastTurn = w.id; sfx('turn', w.kind === 'turn' ? .55 : .8, w.kind === 'turn' ? 1 : 1.12) || tones(w.kind === 'turn' ? [880, 1318] : [1046, 1046], .09, 'sine', .12, .08); }
   if (G.phase === 'result' && G.result && !G.result.draw) {
     const k = `${G.mid}-${G.S.hands}`;
     if (k !== SND.lastRes) {
@@ -2344,7 +2355,7 @@ const HELP = () => {
      <h4>門風</h4><p>莊家是東，下家南、對家西、上家北。有自己門風的刻子或槓加 1 台。</p>
      <h4>風圈</h4><p>從東風圈開始，四家都當過一次莊就換下一圈（東→南→西→北）。有本圈風的刻子或槓加 1 台，門風和圈風可以疊加。</p>
      <h4>補花</h4><p>配牌後由莊家開始依序補花；摸到花牌也要從牌尾補一張。</p>
-     <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。</p>
+     <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。閒家配牌補完花就已經聽牌的，開打前會先問要不要報天聽，報了之後第一次摸牌就自摸也算天聽。</p>
      <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
      <h4>門清的特殊情形</h4><p>天聽、地聽、嚦咕嚦咕一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
      <h4>槓上開花</h4><p>暗槓、加槓或補花之後，從牌尾補到的牌自摸，加 1 台（明槓補牌不能自摸）。</p>
@@ -2524,7 +2535,7 @@ if (!HEADLESS) setInterval(() => { try { banterWatch(); banterFlush(); } catch (
 const WAIT_SHOW = 20;
 function waitWho() {
   if (!G || !G.wait || !(MODE === 'host' || MODE === 'client') || G.phase === 'over' || UI.replay) return [];
-  const w = G.wait; if (!['turn', 'claim', 'rob', 'ting'].includes(w.kind)) return [];
+  const w = G.wait; if (!['turn', 'claim', 'rob', 'ting', 'ting0'].includes(w.kind)) return [];
   return w.seats.filter(x => !w.ans[x] && G.seats[x] && G.seats[x].type === 'human' && x !== mySeat());
 }
 function waitTick() {
@@ -3003,7 +3014,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261209032147';
+const BUILD_ID = '20261209034530';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3828,7 +3839,7 @@ function viewFor(base, seat) {
   if (o.drawn && o.drawn.p !== seat && !reveal) o.drawn = { p: o.drawn.p, t: -1 };
   if (o.wait) {
     const w = o.wait, mine = seat >= 0 && w.seats.includes(seat);
-    if (w.kind === 'claim' || w.kind === 'rob') {
+    if (w.kind === 'claim' || w.kind === 'rob' || w.kind === 'ting0') {
       o.wait = { ...w, seats: mine ? [seat] : [], opts: mine && w.opts ? { [seat]: w.opts[seat] } : {}, ans: mine && w.ans[seat] ? { [seat]: w.ans[seat] } : {} };
     } else if (w.kind === 'turn') {
       o.wait = { ...w, opts: mine ? w.opts : [], ans: {}, forbid: mine ? w.forbid : [] };
