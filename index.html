@@ -1299,10 +1299,11 @@ function scoreHand(w, winTile, ctx) {
   if (ctx.tianhu) common.push(['天胡', 16]);            // 不計門清自摸
   else if (ctx.dihu) { common.push(['地胡', 16]); if (tsumo) common.push(['自摸', 1]); }   // 不計天聽、門清
   else {
+    const tt = pl.ting === 'tian' || pl.ting === 'di';   // 天聽、地聽報了就不能吃碰，一定門清：不另計門清（自摸照加 1 台）
     if (pl.ting === 'tian') common.push(['天聽', 16]);
     else if (pl.ting === 'di') common.push(['地聽', 8]);
-    if (menqing && tsumo) common.push(['門清自摸', 3]);
-    else { if (menqing) common.push(['門清', 1]); if (tsumo) common.push(['自摸', 1]); }
+    if (menqing && tsumo && !tt) common.push(['門清自摸', 3]);
+    else { if (menqing && !tt) common.push(['門清', 1]); if (tsumo) common.push(['自摸', 1]); }
   }
   if (tsumo && G.wall.length <= LEAVE) common.push(['海底撈月', 1]);
   if (!tsumo && G.wall.length <= LEAVE && !ctx.qianggang) common.push(['海底撈魚', 1]);
@@ -1342,7 +1343,7 @@ function scoreHand(w, winTile, ctx) {
     else if (waits === 1) it.push(['獨聽', 1]);
     consider([...common, ...it]);
   }
-  if (mc === 0 && lilguOn() && isLilgu(c)) consider([...common, ['嚦咕嚦咕', 8]]);
+  if (mc === 0 && lilguOn() && isLilgu(c)) consider([...common.filter(x => x[0] !== '門清').map(x => x[0] === '門清自摸' ? ['自摸', 1] : x), ['嚦咕嚦咕', 8]]);   // 嚦咕嚦咕一定門清：不另計門清
   const out = best || { items: common, total: sum(common) };
   if (southOn()) { out.items = out.items.map(([n, t]) => [n, SOUTH_TAI[n] ?? t]); out.total = sum(out.items); }
   return out;
@@ -3491,6 +3492,7 @@ const HELP = () => {
      <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。</p>
      <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
      <h4>天胡、地胡</h4><p>天胡：莊家配牌補完花就胡牌，16 台，不另計門清自摸。地胡：閒家第一次摸牌就自摸，或自己還沒打過牌就胡別人打出的牌，16 台，不另計天聽、門清（自摸仍加 1 台）。</p>
+     <h4>門清的特殊情形</h4><p>天聽、地聽、嚦咕嚦咕一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。天胡、地胡同樣不計門清。</p>
      <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；有七張花、別人有一張＝七搶一，都是 8 台。配牌補完花就已經湊齊的，要等輪到自己摸牌（手牌 17 張）才能胡，另加「配牌花胡」4 台。</p>
      <h4>胡牌牌型</h4><p>五組（順子 123 或刻子 111）＋一對眼睛。${c.lilgu ? '另有嚦咕嚦咕：七對加一組刻子。' : ''}</p>`,
     c.south ? `<p class="sub">南部（無花，台數和北部相同）：牌型台數最多 ${c.cap || '無限'}${c.cap ? ' 台滿' : ''}，莊家、連莊拉莊另外加。</p><table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['小三元', 4], ['碰碰胡', 4], ['混一色', 4], ['四暗坎', 5], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['地聽', 8], ['嚦咕嚦咕', 8], ['天聽', 16], ['大四喜', 16], ['天胡', 16], ['地胡', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>` :
@@ -4145,7 +4147,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261208152012';
+const BUILD_ID = '20261209025614';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
