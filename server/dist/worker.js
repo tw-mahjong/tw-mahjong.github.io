@@ -130,7 +130,7 @@ function aiTurn(p, allow, forbid = []) {
     for (const md of pl.melds) if (md.type === 'pong' && c[md.tiles[0]] > 0) { const k = md.tiles[0]; c[k]--; const s = shanten(c, m); c[k]++; if (s <= cur) return { type: 'jiakong', k }; }
   }
   const k = aiChooseDiscard(p, forbid), t = tingOption(p, k);
-  return (t === 'tian' || t === 'di') && aiLevel() > 1 ? { type: 'discard', k, ting: t } : { type: 'discard', k };
+  return (t === 'migi' || t === 'tian' || t === 'di') && aiLevel() > 1 ? { type: 'discard', k, ting: t } : { type: 'discard', k };
 }
 function aiClaim(q, k, o) {
   if (o.win) return { type: 'win' };
@@ -159,10 +159,9 @@ function scoreHand(w, winTile, ctx) {
     if (fl.length === 4) common.push(['花槓（' + (g ? '梅蘭竹菊' : '春夏秋冬') + '）', 2]);
     else if (fl.includes(34 + g * 4 + sw)) common.push(['花牌 ' + FLC[g * 4 + sw], 1]);
   }
-  {   // 2026-12-09 使用者決定取消天胡、地胡（只留天聽、地聽），起手就胡照一般牌型算
-    const tt = pl.ting === 'tian' || pl.ting === 'di';   // 天聽、地聽報了就不能吃碰，一定門清：不另計門清（自摸照加 1 台）
-    if (pl.ting === 'tian') common.push(['天聽', 16]);
-    else if (pl.ting === 'di') common.push(['地聽', 8]);
+  {   // 2026-12-09 使用者決定取消天胡、地胡、天聽、地聽，一律用咪幾算
+    const tt = pl.ting === 'migi' || pl.ting === 'tian' || pl.ting === 'di';   // 咪幾報了就不能吃碰，一定門清：不另計門清（自摸照加 1 台）
+    if (tt) common.push(['咪幾', 8]);   // 2026-12-09 改用 Migi 簡化派：天聽、地聽合併成咪幾 8 台（舊牌局的 tian/di 也照咪幾算）
     if (menqing && tsumo && !tt) common.push(['門清自摸', 3]);
     else { if (menqing && !tt) common.push(['門清', 1]); if (tsumo) common.push(['自摸', 1]); }
   }
@@ -296,12 +295,13 @@ function turnOptions(p, allow) {
   }
   return o;
 }
-/* 打出 k 之後若聽牌，可以報聽：第一巡莊家＝天聽；閒家配牌即聽、打掉摸進的牌＝天聽，否則＝地聽；其他時候（有開眼牌功能）＝眼牌 */
+/* 打出 k 之後若聽牌，可以報聽：桌上打出的牌（含這張）8 張以內、全場沒人吃碰槓、自己門清＝咪幾（8 台）；其他時候（有開眼牌功能）＝眼牌 */
+const MIGI_N = 8;
+function discardCount() { return G.players.reduce((a, x) => a + x.river.length, 0); }
 function tingOption(p, k) {
   const pl = G.players[p]; if (!pl || pl.ting || !pl.hand.includes(k)) return null;
   const rest = removeOne(pl.hand, k); if (!waitsOf(rest, pl.melds.length).length) return null;
-  const first = G.noClaim && pl.melds.length === 0 && (p === G.S.dealer ? pl.draws === 0 : pl.draws === 1);
-  if (first) return p === G.S.dealer || k === G.lastDraw[p] ? 'tian' : 'di';
+  if (G.noClaim && pl.melds.length === 0 && discardCount() + 1 <= MIGI_N) return 'migi';
   return G.cfg && G.cfg.eye ? 'eye' : null;
 }
 function claimOpts(q, k, from) {
@@ -362,7 +362,7 @@ function stepPhase() {
       else if (w7 >= 0) G.peiHua = { special: 'qqy', winner: w7, payer: fl.indexOf(1) };
       G.cur = G.S.dealer; G.allow = true; G.ctx = {};
       if (G.peiHua && G.peiHua.winner === G.cur) return settlePei();
-      // 2026-12-09：配牌補完花就已經聽牌的閒家，先問要不要報天聽，再開始打牌（摸牌前就能報）
+      // 2026-12-09：配牌補完花就已經聽牌的閒家，先問要不要報咪幾，再開始打牌（摸牌前就能報）
       const t0 = [1, 2, 3].map(i => (G.S.dealer + i) % 4).filter(q => { const x = G.players[q]; return !x.ting && !x.melds.length && x.hand.length === 16 && waitsOf(x.hand, 0).length; });
       if (t0.length) { G.phase = 'ting0'; mkWait('ting0', t0, { opts: Object.fromEntries(t0.map(q => [q, { ting: true }])) }); return r.had ? 550 : 0; }
       openTurn();
@@ -389,7 +389,7 @@ function resolveWait() {
   if (w.kind === 'claim') return applyClaim(w);
   if (w.kind === 'rob') return applyRob(w);
   if (w.kind === 'ting0') {
-    for (const q of w.seats) if (w.ans[q] && w.ans[q].type === 'ting' && G.noClaim) { G.players[q].ting = 'tian'; fx(q, '天聽', '報聽'); }
+    for (const q of w.seats) if (w.ans[q] && w.ans[q].type === 'ting' && G.noClaim) { G.players[q].ting = 'migi'; fx(q, '咪幾', '報聽'); }
     openTurn(); return PACE(300, 0);
   }
   if (w.kind === 'ready') return nextHand();
@@ -411,7 +411,7 @@ function applyTurn(a) {
     completeJia(cur, a.k); return PACE(500, 0);
   }
   const k = a.k;
-  if (a.ting && a.ting === tingOption(cur, k)) { pl.ting = a.ting; fx(cur, { tian: '天聽', di: '地聽', eye: '眼牌' }[a.ting], '報聽'); }
+  if (a.ting && a.ting === tingOption(cur, k)) { pl.ting = a.ting; fx(cur, { migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼牌' }[a.ting], '報聽'); }
   pl.hand = removeOne(pl.hand, k); pl.river.push(k); G.last = { p: cur }; G.drawn = null;
   const opts = {};
   for (const i of [1, 2, 3]) { const q = (cur + i) % 4, o = claimOpts(q, k, cur); if (o) opts[q] = o; }
@@ -488,8 +488,8 @@ function settleSpecial(r) {
 function settle(w, payer, winTile, ctx) {
   const pl = G.players[w], cfg = G.cfg;
   if (payer !== null && !ctx.special) { pl.hand.push(winTile); sortH(pl.hand); }
-  // 2026-12-09：天胡取消，改用天聽算：莊家配牌補完花就胡（還沒機會報聽）直接算天聽
-  if (!ctx.special && payer === null && w === G.S.dealer && !pl.ting && pl.draws === 0 && !pl.melds.length && !pl.river.length && G.noClaim) pl.ting = 'tian';
+  // 2026-12-09：天胡取消，改算咪幾：莊家配牌補完花就胡（還沒機會報聽）直接算咪幾
+  if (!ctx.special && payer === null && w === G.S.dealer && !pl.ting && pl.draws === 0 && !pl.melds.length && !pl.river.length && G.noClaim) pl.ting = 'migi';
   const res = ctx.special ? { items: ctx.special, total: ctx.special.reduce((a, b) => a + b[1], 0) } : scoreHand(w, winTile, { ...ctx, tsumo: payer === null });
   const payers = payer === null ? [0, 1, 2, 3].filter(q => q !== w) : [payer];
   const pays = [];
@@ -604,8 +604,8 @@ function hostTick() {
   } else { d = stepPhase(); changed = true; }
   if (changed) { busyUntil = t + (d || 0) / SPEED; commit(); }
 }
-// 2026-12-09：沒報聽一律不算天聽、地聽，所以能報卻沒按報聽就打牌（或按「不報」）時，先問一次
-const TING_NM = { tian: ['天聽', 16], di: ['地聽', 8] };
+// 2026-12-09：沒報聽一律不算咪幾，所以能報卻沒按報聽就打牌（或按「不報」）時，先問一次
+const TING_NM = { migi: ['咪幾', 8] };
 function discardAsk(k) {
   const s = mySeat(), tg = s >= 0 ? tingOption(s, k) : null, w = myWait(), wid = w && w.id;
   if (!TING_NM[tg]) return answer({ type: 'discard', k });
@@ -618,7 +618,7 @@ function discardAsk(k) {
 }
 function tingSkipAsk() {
   const w = myWait(), wid = w && w.id;
-  showModal('<h2>確定不報天聽嗎？</h2><p class="sub">配牌就聽牌了，現在報可以算天聽（16 台）。沒報聽就不算天聽。</p>', ['不報', '報天聽']).then(i => {
+  showModal('<h2>確定不報咪幾嗎？</h2><p class="sub">配牌就聽牌了，現在報可以算咪幾（8 台）。沒報聽就不算咪幾。</p>', ['不報', '報咪幾']).then(i => {
     { const w2 = myWait(); if (!w2 || w2.id !== wid) return; }
     answer({ type: i === 1 ? 'ting' : 'pass' });
   });
@@ -1359,7 +1359,7 @@ function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
   const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
   const tag = off ? '斷線中' : st.auto ? '托管' : '';
-  const tingTag = pl.ting ? `<span class="tag tingt">${{ tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
+  const tingTag = pl.ting ? `<span class="tag tingt">${{ migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
@@ -1550,7 +1550,7 @@ function drawTable(rep) {
       w.opts.forEach((o, i) => { a += o.type === 'tsumo' ? `<button class="ab win" data-o="${i}">胡</button>` : `<button class="ab gang wide" data-o="${i}"><span>${o.type === 'ankong' ? '暗槓' : '加槓'}</span>${tileHTML(o.k)}</button>`; });
       if (UI.sel >= 0 && list[UI.sel]) {
         const tg = tingOption(s0, list[UI.sel].k);
-        if (tg) a += `<button class="ab ting ${tg}" data-ting="${tg}"><b>${{ tian: '天聽', di: '地聽', eye: '眼' }[tg]}</b><small>報聽並打出</small></button>`;
+        if (tg) a += `<button class="ab ting ${tg}" data-ting="${tg}"><b>${{ migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼' }[tg]}</b><small>報聽並打出</small></button>`;
         // 「打出」鍵 2026-12-06 使用者決定拿掉：選中的牌再點一次就打出
       }
       if (!w.allow) a = `<span class="amsg">吃碰後打一張</span>` + a;
@@ -1563,7 +1563,7 @@ function drawTable(rep) {
       if (o.win) a += `<button class="ab win" data-c="win">胡</button>`;
       a += `<button class="ab pass" data-c="pass">棄</button>`;
     } else if (w && w.kind === 'ting0' && w.seats.includes(s0) && !(w.ans && w.ans[s0])) {
-      a += `<span class="amsg">配牌就聽牌了</span><button class="ab ting tian" data-c="ting"><b>天聽</b><small>報聽</small></button><button class="ab pass" data-c="pass">不報</button>`;
+      a += `<span class="amsg">配牌就聽牌了</span><button class="ab ting migi" data-c="ting"><b>咪幾</b><small>報聽</small></button><button class="ab pass" data-c="pass">不報</button>`;
     } else if (G.wait && G.wait.id && myAns[G.wait.id]) a = `<span class="amsg">已送出，等待其他玩家…</span>`;
   }
   if (UI.deal) { a = ''; hint = ''; setH($('hint'), ''); }
@@ -1736,7 +1736,7 @@ function renderResultNow() {
   const sign = n => n > 0 ? '+' + n : '' + n;
   const cls = n => n > 0 ? 'pos' : n < 0 ? 'neg' : '';
   const hostTag = s => online && G.seats[s] && G.seats[s].key === G.host ? '<i class="rhost">房主</i>' : '';
-  const sub = s => { const st = G.seats[s] || {}, tg = G.players[s] && G.players[s].ting ? '　' + { tian: '天聽', di: '地聽', eye: '眼牌' }[G.players[s].ting] : ''; return (st.type === 'ai' ? '電腦' : `${W[seatWind(s)]}家`) + tg; };
+  const sub = s => { const st = G.seats[s] || {}, tg = G.players[s] && G.players[s].ting ? '　' + { migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼牌' }[G.players[s].ting] : ''; return (st.type === 'ai' ? '電腦' : `${W[seatWind(s)]}家`) + tg; };
   let title, en, tone, rowsHTML = '', bottom = '';
   if (G.phase === 'over') {
     const rank = [0, 1, 2, 3].sort((a, b) => G.S.scores[b] - G.S.scores[a]);
@@ -2069,7 +2069,7 @@ function tones(fs, dur = .12, type = 'triangle', vol = .22, gap = .1) {
   const c = actx(); if (!c) return; const t0 = c.currentTime;
   fs.forEach((f, i) => { const t = t0 + i * gap, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + dur + .02); });
 }
-const SAY = { '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
+const SAY = { '咪幾': '聽牌', '天聽': '天聽', '地聽': '地聽', '眼牌': '眼牌', '擲骰定莊': '擲骰定莊', '碰': '碰', '吃': '吃', '槓': '槓', '暗槓': '暗槓', '加槓': '加槓', '胡': '胡了', '自摸': '自摸', '補花': '補花', '流局': '流局', '八仙過海': '八仙過海', '七搶一': '七搶一' };
 function sfxFx(text, seat = -1) {
   const gv = voiceOf(seat);
   // 聲音診斷：記下每一家實際用哪個聲音喊（~＝預錄還沒下載好、改用手機語音），隨連線報告送回去（使用者回報換聲音沒成功，2026-12-07）
@@ -2376,15 +2376,15 @@ const HELP = () => {
      <h4>門風</h4><p>莊家是東，下家南、對家西、上家北。有自己門風的刻子或槓加 1 台。</p>
      <h4>風圈</h4><p>從東風圈開始，四家都當過一次莊就換下一圈（東→南→西→北）。有本圈風的刻子或槓加 1 台，門風和圈風可以疊加。</p>
      <h4>補花</h4><p>配牌後由莊家開始依序補花；摸到花牌也要從牌尾補一張。</p>
-     <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。閒家配牌補完花就已經聽牌的，開打前會先問要不要報天聽，報了之後第一次摸牌就自摸也算天聽。沒報聽一律不算；能報卻要直接打牌或按「不報」時，會再問一次。莊家配牌補完花就胡（還沒機會報聽），直接算天聽。</p>
+     <h4>聽牌與咪幾</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。咪幾（8 台）＝桌上打出的牌 8 張以內（含自己打的這張）、全場沒有人吃碰槓、自己門清時聽牌，打牌的同時報聽；報了之後不能換牌、不能吃碰槓。閒家配牌補完花就已經聽牌的，開打前會先問要不要報咪幾。莊家配牌補完花就胡（還沒機會報聽），直接算咪幾。沒報聽一律不算；能報卻要直接打牌或按「不報」時，會再問一次。</p>
      <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
-     <h4>門清的特殊情形</h4><p>天聽、地聽、嚦咕嚦咕一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
+     <h4>門清的特殊情形</h4><p>咪幾、嚦咕嚦咕一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
      <h4>槓上開花</h4><p>暗槓、加槓或補花之後，從牌尾補到的牌自摸，加 1 台（明槓補牌不能自摸）。</p>
-     <h4>沒有天胡、地胡</h4><p>天胡、地胡不另外算，改用天聽、地聽的台數：莊家配牌就胡算天聽；閒家配牌就聽，開打前報了天聽，第一次摸牌自摸或胡別人也算天聽。</p>
+     <h4>沒有天胡、地胡、天聽、地聽</h4><p>天胡、地胡、人胡、天聽、地聽都不另外算，一律算咪幾 8 台。</p>
      <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；有七張花、別人有一張＝七搶一，都是 8 台。配牌補完花就已經湊齊的，要等輪到自己摸牌（手牌 17 張）才能胡，另加「配牌花胡」4 台。</p>
      <h4>胡牌牌型</h4><p>五組（順子 123 或刻子 111）＋一對眼睛。${c.lilgu ? '另有嚦咕嚦咕：七對加一組刻子。' : ''}</p>`,
-    c.south ? `<p class="sub">南部（無花，台數和北部相同）：牌型台數最多 ${c.cap || '無限'}${c.cap ? ' 台滿' : ''}，莊家、連莊拉莊另外加。</p><table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['小三元', 4], ['碰碰胡', 4], ['混一色', 4], ['四暗坎', 5], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['地聽', 8], ['嚦咕嚦咕', 8], ['天聽', 16], ['大四喜', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>` :
-    `<table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['花牌（自己位置的花）', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['花槓', 2], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['碰碰胡', 4], ['混一色', 4], ['小三元', 4], ['配牌花胡', 4], ['四暗坎', 5], ['地聽', 8], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['七搶一', 8], ['嚦咕嚦咕', 8], ['八仙過海', 8], ['天聽', 16], ['大四喜', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>`,
+    c.south ? `<p class="sub">南部（無花，台數和北部相同）：牌型台數最多 ${c.cap || '無限'}${c.cap ? ' 台滿' : ''}，莊家、連莊拉莊另外加。</p><table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['小三元', 4], ['碰碰胡', 4], ['混一色', 4], ['四暗坎', 5], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['咪幾（8 張內報聽）', 8], ['嚦咕嚦咕', 8], ['大四喜', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>` :
+    `<table>${[['莊家', 1], ['自摸', 1], ['門清', 1], ['花牌（自己位置的花）', 1], ['獨聽', 1], ['搶槓', 1], ['眼牌', 1], ['三元台', 1], ['圈風台', 1], ['門風台', 1], ['槓上開花', 1], ['海底撈月', 1], ['海底撈魚', 1], ['花槓', 2], ['平胡', 2], ['全求', 2], ['三暗坎', 2], ['門清自摸', 3], ['碰碰胡', 4], ['混一色', 4], ['小三元', 4], ['配牌花胡', 4], ['四暗坎', 5], ['咪幾（8 張內報聽）', 8], ['五暗坎', 8], ['清一色', 8], ['字一色', 8], ['大三元', 8], ['小四喜', 8], ['七搶一', 8], ['嚦咕嚦咕', 8], ['八仙過海', 8], ['大四喜', 16], ['連莊（連N拉N）', '2N']].map(([n, t]) => row(n, t)).join('')}</table>`,
     `<h4>行牌禁制</h4>
      <p>1. 吃牌或碰牌之後，不能槓牌。</p>
      <p>2. 明槓（碰槓）補牌之後，不能自摸胡牌；補到花牌再補也不能胡。</p>
@@ -2808,7 +2808,7 @@ function festWin(k) {
   clearTimeout(festWin.t); festWin.t = setTimeout(() => { el.innerHTML = ''; }, 4000);
 }
 // ---- 大牌胡牌特效 ----
-const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
+const BIG_SET = new Set(['清一色', '字一色', '大三元', '小四喜', '大四喜', '五暗坎', '四暗坎', '天胡', '地胡', '人胡', '天聽', '地聽', '咪幾', '八仙過海', '七搶一', '嚦咕嚦咕', '碰碰胡', '混一色', '小三元', '全求', '槓上開花', '海底撈月', '海底撈魚', '搶槓']);
 function bigInfo(r) {
   const items = (r.res && r.res.items || []).filter(x => BIG_SET.has(x[0])).sort((a, b) => b[1] - a[1]);
   const tai = Math.max(0, ...(r.pays || []).map(x => x.tai));
@@ -3035,7 +3035,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261209063909';
+const BUILD_ID = '20261209072758';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
