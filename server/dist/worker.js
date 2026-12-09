@@ -602,6 +602,25 @@ function hostTick() {
   } else { d = stepPhase(); changed = true; }
   if (changed) { busyUntil = t + (d || 0) / SPEED; commit(); }
 }
+// 2026-12-09：沒報聽一律不算天聽、地聽，所以能報卻沒按報聽就打牌（或按「不報」）時，先問一次
+const TING_NM = { tian: ['天聽', 16], di: ['地聽', 8] };
+function discardAsk(k) {
+  const s = mySeat(), tg = s >= 0 ? tingOption(s, k) : null, w = myWait(), wid = w && w.id;
+  if (!TING_NM[tg]) return answer({ type: 'discard', k });
+  const [nm, tai] = TING_NM[tg];
+  showModal(`<h2>要報${nm}嗎？</h2><p class="sub">打這張就聽牌了，可以報${nm}（${tai} 台）。沒報聽就不算${nm}。</p>`, ['不報，直接打出', `報${nm}並打出`]).then(i => {
+    { const w2 = myWait(); if (!w2 || w2.id !== wid) return; }
+    if (i === 1) audioUnlock();
+    answer(i === 1 ? { type: 'discard', k, ting: tg } : { type: 'discard', k });
+  });
+}
+function tingSkipAsk() {
+  const w = myWait(), wid = w && w.id;
+  showModal('<h2>確定不報天聽嗎？</h2><p class="sub">配牌就聽牌了，現在報可以算天聽（16 台）。沒報聽就不算天聽。</p>', ['不報', '報天聽']).then(i => {
+    { const w2 = myWait(); if (!w2 || w2.id !== wid) return; }
+    answer({ type: i === 1 ? 'ting' : 'pass' });
+  });
+}
 function answer(a) {
   if (a && a.type === 'discard' && !HEADLESS) { const el = document.querySelector('#hand .t.sel'); if (el) UI.fly = { k: a.k, r: el.getBoundingClientRect(), t: now() }; }
   const w = G && G.wait; if (!w || mySeat() < 0 || !w.seats.includes(mySeat())) return;
@@ -2355,7 +2374,7 @@ const HELP = () => {
      <h4>門風</h4><p>莊家是東，下家南、對家西、上家北。有自己門風的刻子或槓加 1 台。</p>
      <h4>風圈</h4><p>從東風圈開始，四家都當過一次莊就換下一圈（東→南→西→北）。有本圈風的刻子或槓加 1 台，門風和圈風可以疊加。</p>
      <h4>補花</h4><p>配牌後由莊家開始依序補花；摸到花牌也要從牌尾補一張。</p>
-     <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。閒家配牌補完花就已經聽牌的，開打前會先問要不要報天聽，報了之後第一次摸牌就自摸也算天聽。</p>
+     <h4>聽牌</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。天聽、地聽要在聽牌時報知各家才算。閒家配牌補完花就已經聽牌的，開打前會先問要不要報天聽，報了之後第一次摸牌就自摸也算天聽。沒報聽一律不算；能報卻要直接打牌或按「不報」時，會再問一次。</p>
      <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
      <h4>門清的特殊情形</h4><p>天聽、地聽、嚦咕嚦咕一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
      <h4>槓上開花</h4><p>暗槓、加槓或補花之後，從牌尾補到的牌自摸，加 1 台（明槓補牌不能自摸）。</p>
@@ -3014,7 +3033,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261209034530';
+const BUILD_ID = '20261209035123';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
@@ -3135,13 +3154,14 @@ function boot() {
     const el = e.target.closest('[data-i]'); const w = myWait(); if (!el || !w || w.kind !== 'turn') return;
     const i = +el.dataset.i, list = handView(mySeat());
     if (forbidFor(w, mySeat()).includes(list[i].k)) { toastShow(-1, '不能打這張', '吃牌後不能打出吃進的牌'); return; }
-    if (UI.sel === i) answer({ type: 'discard', k: list[i].k }); else { UI.sel = i; render(); }
+    if (UI.sel === i) discardAsk(list[i].k); else { UI.sel = i; render(); }
   });
   $('actions').addEventListener('click', e => {
     const b = e.target.closest('button'); const w = myWait(); if (!b || !w || UI.replay) return;
-    if (b.dataset.discard) { const list = handView(mySeat()); if (UI.sel >= 0) answer({ type: 'discard', k: list[UI.sel].k }); return; }
+    if (b.dataset.discard) { const list = handView(mySeat()); if (UI.sel >= 0) discardAsk(list[UI.sel].k); return; }
     if (b.dataset.ting) { const list = handView(mySeat()); if (UI.sel >= 0) { audioUnlock(); answer({ type: 'discard', k: list[UI.sel].k, ting: b.dataset.ting }); } return; }
     if (b.dataset.o !== undefined) { const o = w.opts[+b.dataset.o]; audioUnlock(); say(o.type === 'tsumo' ? '自摸' : '槓'); answer(o); return; }
+    if (b.dataset.c === 'pass' && w.kind === 'ting0') { tingSkipAsk(); return; }
     if (b.dataset.c) { const c = b.dataset.c; const SAYC = { pong: '碰', chi: '吃', gang: '槓', win: '胡了' }; if (SAYC[c]) { audioUnlock(); say(SAYC[c]); } answer(c === 'chi' ? { type: 'chi', s0: +b.dataset.s } : { type: c }); }
   });
   $('bAuto').onclick = () => {
@@ -3170,7 +3190,7 @@ function boot() {
     const list = handView(mySeat());
     if (e.key === 'ArrowLeft') { UI.sel = Math.max(0, (UI.sel < 0 ? list.length : UI.sel) - 1); render(); }
     else if (e.key === 'ArrowRight') { UI.sel = Math.min(list.length - 1, UI.sel + 1); render(); }
-    else if ((e.key === 'Enter' || e.key === ' ') && UI.sel >= 0) { e.preventDefault(); answer({ type: 'discard', k: list[UI.sel].k }); }
+    else if ((e.key === 'Enter' || e.key === ' ') && UI.sel >= 0) { e.preventDefault(); discardAsk(list[UI.sel].k); }
   });
   showHome();
   (async () => {
