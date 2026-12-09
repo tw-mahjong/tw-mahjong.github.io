@@ -1359,7 +1359,8 @@ function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
   const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
   const tag = off ? '斷線中' : st.auto ? '托管' : '';
-  const tingTag = pl.ting ? `<span class="tag tingt">${{ migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
+  // 報了咪幾：頭像下面一條會流動的紅金彩帶（2026-12-09 使用者選的標示）；眼牌照舊小標籤
+  const tingTag = !pl.ting ? '' : pl.ting === 'eye' ? `<span class="tag tingt">眼牌</span>` : `<span class="mgRib"><b>咪幾</b><i>8台</i></span>`;
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
@@ -1580,9 +1581,20 @@ function drawTable(rep) {
   $('bSpeed').classList.toggle('on', SPEED > 1);
 }
 let toastTimer = 0;
+// ===== 報咪幾特效：紅金橫幅斜掃過畫面，中間大字「咪幾」（2026-12-09 使用者選的 B 橫幅＋炫一點，只寫咪幾）=====
+function migiBanner() {
+  const st = $('stage'); if (!st || HEADLESS) return;
+  const old = $('mgBan'); if (old) old.remove();
+  let sp = ''; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + (i % 3) * .2, d = 220 + (i * 53) % 170; sp += `<i style="--dx:${Math.round(Math.cos(a) * d * 1.6)}px;--dy:${Math.round(Math.sin(a) * d)}px;animation-delay:${(.28 + (i % 5) * .04).toFixed(2)}s"></i>`; }
+  const el = document.createElement('div'); el.id = 'mgBan';
+  el.innerHTML = `<div class="mgFlash"></div><div class="mgBand"><div class="mgBar"><div class="mgLines"></div><div class="mgGlint"></div></div><div class="mgWord"><span>咪幾</span></div><div class="mgSpk">${sp}</div></div>`;
+  st.appendChild(el); clearTimeout(migiBanner.t); migiBanner.t = setTimeout(() => el.remove(), 1700);
+  try { buzz([30, 40, 60]); } catch (e) { }
+}
 function toastShow(seat, text, sub = '') {
   try { sfxFx(text, seat); } catch (e) { }
-  if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;   // 擲骰動畫上已經寫了誰坐莊
+  if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;
+  if (text === '咪幾') { migiBanner(); return; }   // 報咪幾：用橫幅特效，不跳一般字樣   // 擲骰動畫上已經寫了誰坐莊
   if (!UI.replay && /^(胡|自摸|八仙過海|七搶一)$/.test(text)) return;   // 胡牌演出（winShow）會大大地秀出來，這裡只放聲音
   const el = $('toast'); const view = Math.max(0, mySeat());
   el.className = 'p' + (seat < 0 ? 'c' : (seat - view + 4) % 4);
@@ -3035,7 +3047,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261209072758';
+const BUILD_ID = '20261209081228';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;

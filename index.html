@@ -3,7 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<style>html,body,*{touch-action:manipulation}html,body{-webkit-text-size-adjust:100%}</style>
+<style>html,body,*{touch-action:manipulation}html,body{-webkit-text-size-adjust:100%}
+/* 報咪幾橫幅（migiBanner）*/
+#mgBan{position:absolute;inset:0;pointer-events:none;z-index:9000;overflow:hidden}
+#mgBan .mgFlash{position:absolute;inset:0;background:radial-gradient(circle at 50% 46%,rgba(255,240,180,.85),rgba(255,120,0,.25) 45%,rgba(0,0,0,.45) 80%);opacity:0;animation:mgFlash 1.6s ease-out forwards}
+#mgBan .mgBand{position:absolute;left:-220px;right:-220px;top:262px;height:190px;transform:rotate(-7deg)}
+#mgBan .mgBar{position:absolute;inset:0;overflow:hidden;background:linear-gradient(180deg,#fff3b0 0,#ffc107 6px,#b8860b 12px,#c62828 13px,#8e0000 50%,#c62828 calc(100% - 13px),#b8860b calc(100% - 12px),#ffc107 calc(100% - 6px),#fff3b0 100%);box-shadow:0 14px 34px rgba(0,0,0,.6),0 0 40px rgba(255,170,0,.55);transform-origin:0 50%;animation:mgBar 1.6s cubic-bezier(.25,.9,.3,1) forwards}
+#mgBan .mgLines{position:absolute;inset:13px 0;background:repeating-linear-gradient(100deg,rgba(255,255,255,0) 0 46px,rgba(255,220,120,.22) 46px 52px,rgba(255,255,255,0) 52px 90px);animation:mgLines .25s linear infinite}
+#mgBan .mgGlint{position:absolute;top:0;bottom:0;width:260px;left:-300px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);animation:mgGlint 1.6s ease-in-out forwards}
+#mgBan .mgWord{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);animation:mgWord 1.6s cubic-bezier(.2,1.4,.35,1) forwards}
+#mgBan .mgWord span{position:relative;display:block;white-space:nowrap;font:italic 900 168px/1 "Noto Sans TC",sans-serif;letter-spacing:.08em;padding:0 .1em;background:linear-gradient(180deg,#fffdf0 0%,#ffe36e 38%,#ffb300 62%,#ff6d00 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;-webkit-text-stroke:5px #5a0000;filter:drop-shadow(0 7px 0 #3a0000) drop-shadow(0 0 24px rgba(255,200,40,.95))}
+#mgBan .mgSpk{position:absolute;left:50%;top:50%}
+#mgBan .mgSpk i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#fff8c4;box-shadow:0 0 14px 5px #ffc107;opacity:0;animation:mgSpk 1s ease-out forwards}
+@keyframes mgFlash{0%{opacity:0}8%{opacity:1}22%{opacity:.55}80%{opacity:.45}100%{opacity:0}}
+@keyframes mgBar{0%{transform:scaleX(0)}16%{transform:scaleX(1)}80%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1) scaleY(0);opacity:0}}
+@keyframes mgLines{to{background-position:90px 0}}
+@keyframes mgGlint{0%,30%{left:-300px}62%{left:calc(100% + 40px)}100%{left:calc(100% + 40px)}}
+@keyframes mgWord{0%,10%{transform:translate(-50%,-50%) scale(2.6);opacity:0}24%{transform:translate(-50%,-50%) scale(.9);opacity:1}30%{transform:translate(-48%,-52%) scale(1.04)}34%{transform:translate(-52%,-48%) scale(1)}38%{transform:translate(-50%,-50%) scale(1)}80%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-50%) scale(1.12);opacity:0}}
+@keyframes mgSpk{0%{transform:translate(0,0) scale(1.2);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+/* 咪幾彩帶（頭像下面）*/
+.mgRib{display:inline-flex;align-items:center;gap:4px;padding:3px 9px 3px 10px;border-radius:13px;border:2px solid #ffd54f;background:linear-gradient(90deg,#b71c1c,#ff7043,#ffd54f,#ff7043,#b71c1c);background-size:200% 100%;animation:mgRib 2s linear infinite;box-shadow:0 2px 7px rgba(0,0,0,.55);line-height:1;white-space:nowrap}
+.mgRib b{font:900 19px/1 "Noto Sans TC",sans-serif;color:#fff;-webkit-text-stroke:1px #5a0000;text-shadow:0 1px 0 #5a0000}
+.mgRib i{font:900 12px/1 "Noto Sans TC",sans-serif;font-style:normal;color:#fff;background:#5a0000;border-radius:7px;padding:2px 5px}
+@keyframes mgRib{to{background-position:-200% 0}}
+</style>
 <title>台灣十六張麻將</title>
 <link rel="icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2496,7 +2519,8 @@ function avatarHTML(s, rep) {
   const st = G.seats[s] || {}, dealer = s === G.S.dealer, pl = G.players[s];
   const off = !rep && MODE !== 'solo' && MODE !== 'home' && st.type === 'human' && !connectedKeys().has(st.key);   // 重播不顯示現在誰斷線
   const tag = off ? '斷線中' : st.auto ? '托管' : '';
-  const tingTag = pl.ting ? `<span class="tag tingt">${{ migi: '咪幾', tian: '天聽', di: '地聽', eye: '眼牌' }[pl.ting]}</span>` : '';
+  // 報了咪幾：頭像下面一條會流動的紅金彩帶（2026-12-09 使用者選的標示）；眼牌照舊小標籤
+  const tingTag = !pl.ting ? '' : pl.ting === 'eye' ? `<span class="tag tingt">眼牌</span>` : `<span class="mgRib"><b>咪幾</b><i>8台</i></span>`;
   const isHost = (MODE === 'host' || MODE === 'client') && st.key && (st.key === G.host || st.key === G.owner);
   const nick = nameOf(s), chs = [...nick], ch = (chs.length > 1 && /^[阿小老大]$/.test(chs[0]) ? chs[chs.length - 1] : chs[0]) || '？';
   return `<div class="avb ${G.cur === s && !rep ? 'on' : ''}">
@@ -2717,9 +2741,20 @@ function drawTable(rep) {
   $('bSpeed').classList.toggle('on', SPEED > 1);
 }
 let toastTimer = 0;
+// ===== 報咪幾特效：紅金橫幅斜掃過畫面，中間大字「咪幾」（2026-12-09 使用者選的 B 橫幅＋炫一點，只寫咪幾）=====
+function migiBanner() {
+  const st = $('stage'); if (!st || HEADLESS) return;
+  const old = $('mgBan'); if (old) old.remove();
+  let sp = ''; for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + (i % 3) * .2, d = 220 + (i * 53) % 170; sp += `<i style="--dx:${Math.round(Math.cos(a) * d * 1.6)}px;--dy:${Math.round(Math.sin(a) * d)}px;animation-delay:${(.28 + (i % 5) * .04).toFixed(2)}s"></i>`; }
+  const el = document.createElement('div'); el.id = 'mgBan';
+  el.innerHTML = `<div class="mgFlash"></div><div class="mgBand"><div class="mgBar"><div class="mgLines"></div><div class="mgGlint"></div></div><div class="mgWord"><span>咪幾</span></div><div class="mgSpk">${sp}</div></div>`;
+  st.appendChild(el); clearTimeout(migiBanner.t); migiBanner.t = setTimeout(() => el.remove(), 1700);
+  try { buzz([30, 40, 60]); } catch (e) { }
+}
 function toastShow(seat, text, sub = '') {
   try { sfxFx(text, seat); } catch (e) { }
-  if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;   // 擲骰動畫上已經寫了誰坐莊
+  if (text === '擲骰定莊' && $('diceRoll') && $('diceRoll').className) return;
+  if (text === '咪幾') { migiBanner(); return; }   // 報咪幾：用橫幅特效，不跳一般字樣   // 擲骰動畫上已經寫了誰坐莊
   if (!UI.replay && /^(胡|自摸|八仙過海|七搶一)$/.test(text)) return;   // 胡牌演出（winShow）會大大地秀出來，這裡只放聲音
   const el = $('toast'); const view = Math.max(0, mySeat());
   el.className = 'p' + (seat < 0 ? 'c' : (seat - view + 4) % 4);
@@ -4172,7 +4207,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261209072758';
+const BUILD_ID = '20261209081228';
 let updWant = false;
 async function checkUpdate() {
   if (BUILD_ID.startsWith('__')) return;
