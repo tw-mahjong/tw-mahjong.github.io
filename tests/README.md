@@ -25,3 +25,6 @@
 - `python3 tests/state_shots.py`：強制做出罕見狀態（報聽、自摸大牌、放槍、搶槓、一炮雙響、流局）截圖。
 - 教訓（2026-12-06）：只看預設設定會漏掉問題，例如雅緻／紅漆牌面的白板是空白、聽牌提示框疊在剩牌上、練習提示蓋牌。
 - `python3 tests/nudge_test.py`：等待秒數＋催一下（8 項）。
+
+- `node tests/shuffle.test.js`：洗牌均勻性（卡方檢定），run_rules.js 會一起跑，約 15 秒。
+- `python3 tests/faces_test.py`：原版牌面延遲載入（2D／3D、慢網路、載好前換牌面），約 40 秒。

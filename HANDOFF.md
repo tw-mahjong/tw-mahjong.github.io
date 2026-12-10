@@ -62,6 +62,8 @@ Cloudflare Worker「mj」＋ Durable Object「Room」（SQLite，一桌一個 DO
 | `tests/` | 自動測試（見第 6 節）。`server_harness.mjs` 在本機模擬 Cloudflare（含 `/__state`、`/__wall`、`/__restart`、`/__mute`、`/__socks` 測試用端點）。 |
 | `FEATURE_AUDIT.md` | 功能稽核與變更紀錄（永久維護，改完要更新）。 |
 | `faces-*.webp` | 額外 3 套牌面（雅緻／彩繪／紅漆，來自 KDE KMahjongg，GPL）。 |
+| `faces-photo.js` | 原版牌面 42 張（data URL 陣列，`window.PHOTO_FACES_DATA`），index.html 用 `<script async>` 載入，載好呼叫 `photoFacesReady()`。改圖後要跑 `tools/stamp_assets.py`。 |
+| `.github/workflows/check.yml` | 每次推送自動檢查：worker.js 跟來源一致、beta 相同、檔案指紋最新、規則＋洗牌測試。紅叉＝有東西忘了做。 |
 | `voice/zh-f.mp3`、`zh-m1.mp3`、`zh-m2.mp3`、`sfx.mp3`、`ai-*.webp`、`icon-*.png`、`manifest.webmanifest` | 喊牌語音、音效、電腦頭像、圖示、主畫面捷徑設定（產生語音音效的程式在 `tools/audio/`）。 |
 
 `index.html` 主要區段（搜尋 `/* ---------- `）：大廳、等待室、牌的工具、電腦 AI、一局的流程、牌局引擎（狀態機）、房主迴圈（`hostTick`）、同步、連線、雲端裁判（`srvRoom`）、LINE 登入、牌面圖、畫面（`render`）、聲音、重播、歷史紀錄、版面縮放（固定 1280×720 橫式）、3D 牌桌（WebGL2 自繪）。
@@ -74,7 +76,7 @@ Cloudflare Worker「mj」＋ Durable Object「Room」（SQLite，一桌一個 DO
 3. 跑全部測試（第 6 節），**全部 PASS 才上線**；修 bug 時先寫一個會失敗的測試。
 4. 更新 `index.html` 裡的 `const BUILD_ID = '…'`（UTC 時間 `YYYYMMDDHHMMSS`）——停在大廳的手機看到新 BUILD_ID 會自動重新整理。改完 BUILD_ID 要再跑一次 build.py。
 5. `cp index.html beta/index.html`。
-6. 推到 GitHub `main`：GitHub Pages 自動更新網站；Cloudflare（Workers Builds）自動部署 `server/dist/worker.js`。到 commit 的 check-runs 確認「Workers Builds: mj」和「deploy」都成功。
+6. 推到 GitHub `main`：GitHub Pages 自動更新網站；Cloudflare（Workers Builds）自動部署 `server/dist/worker.js`。到 commit 的 check-runs 確認「Workers Builds: mj」、「deploy」和「檢查」（GitHub Actions）都成功。
 7. 更新 `FEATURE_AUDIT.md` 的變更紀錄。
 
 GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjong，使用者帳號 `j601102001-gif`）。Claude 的 GitHub App 已安裝在 tw-mahjong 組織，Claude 可直接 push。若沒有推送權限，替代做法是在已登入 GitHub 的瀏覽器開 `github.com/tw-mahjong/tw-mahjong.github.io/upload/main/<資料夾>` 上傳。
@@ -88,6 +90,8 @@ GitHub 存取：repo `tw-mahjong/tw-mahjong.github.io`（GitHub 組織 tw-mahjon
 | `python3 tests/idle_test.py` | 閒置暫停、回到房間、一房一將（13 項） |
 | `python3 tests/member_test.py` | 好友名單與 LINE 審核（31 項） |
 | `python3 tests/audio_test.py` | 三種語音、音效檔都下載、解碼得了，每句位置正確，常用句子都有預錄 |
+| `node tests/shuffle.test.js` | 洗牌均勻性（卡方檢定），也包含在 run_rules.js 裡 |
+| `python3 tests/faces_test.py` | 原版牌面延遲載入（2D／3D、慢網路、載好前換牌面） |
 | `python3 tests/stress_test.py` | 四人壓力測試（23 項，自動出牌也會吃碰槓）：先正常打 75 秒檢查「先動」的出牌、吃碰槓從未退回，再模擬手機網路延遲，四人同時斷線、吃碰等待中斷線、連點／重送、網路忽好忽壞、同帳號兩支手機、離線 1 分鐘、伺服器重啟，每項檢查四家一致、牌局繼續 |
 
 ## 7. 使用者已定案的規則與畫面（不要改）

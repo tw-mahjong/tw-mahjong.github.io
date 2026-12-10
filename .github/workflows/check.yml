@@ -1,0 +1,43 @@
+# 每次推送自動檢查（失敗會在 GitHub 的 commit 旁邊亮紅叉）
+# 1. 伺服器程式 server/dist/worker.js 是不是用最新的 index.html＋room.js 產生的（避免線上跑舊規則）
+# 2. beta/index.html 是不是和正式版一樣
+# 3. 語音、音效、牌面檔的網址指紋（?v=）是不是最新的（避免手機一直用舊檔）
+# 4. 規則測試＋洗牌均勻性測試（node tests/run_rules.js）
+name: 檢查
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 伺服器程式（worker.js）和來源一致
+        run: |
+          python3 server/build.py
+          if ! git diff --quiet -- server/dist/worker.js; then
+            echo "::error file=server/dist/worker.js::server/dist/worker.js 跟 index.html／server/room.js 不一致。請執行 python3 server/build.py 再一起提交。"
+            git diff --stat -- server/dist/worker.js
+            exit 1
+          fi
+      - name: beta 和正式版相同
+        run: |
+          if ! cmp -s index.html beta/index.html; then
+            echo "::error file=beta/index.html::beta/index.html 跟 index.html 不一樣。請執行 cp index.html beta/index.html 再一起提交。"
+            exit 1
+          fi
+      - name: 檔案網址指紋是最新的
+        run: |
+          python3 tools/stamp_assets.py
+          if ! git diff --quiet -- index.html; then
+            echo "::error file=index.html::語音／音效／牌面檔改過但網址指紋沒更新。請執行 python3 tools/stamp_assets.py（之後重跑 build.py、複製 beta）再提交。"
+            git diff --stat -- index.html
+            exit 1
+          fi
+      - name: 規則與洗牌均勻性測試
+        run: node tests/run_rules.js
