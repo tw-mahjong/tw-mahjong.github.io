@@ -1,0 +1,11 @@
+// Cloudflare 雲端裁判的部署設定（GitHub 推上來後 Cloudflare 自動部署）
+{
+  "name": "mj",
+  "main": "server/dist/worker.js",
+  "compatibility_date": "2025-06-01",
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // OWNER_HASH：房主 LINE 使用者 ID 的 SHA-256（看不出原本的 ID，所以可以公開）。LINE_BOT_TOKEN、LINE_BOT_SECRET 是秘密，只放在 Cloudflare 後台
+  "vars": { "ALLOW_ORIGINS": "https://tw-mahjong.github.io", "OWNER_HASH": "3bd78fc22e677c469b955c9813769796ad0d2e3610d49fb1bc1d778887d540a0" },
+  "observability": { "enabled": true }
+}
