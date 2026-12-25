@@ -77,7 +77,7 @@ for(let n=0;n<N;n++){const cfg=pick(cfgs),{hand,melds}=gen();M.newMatch(cfg,[0,1
   // 付錢
   const S=G.S.scores;let ex=[0,0,0,0];const di=q=>(w===G.S.dealer||q===G.S.dealer)?1+2*G.S.lian:0;
   for(const q of(payer===null?[0,1,2,3].filter(x=>x!==w):[payer])){let t;if(cfg.south){t=(cfg.cap?Math.min(cfg.cap,et):et)+di(q);}else{t=et+di(q);if(cfg.cap)t=Math.min(cfg.cap,t);}
-    if(eyes.includes(q)&&!(cfg.cap&&t>=cfg.cap))t++;const a=cfg.base+t*cfg.per;ex[q]-=a;ex[w]+=a;}
+    if(eyes.includes(q)&&(cfg.south||!(cfg.cap&&t>=cfg.cap)))t++;const a=cfg.base+t*cfg.per;ex[q]-=a;ex[w]+=a;}
   for(const q of eyes)if(payer!==null&&q!==payer){ex[q]-=cfg.per;ex[w]+=cfg.per;}
   if(S.some((v,i)=>v!==ex[i])||S.reduce((a,b)=>a+b,0)!==0){if(pays.bad++<4)console.log('分數不同',JSON.stringify({S,ex,cfg,pays:r.pays,et,lian:G.S.lian,dealer:G.S.dealer,w,payer,eyes}));}
   if(cfg.south){southN++;const T=h.filter((t,i)=>t>=27&&t<=30&&h.filter(x=>x===t).length===3).concat(melds.filter(m=>m.tiles[0]>=27&&m.tiles[0]<=30).map(m=>m.tiles[0]));const u=[...new Set(T)];if(u.some(t=>t!==27+rw&&t!==27+sw)&&!exp['大四喜']&&!exp['小四喜'])miss++;}
@@ -90,3 +90,19 @@ const one=(south,k,w)=>{M.newMatch({base:100,per:20,rounds:4,cap:0,south,lilgu:!
  const p=G.players[w];p.melds=[{type:'pong',tiles:[k,k,k],from:1},{type:'chi',tiles:[0,1,2],from:1}];p.hand=[3,4,5,9,10,11,13,14,20,20];M.settle(w,(w+1)%4,12,{});return G.result.res.total;};
 ok([27,28,29,30,31,32,33].every(k=>one(1,k,2)===1),'南部西家：東南西北中發白各碰一組都是 1 台');ok(one(1,27,0)===1,'南部東風圈莊家碰東＝1 台（不疊加）');
 ok(one(0,27,0)===2&&one(0,28,2)===0&&one(0,29,2)===1&&one(0,31,2)===1,'北部照舊：圈風門風同一張 2 台、不對位的風 0 台');
+// ---- 使用者 2026-12-25 定案：南部眼牌不受封頂限制、七搶一不管先後、結算算例 ----
+const mk=(c={})=>{M.newMatch({base:100,per:20,rounds:4,cap:0,south:0,lilgu:true,eye:true,forceWin:false,...c},[0,1,2,3].map(i=>({type:'human',nick:'P'+i,key:'k'+i})));const G=M.G;G.S.dealer=0;G.S.moves=0;G.S.lian=0;G.S.hands=1;G.players.forEach(p=>{p.hand=[0,2,4,6,8,9,11,13,15,17,18,20,22,24,26,27];p.melds=[];p.flowers=[];p.river=[1];p.ting=null;p.draws=3;});G.noClaim=false;G.wall=new Array(60).fill(33);G.ctx={};G.allow=true;return G;};
+const pong=(...ks)=>ks.map(k=>({type:'pong',tiles:[k,k,k],from:0})),amt=(G,q)=>(G.result.pays.find(x=>x.q===q)||{}).amt,sum0=G=>G.S.scores.reduce((a,b)=>a+b,0)===0;
+{const G=mk({south:1,cap:4,lilgu:false});G.S.lian=2;G.players[0].melds=pong(28,3,12,20);G.players[0].hand=[5,5,5,7,7];M.settle(0,null,5,{});ok([1,2,3].every(q=>amt(G,q)===280)&&sum0(G),'算例：南部封 4、莊家連 2 拉 2 自摸，三家各付 280');}
+{const G=mk({cap:8});G.players[3].ting='eye';G.players[2].melds=pong(29,3,12,20);G.players[2].hand=[5,5,7,7];M.settle(2,1,5,{});ok(amt(G,1)===200&&amt(G,3)===20&&sum0(G),'算例：北部封 8，放槍付 200、沒放槍的眼牌付 20');}
+// 牌型 big：碰碰胡等超過 4 台；small：見字 1 台。放槍的是 1 號
+const eyeCase=(south,cap,big,dealer,lian,eyes)=>{const G=mk({south,cap,lilgu:false});G.S.dealer=dealer;G.S.lian=lian;eyes.forEach(q=>G.players[q].ting='eye');G.players[2].melds=big?pong(31,3,12,20):[{type:'chi',tiles:[0,1,2],from:1},{type:'chi',tiles:[3,4,5],from:1},...pong(31)];G.players[2].hand=big?[5,5,7,7]:[9,10,11,13,14,20,20];M.settle(2,1,big?5:12,{});if(!sum0(G))ok(false,'分數總和不是 0');return G;};
+ok(amt(eyeCase(1,4,1,0,0,[1]),1)===200,'南部封 4：牌型已滿，放槍的人報眼牌＝5 台 200');ok(amt(eyeCase(1,4,0,1,1,[1]),1)===200,'南部封 4：牌型 1＋莊家連 1 拉 1 共 3＋眼牌 1＝5 台 200');
+{const G=eyeCase(1,4,1,0,0,[3]);ok(amt(G,1)===180&&amt(G,3)===20,'南部封 4：沒放槍的人報眼牌付 20，放槍的付 180');}{const G=eyeCase(1,8,1,1,2,[1,3]);ok(amt(G,1)===100+20*(5+1+4+1)&&amt(G,3)===20,'南部封 8：放槍的莊家連 2 拉 2、兩個人都報眼牌');}
+ok(amt(eyeCase(0,4,1,0,0,[1]),1)===180&&amt(eyeCase(0,4,0,1,1,[1]),1)===180,'北部封 4：眼牌照舊算在封頂裡');
+const fl=(mine,other,draw,who)=>{const G=mk();G.players[2].flowers=mine;G.players[1].flowers=other;G.players[3].ting='eye';G.cur=who;G.phase='draw';G.wall=[draw].concat(new Array(50).fill(33));M.stepPhase();const r=G.result;return r?{n:r.res.items.map(x=>x[0]).join(),w:r.w,p:r.pays.map(x=>x.q).join(),t:r.res.total,z:sum0(G)}:null;};
+{const a=fl([34,35,36,37,38,39,40],[],41,1),b=fl([34,35,36,37,38,39],[41],40,2);ok(a&&a.n==='七搶一'&&a.w===2&&a.p==='1'&&a.t===8&&a.z,'七搶一：先有 7 張，別人才摸到另外 1 張');ok(b&&b.n==='七搶一'&&b.w===2&&b.p==='1'&&b.t===8&&b.z,'七搶一：別人先有 1 張，自己後來湊到 7 張，由有那 1 張的人付（不加配牌花胡、眼牌不用多付）');}
+ok(fl([34,35,36,37,38],[41],40,2)===null,'只有 6 張花：不能胡');{const G=mk();G.players[2].flowers=[34,35,36,37,38,39];G.cur=2;G.phase='draw';G.wall=[40].concat(new Array(50).fill(33));M.stepPhase();ok(!G.result,'有 7 張、另外 1 張還沒人摸到：先不能胡');}
+{const a=fl([34,35,36,37,38,39,40],[],41,2);ok(a&&a.n==='八仙過海'&&a.p==='0,1,3','八仙過海：三家都付');}
+{const G=mk();G.S.dealer=0;G.phase='flower';G.fi=0;G.players[2].hand.splice(0,7,34,35,36,37,38,39,40);G.players[1].hand.splice(0,1,41);G.wall=new Array(80).fill(33);let n=0;while(!G.result&&n++<60){const w=G.wait;if(w){for(const s of w.seats)if(!w.ans[s])w.ans[s]=w.kind==='turn'?{type:'discard',k:G.players[s].hand[0]}:{type:'pass'};M.resolveWait();}else M.stepPhase();}
+ ok(G.result&&G.result.w===2&&G.result.payer===1&&G.result.res.total===12,'配牌補完花就是 7 張對 1 張：七搶一 8＋配牌花胡 4');}
