@@ -459,9 +459,13 @@ function applyClaim(w) {
   if (!pick && w.ans[n] && w.ans[n].type === 'chi') pick = { ...w.ans[n], p: n };
   // 這一層都不要：換下一層（能碰／槓的人，最後是只能吃的下家）
   const later = !w.chiLater ? [] : Array.isArray(w.chiLater) ? w.chiLater : [{ seats: [w.chiLater.q], opts: { [w.chiLater.q]: w.chiLater.o }, stage2: true }];   // 舊存檔的格式
-  if (!pick && later.length) {
-    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return PACE(100, 0);
+  // 能胡的下家改按「吃」，但還有人能碰／槓沒問到：先記住這個吃，問完沒人要才吃（胡＞碰、槓＞吃）
+  let held = w.held || null;
+  if (pick && pick.type === 'chi' && later.some(x => !x.stage2)) { held = { q: pick.p, s0: pick.s0 }; pick = null; }
+  if (!pick && later.length && !(held && later[0].stage2)) {
+    const nx = later[0]; mkWait('claim', nx.seats, { k, from, opts: nx.opts, chiLater: later.slice(1), ...(held ? { held } : {}), ...(nx.stage2 ? { stage2: true } : {}) }); G.wait.minAt = 0; return PACE(100, 0);
   }
+  if (!pick && held) pick = { type: 'chi', s0: held.s0, p: held.q };
   if (!pick) { G.cur = (from + 1) % 4; G.ctx = {}; G.phase = 'draw'; return PACE(200, 0); }
   const q = pick.p, pl = G.players[q];
   G.players[from].river.pop(); G.last = null; G.noClaim = false;
@@ -518,7 +522,7 @@ function settle(w, payer, winTile, ctx) {
   if (!ctx.special) for (let q = 0; q < 4; q++) {
     if (q === w || G.players[q].ting !== 'eye') continue;
     const p0 = pays.find(x => x.q === q);
-    if (p0) { p0.extra.push(['眼牌', 1]); if (cfg.south || !(cfg.cap && p0.tai >= cfg.cap)) { p0.tai++; p0.amt += cfg.per; G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; } }
+    if (p0) { p0.extra.push(['眼牌', 1]); if (cfg.south || !(cfg.cap && p0.tai >= cfg.cap)) { p0.tai++; p0.amt += cfg.per; G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; } else p0.capped = true; }
     else { pays.push({ q, tai: 1, amt: cfg.per, extra: [['眼牌', 1]], capped: false, eyeOnly: true }); G.S.scores[q] -= cfg.per; G.S.scores[w] += cfg.per; }
   }
   histAdd({ w, p: payer === null ? -1 : payer, t: Math.max(0, ...pays.map(x => x.tai)), x: [0, 1, 2, 3].map(q => q === w ? pays.reduce((a, b) => a + b.amt, 0) : -(pays.filter(b => b.q === q).reduce((a, b) => a + b.amt, 0))), sp: ctx.special ? res.items[0][0] : '' });
@@ -652,7 +656,7 @@ function optDiscard(s, k) {
 // 吃、碰、槓也立刻反應：只有在「這一輪只等我一個人決定」時才先動（別人不可能搶走，結果一定是我的），
 // 牌的變化跟伺服器 applyClaim 完全一樣；伺服器的新狀態一到就以伺服器為準。
 function optClaim(s, a, w) {
-  if (!w || w.kind !== 'claim' || w.seats.length !== 1 || w.seats[0] !== s || !['pong', 'gang', 'chi'].includes(a.type)) return;
+  if (!w || w.kind !== 'claim' || w.multi || w.seats.length !== 1 || w.seats[0] !== s || !['pong', 'gang', 'chi'].includes(a.type)) return;
   try {
     const k = w.k, from = w.from, pl = G.players[s], rv = G.players[from].river;
     if (rv[rv.length - 1] !== k) return;
@@ -1048,7 +1052,7 @@ function onTablePeers() {
   for (const p of ps) { const st = p.presence && p.presence.st; if (!p.sameTab && st && (!st.code || st.code === UI.code) && (!best || st.seq > best.seq)) best = st; }
   if (best && (!G || best.seq > G.seq)) {
     if (MODE === 'client') { try { G = unpack(best); G.code = UI.code; UI.lastSt = best; } catch (e) { console.warn(e); } onNewState(); if (troom && troom.srv) srvAfterState(); }
-  }
+  } else if (best && G && best.seq === G.seq && best.mid === G.mid) G.ownerNow = best.ownerNow;   // 房主離線／回來：牌局沒變，只換「誰可以按開始」
   render();
 }
 // 一局打完：向伺服器要這一局的完整紀錄（四家的牌都打開），給重播用
@@ -1106,6 +1110,13 @@ async function enterRoom(code, asHost) {
   showScreen(`<div class="home"><h1>連線中…</h1><p>房號 ${esc(code)}</p></div>`);
   MODE = asHost ? 'host' : 'client'; G = null; myAns = {}; UI.lastFx = 0; UI.lready = false;
   return enterSrvRoom(code, asHost);
+}
+// 房主離開會不會解散房間：一將已經打完（最後一局結算、總成績）就不會
+const willDissolve = () => isRoomOwner() && G.phase !== 'over' && !isFinalHand();
+// 解散前先問一次；房間裡只有自己時不用問（使用者 2026-12-25）
+async function askDissolve() {
+  if (!willDissolve() || !G.seats.some(x => x && x.type === 'human' && x.key !== myKey)) return true;
+  return (await showModal(`<h2>確定解散房間？</h2><p class="sub">${G.phase === 'lobby' ? '' : '這一將還沒打完，解散後牌局就沒有了，不能接著打。'}大家都會回到大廳，這個房號不能再用。</p>`, ['取消', '解散'])) === 1;
 }
 // dissolve：房主自己按「離開房間」→ 整個房間解散（其他人會被送回大廳）
 async function leaveRoom(dissolve) {
@@ -1630,7 +1641,7 @@ function faceHTML(s) {
 }
 function overInfo() {
   const c = G.cfg, on = MODE === 'host' || MODE === 'client';
-  return [on ? `房號:${G.code}` : '單機', `台灣${c.south ? '南部' : '北部'}麻將`, `${c.rounds}圈`, `底${c.base}／台${c.per}`, c.eye ? '眼牌功能' : '', c.lilgu ? '嚦咕嚦咕' : '', c.cap ? `${c.cap}台滿` : '無限台'].filter(Boolean).join('・');
+  return [on ? `房號:${G.code}` : '單機', `台灣${c.south ? '南部' : '北部'}麻將`, `${c.rounds}圈`, `底${c.base}／台${c.per}`, c.eye ? '眼牌功能' : '', c.lilgu && !c.south ? '嚦咕嚦咕' : '', c.cap ? `${c.cap}台滿` : '無限台'].filter(Boolean).join('・');
 }
 const fmtTime = d => { const p = n => String(n).padStart(2, '0'); d = new Date(d); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 /* 一將結算畫成圖片（保存截圖／分享用） */
@@ -1777,6 +1788,7 @@ function renderResultNow() {
     else if (me >= 0 && delta[me] < 0) { title = '失敗'; en = 'DEFEAT'; tone = 'lose'; }
     else { title = '結算'; en = 'RESULT'; tone = 'neu'; }
     const order = r.draw ? [0, 1, 2, 3].map(i => (Math.max(0, me) + i) % 4) : [r.w, ...[0, 1, 2, 3].filter(s => s !== r.w).sort((a, b) => delta[a] - delta[b])];
+    const numL = v => 'n' + Math.min(8, sign(v).length);   // 分數四位數以上縮小，才不會擠出格子
     const taiNote = s => {
       if (r.draw) return '';
       const zhT = p => p.extra.filter(e => e[0] !== '眼牌').reduce((a, e) => a + e[1], 0);
@@ -1825,7 +1837,7 @@ function renderResultNow() {
       return `<div class="rrow ${!r.draw && s === r.w ? 'winner' : ''} ${s === me ? 'mine' : ''}">${badge || '<div></div>'}<div class="rav">${faceHTML(s)}${s === G.S.dealer ? '<i class="rz">莊</i>' : ''}${hostTag(s)}</div>
         <div class="rname"><b>${esc(nameOf(s))}</b><small>${sub(s)}${s === me ? '　（你）' : ''}</small>${ready(s)}</div>
         <div class="rtiles">${!r.draw && s === r.w ? `<div class="rbd">${breakdown}</div>` : (s === G.S.dealer && G.S.lian > 0 ? `<div class="rbd"><span class="chip zh">連${G.S.lian}拉${G.S.lian}</span></div>` : '')}<div class="rhand" style="--w:${rowW(s)}px">${handOf(s)}</div></div>
-        <div class="rnum ${r.draw ? '' : cls(tai[s])}">${r.draw ? '0' : sign(tai[s])}${taiNote(s)}</div><div class="rnum gold ${cls(delta[s])}">${sign(delta[s])}</div><div class="rnum tot ${cls(G.S.scores[s])}">${sign(G.S.scores[s])}</div></div>`;
+        <div class="rnum ${r.draw ? '' : cls(tai[s])}">${r.draw ? '0' : sign(tai[s])}${taiNote(s)}</div><div class="rnum gold ${cls(delta[s])} ${numL(delta[s])}">${sign(delta[s])}</div><div class="rnum tot ${cls(G.S.scores[s])} ${numL(G.S.scores[s])}">${sign(G.S.scores[s])}</div></div>`;
     }).join('');
     const need = w && w.kind === 'ready' ? w.seats.length : 0, got = w && w.kind === 'ready' ? w.seats.filter(s => w.ans[s]).length : 0;
     const mine = myWait();
@@ -1837,7 +1849,7 @@ function renderResultNow() {
     bottom = subBtns + `<button class="rb green" data-act="share">分　享</button><button class="rb orange" data-act="shot">保存截圖</button>${cont}<button class="rb orange" data-act="pool">牌　庫</button>${need > 1 && !fin ? `<span class="rnote">四家都同意才開下一局</span>` : ''}<a class="rlink" data-act="peek">查看桌面</a>`;
   }
   if (UI.peek && G.phase === 'result') { setH(rp, `<button class="rb gold peekback" data-act="unpeek">返回結算</button>`); rp.className = 'open peek'; return; }
-  setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
+  setH(rp, `<div class="rpanel ${tone}"><div class="rtitle"><b>${title}</b><small>${en}</small></div><div class="rtable ${(rowsHTML.match(/class="chip/g) || []).length > 8 ? 'many' : ''}">${rowsHTML}</div><div class="rbottom">${bottom}</div><div class="rmeta" style="${G.phase === 'over' ? 'display:none' : ''}">底 ${G.cfg.base}／每台 ${G.cfg.per}${G.cfg.cap ? '　' + G.cfg.cap + '台滿' : ''}　${G.phase === 'over' ? `共打 ${G.S.hands} 局` : `${W[roundWind()]}風${W[G.S.moves % 4]} 第${G.S.hands + 1}局`}</div></div>`);
   rp.className = 'open';
 }
 function showScreen(html) { const sc = $('screen'); setH(sc, html); sc.className = 'open'; }
@@ -1862,10 +1874,10 @@ function waitroomHTML() {
     main = G.cfg.manual && G.seats.some((x, j) => j > 0 && x && x.type === 'human' && !x.ready) ? '<button class="lbtn gold wgo" disabled>等待大家準備…</button>' : '<button class="lbtn gold wgo" data-act="start">開始遊戲</button>';
     note = G.server ? '主機模式：坐下的玩家都按「準備」就會自動開始。' : '空位會自動補電腦。';
   } else { main = G.cfg.manual ? `<button class="lbtn gold wgo" data-act="lready">${UI.lready ? '取消準備' : '準　備'}</button>` : '<div class="wwait">等待房主開始遊戲…</div>'; }
-  const rules = [`底 ${c.base}／台 ${c.per}`, `${c.rounds}圈`, c.south ? '南部（無花）' : '北部（有花）', c.cap ? c.cap + '台滿' : '無限台', c.lilgu ? '嚦咕嚦咕' : '', c.eye ? '眼牌' : '', c.forceWin ? '強制胡' : '', c.manual ? '手動準備' : ''].filter(Boolean).map(x => `<i>${x}</i>`).join('');
+  const rules = [`底 ${c.base}／台 ${c.per}`, `${c.rounds}圈`, c.south ? '南部（無花）' : '北部（有花）', c.cap ? c.cap + '台滿' : '無限台', c.lilgu && !c.south ? '嚦咕嚦咕' : '', c.eye ? '眼牌' : '', c.forceWin ? '強制胡' : '', c.manual ? '手動準備' : ''].filter(Boolean).map(x => `<i>${x}</i>`).join('');
   return `<div class="lobby wroom">
   <div class="ltop"><div class="lbrand"><span class="lseal">麻</span><span>等待室</span></div>
-    <button class="lsm" data-act="home">離開房間</button></div>
+    <button class="lsm" data-act="home">${isRoomOwner() ? '解散房間' : '離開房間'}</button></div>
   <div class="wmain">
     <div class="wleft"><div class="wcode"><small>房號</small><b>${esc(G.code)}</b><button class="lbtn ghost wshare" data-act="sharecode">分享房號給朋友</button></div>
       <div class="wrules">${rules}</div><p class="wcount">已入座 <b>${humans}</b> 位玩家${G.seats.filter(x => x && x.type === 'ai').length ? `、${G.seats.filter(x => x && x.type === 'ai').length} 位電腦` : ''}</p></div>
@@ -1927,6 +1939,7 @@ function setupHTML() {
 function savedCfg() {
   const v = { ...lsGet(CFG_KEY, {}) };
   if (!lsGet('mj2_capv', 0)) { if (v.south && v.cap === 4) { v.cap = 0; lsSet(CFG_KEY, v); } lsSet('mj2_capv', 1); }
+  if (v.south) v.lilgu = false;   // 南部不玩嚦咕嚦咕
   return v;
 }
 function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...savedCfg() }; showScreen(setupHTML()); }
@@ -2237,14 +2250,16 @@ function recordFrame() {
   recSaveT = setTimeout(() => { const ks = Object.keys(UI.rec).slice(-4); const o = {}; ks.forEach(k => o[k] = UI.rec[k]); try { localStorage.setItem(REC_KEY, JSON.stringify(o)); } catch (e) { try { localStorage.setItem(REC_KEY, JSON.stringify({ [ks[ks.length - 1]]: o[ks[ks.length - 1]] })); } catch (e2) { } } }, 1500);
 }
 function frameOf(str) { const o = JSON.parse(str); o.wall = ''; const g = unpack(o); g.wall = new Array(o.wallN || 0).fill(0); return g; }
+// 朋友分享來的重播是外來資料：文字裡會變成網頁程式碼的符號一律拿掉
+function plain(v) { return typeof v === 'string' ? v.replace(/[<>"'`&]/g, '') : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [plain(k), plain(x)])) : v; }
 function startReplay(key, arr) {
-  const fr = (arr || UI.rec[key] || []).map(frameOf); if (fr.length < 2) return;
+  const fr = (arr || UI.rec[key] || []).map(x => arr ? plain(frameOf(x)) : frameOf(x)); if (fr.length < 2) return;
   UI.replay = { key, frames: fr, i: 0, playing: true, speed: 1, pool: !!lsGet('mj_rpool', ''), op: +lsGet('mj_rpop', 0) || 0, lastFx: fr[0].fx ? fr[0].fx.n : 0 };
   $('rp').className = ''; $('modal').className = ''; hideScreen(); replayLoop(); render();
 }
 function replayLoop() {
   clearTimeout(UI.rt); const R = UI.replay; if (!R) return;
-  if (R.playing && R.i < R.frames.length - 1) UI.rt = setTimeout(() => { if (UI.replay !== R) return; R.i++; const a = R.frames[R.i - 1], b = R.frames[R.i], ra = a.players.reduce((x, p) => x + p.river.length, 0), rb = b.players.reduce((x, p) => x + p.river.length, 0); if (rb > ra) { clack(1, 1); if (SND.callTiles && b.last) { const rv = b.players[b.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + R.i); } } render(); replayLoop(); }, 800 / R.speed);
+  if (R.playing && R.i < R.frames.length - 1) UI.rt = setTimeout(() => { if (UI.replay !== R || R.i >= R.frames.length - 1) return; R.i++; const a = R.frames[R.i - 1], b = R.frames[R.i], ra = a.players.reduce((x, p) => x + p.river.length, 0), rb = b.players.reduce((x, p) => x + p.river.length, 0); if (rb > ra) { clack(1, 1); if (SND.callTiles && b.last) { const rv = b.players[b.last.p].river; if (rv.length) say(speakTile(rv[rv.length - 1]) + '\u200b' + R.i); } } render(); replayLoop(); }, 800 / R.speed);
   else if (R.i >= R.frames.length - 1 && R.playing) { R.playing = false; render(); }
 }
 function stopReplay() { clearTimeout(UI.rt); UI.replay = null; $('rbar').className = ''; UI.lastFx = G && G.fx ? G.fx.n : 0; const back = UI.replayBack; UI.replayBack = null; if (MODE === 'home') { showHome(); if (back) histDetail(back); return; } busyUntil = 0; render(); if (back) histDetail(back); }
@@ -2418,7 +2433,8 @@ const HELP = want => {
 ${c.south ? '' : `     <h4>補花</h4><p>配牌後由莊家開始依序補花；摸到花牌也要從牌尾補一張。</p>
 `}     <h4>聽牌與咪幾</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。咪幾（8 台）＝桌上打出的牌 8 張以內（含自己打的這張）、全場沒有人吃碰槓、自己門清時聽牌，打牌的同時報聽；報了之後不能換牌、不能吃碰槓。閒家配牌${c.south ? '' : '補完花'}就已經聽牌的，開打前會先問要不要報咪幾。莊家配牌${c.south ? '' : '補完花'}就胡（還沒機會報聽），直接算咪幾。沒報聽一律不算；能報卻要直接打牌或按「不報」時，會再問一次。</p>
      <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；能胡、能自摸時會自動胡，不能放棄。自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
-     <h4>門清的特殊情形</h4><p>咪幾${c.south ? '' : '、嚦咕嚦咕'}一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
+${mine && c.forceWin ? `     <h4>強制胡牌</h4><p>這桌有開：能胡、能自摸時會自動胡，不能放棄。</p>
+` : ''}     <h4>門清的特殊情形</h4><p>咪幾${c.south ? '' : '、嚦咕嚦咕'}一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
      <h4>槓上開花</h4><p>暗槓${c.south ? '或加槓' : '、加槓或補花'}之後，從牌尾補到的牌自摸，加 1 台（明槓補牌不能自摸）。</p>
      <h4>沒有天胡、地胡、天聽、地聽</h4><p>天胡、地胡、人胡、天聽、地聽都不另外算，一律算咪幾 8 台。</p>
 ${c.south ? '' : `     <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；有七張花、另外一張在別人那裡＝七搶一（不管誰先摸到），由有那一張的人付。都是 8 台，只算花胡和莊家、連莊，不加手牌的台。配牌補完花就已經湊齊的，要等輪到自己摸牌（手牌 17 張）才能胡，另加「配牌花胡」4 台。</p>
@@ -3093,7 +3109,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261225082131';
+const BUILD_ID = '20261225102730';
 // 大廳右下角的版本：BUILD_ID（UTC）換成台灣時間，例如 12/24 20:30
 function verText() { const m = BUILD_ID.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/); if (!m) return '測試'; const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] + 8, +m[5])), z = n => String(n).padStart(2, '0'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; }
 let updWant = false;
@@ -3161,8 +3177,8 @@ function boot() {
     if (act === 'join') { const code = ($('code').value || '').trim(); if (!CODE_RE.test(code)) { $('code').focus(); return; } UI.cfg = null; return enterRoom(code, false); }
     if (act === 'home') {
       if (MODE === 'host' || MODE === 'client') {
-        const own = isRoomOwner();
-        await leaveRoom(own);
+        if (!(await askDissolve())) return;
+        await leaveRoom(willDissolve());
       }
       return showHome();
     }
@@ -3197,7 +3213,7 @@ function boot() {
     if (act === 'pool' && G && G.players) { showModal(poolHTML(), ['關閉']); return; }
     if (act === 'peek' || act === 'unpeek') { UI.peek = act === 'peek'; $('rp')._h = ''; render(); }
     if (act === 'again' && MODE !== 'client') { if (G.server) { mkLobby(G.code, G.cfg, true); commit(); lobbySeats(); } else { const seats = G.seats; newMatch(G.cfg, seats); busyUntil = 0; commit(); } }
-    if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(isRoomOwner()); if (MODE === 'solo') lsSet(SOLO_KEY, null); showHome(); }
+    if (act === 'home') { if (MODE === 'host' || MODE === 'client') await leaveRoom(willDissolve()); if (MODE === 'solo') lsSet(SOLO_KEY, null); showHome(); }
   });
   $('rbar').addEventListener('click', e => {
     const b = e.target.closest('[data-r]'); const R = UI.replay; if (!b || !R) return;
@@ -3245,12 +3261,12 @@ function boot() {
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';
-    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・喊牌</small>', online ? '<i>🚪</i><b>離開房間</b><small>可再回來</small>' : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
+    const i = await showModal(`<h2>選單</h2><p class="sub">${online ? `房號 ${esc(G.code)}　` : ''}${W[roundWind()]}風圈，已打 ${G.S.hands} 局。</p>`, ['<i>📜</i><b>牌局紀錄</b><small>小計・重播</small>', SND.on ? '<i>🔊</i><b>聲音：開</b><small>點一下關閉</small>' : '<i>🔇</i><b>聲音：關</b><small>點一下開啟</small>', '<i>⚙️</i><b>聲音設定</b><small>音樂・喊牌</small>', online ? (willDissolve() ? '<i>🚪</i><b>解散房間</b><small>大家都會離開</small>' : '<i>🚪</i><b>離開房間</b><small>可再回來</small>') : '<i>🏠</i><b>回大廳</b><small>單機會存檔</small>', '<i>🎨</i><b>外觀設定</b><small>桌布・牌背</small>', '<i>▶️</i><b>繼續</b><small>回到牌局</small>'], 'grid');
     if (i === 0) return G.mid ? histDetail(G.mid) : histList();
     if (i === 1) { SND.on = !SND.on; try { localStorage.setItem('mj2_snd', SND.on ? '1' : '0'); } catch (e) { } if (SND.on) { audioUnlock(); clack(1, 1); say('聲音開啟'); } else { try { speechSynthesis.cancel(); } catch (e) { } try { bgmStop(); } catch (e) { } } return; }
     if (i === 2) { await voiceSettings(); return; }
     if (i === 4) { await lookSettings(); return; }
-    if (i === 3) { if (online) { const own = isRoomOwner(); if (!own) { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; } if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(own); } showHome(); }
+    if (i === 3) { if (online) { if (willDissolve()) { if (!(await askDissolve())) return; } else { const j = await showModal(`<h2>確定離開？</h2><p class="sub">離開後牌局會暫停，等你回來才繼續（不會由電腦代打）。用同一個房號可以再回來。</p>`, ['取消', '離開']); if (j !== 1) return; } if (UI.server) lsSet(SERVER_KEY, null); await leaveRoom(willDissolve()); } showHome(); }
   };
   addEventListener('keydown', e => {
     const w = G && G.players && !UI.replay && myWait(); if (!w || w.kind !== 'turn' || $('modal').className === 'open') return;
@@ -3936,12 +3952,14 @@ function viewFor(base, seat) {
     const w = o.wait, mine = seat >= 0 && w.seats.includes(seat);
     if (w.kind === 'claim' || w.kind === 'rob' || w.kind === 'ting0') {
       o.wait = { ...w, seats: mine ? [seat] : [], opts: mine && w.opts ? { [seat]: w.opts[seat] } : {}, ans: mine && w.ans[seat] ? { [seat]: w.ans[seat] } : {} };
+      // 還有別人也在決定（兩家都能胡，或我吃了還要問別人碰不碰）：告訴手機先不要把吃碰槓畫上去
+      if (mine && w.kind === 'claim' && (w.seats.length > 1 || (Array.isArray(w.chiLater) && w.chiLater.some(x => !x.stage2)))) o.wait.multi = 1;
     } else if (w.kind === 'turn') {
       o.wait = { ...w, opts: mine ? w.opts : [], ans: {}, forbid: mine ? w.forbid : [] };
     } else {
       o.wait = { ...w };
     }
-    delete o.wait.chiLater;
+    delete o.wait.chiLater; delete o.wait.held;
   }
   if (o.ctx) o.ctx = { lingshang: !!o.ctx.lingshang };
   if (o.nxBy) { if (o.nxBy.s === seat) o.nx = o.nxBy.t; delete o.nxBy; }   // 牌尾補牌只給現在能槓的那一家
@@ -4121,19 +4139,21 @@ export class Room {
     if (!s.key) return;
     if (m.t === 'pres' && m.p && typeof m.p === 'object') {
       const p = m.p;
-      if (p.leave === true && p.dissolve === true && s.key === this.owner) return this.dissolve(s);   // 房主按「離開房間」：整個房間解散
+      if (p.leave === true && p.dissolve === true && s.key === this.owner && !this.matchDone()) return this.dissolve(s);   // 房主按「離開房間」：整個房間解散
       // 線上一律不讓電腦代打：「托管」只在本機測試環境（測試身分）可用
       const keys = ['ans', 'ready']; if (this.env.TEST_KEY && s.key[0] === 'T') keys.push('auto');   // 線上沒有「再來一將」：一個房間只打一將
       if (keys.some(k => k in p) || p.leave === true || p.cmd) this.lastAct = Date.now();
       // 同一個等待只認第一個回答（連點、重送都不會把已經送出的出牌換掉）
-      if (p.ans && s.pres.ans && p.ans.id === s.pres.ans.id) delete p.ans;
-      for (const k of keys) if (k in p) { if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
-      if (p.leave === true) this.leaveSeat(s.key);
+      // 例外：前一個回答不合規則（沒被採用）就讓新的蓋過去；同一個帳號開兩支手機時，以最後動作的那支為準
+      const same = [...this.socks.values()].filter(x => x.key === s.key);
+      if (p.ans && same.some(x => x.pres.ans && x.pres.ans.id === p.ans.id && this.ansOk(s.key, x.pres.ans))) delete p.ans;
+      for (const k of keys) if (k in p) { for (const x of same) if (x !== s) delete x.pres[k]; if (p[k] === null) delete s.pres[k]; else s.pres[k] = p[k]; }
+      const left = p.leave === true && this.leaveSeat(s);
       const did = p.cmd && typeof p.cmd === 'object' ? this.cmd(s, p.cmd) : false;
       // 喊牌聲音：每個人選的聲音傳給同桌，大家聽到這個人出牌、碰牌時都用他的聲音
       let vcChanged = false;
       if (typeof p.vc === 'string' && /^(f|f2|m1|m2|m3|m4|d1|d2|dev)$/.test(p.vc) && s.vc !== p.vc) { s.vc = p.vc; vcChanged = true; }
-      this.changed(!!did || vcChanged);
+      this.changed(!!did || vcChanged || left);
     }
     if (m.t === 'rec' && typeof m.k === 'string') {   // 打完的那一局：給完整紀錄（四家的牌都打開）
       const done = this.c && this.c.G && (this.c.G.mid + '-' + this.c.G.S.hands !== m.k || this.c.G.phase === 'result' || this.c.G.phase === 'over');
@@ -4215,12 +4235,30 @@ export class Room {
     this.state.storage.deleteAll().catch(() => { });
   }
   // 按「離開房間」：等待室裡才讓出座位（牌局中離開，座位保留、牌局等他回來）
-  leaveSeat(key) {
-    this.run(() => {
-      const G = M.G; if (!G || G.phase !== 'lobby') return;
-      const i = G.seats.findIndex(x => x && x.key === key); if (i >= 0) { G.seats[i] = null; G.seq++; }
+  leaveSeat(s) {
+    const lobby = this.c && this.c.G && this.c.G.phase === 'lobby';
+    const gone = !!this.run(() => {
+      const G = M.G; if (!G || G.phase !== 'lobby') return false;
+      const i = G.seats.findIndex(x => x && x.key === s.key); if (i < 0) return false;
+      G.seats[i] = null; G.seq++; return true;
     });
-    for (const x of this.socks.values()) if (x.key === key) x.left = true;
+    // 牌局中只有按離開的那支手機離開；同一個帳號的另一支還可以繼續打
+    for (const x of this.socks.values()) if (x === s || (lobby && x.key === s.key)) x.left = true;
+    if (gone) this.save();   // 馬上存檔，伺服器重新啟動座位才不會又冒出來
+    return gone;
+  }
+  // 這個回答現在合不合規則（不合的不能佔住「第一個回答」）
+  ansOk(key, ans) {
+    return !!this.run(() => {
+      const G = M.G, w = G && G.wait; if (!w || !ans || ans.id !== w.id) return true;
+      const i = G.seats.findIndex(x => x && x.key === key);
+      return i >= 0 && w.seats.includes(i) && (!!w.ans[i] || M.validAns(w, i, ans.a));
+    });
+  }
+  // 最後一局已經打完（等大家按總結算）或總成績畫面：成績已定，房主離開不解散，其他人才看得到總成績
+  matchDone() {
+    const G = this.c && this.c.G; if (!G) return false;
+    return G.phase === 'over' || (G.phase === 'result' && !!G.result && !G.result.stay && G.S.moves + 1 >= G.cfg.rounds * 4);
   }
   ownerKey() {
     // 房主不在線上時，由在線上、坐最前面的玩家代理（只管等待室的設定）
@@ -4278,21 +4316,22 @@ export class Room {
   statHook() {
     const G = this.c && this.c.G; if (!G || !G.seats || !G.S) return;
     const U = this.c.UI, post = body => { try { this.env.ROOM.get(this.env.ROOM.idFromName('stats')).fetch('https://do/stats', { method: 'POST', body: JSON.stringify(body) }).catch(() => { }); } catch (e) { } };
+    // 將數、第一名：最後一局一結束就跟著那一局一起記（不等四家按完總結算），同一將只記一次
+    const matchOf = () => { if (U.statOver === G.mid) return []; U.statOver = G.mid; const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc); return G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean); };
     if (G.phase === 'result' && G.result) {
       const key = G.mid + '-' + G.S.hands; if (U.statKey === key) return; U.statKey = key;
       const h = (G.S.hist || [])[G.S.hist.length - 1], r = G.result; if (!h) return;
       const best = !r.draw && r.res && r.res.items ? (r.res.items.slice().sort((a, b) => b[1] - a[1])[0] || [''])[0] : '';
-      post({ hand: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, n: st.nick, p: st.pic || '', dx: (h.x && h.x[i]) || 0, win: !r.draw && r.w === i ? 1 : 0, zimo: !r.draw && r.w === i && (r.payer === null || r.payer === undefined) ? 1 : 0, deal: !r.draw && r.payer === i && !r.special ? 1 : 0, tai: !r.draw && r.w === i ? (h.t || 0) : 0, best: !r.draw && r.w === i ? best : '' } : null).filter(Boolean) });
-      if (!r.stay && G.S.moves + 1 >= G.cfg.rounds * 4) this.sumOnce();
+      post({ hand: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, n: st.nick, p: st.pic || '', dx: (h.x && h.x[i]) || 0, win: !r.draw && r.w === i ? 1 : 0, zimo: !r.draw && r.w === i && (r.payer === null || r.payer === undefined) ? 1 : 0, deal: !r.draw && r.payer === i && !r.special ? 1 : 0, tai: !r.draw && r.w === i ? (h.t || 0) : 0, best: !r.draw && r.w === i ? best : '' } : null).filter(Boolean), ...(this.matchDone() ? { match: matchOf() } : {}) });
+      if (this.matchDone()) this.sumOnce();
       this.save();
     }
-    if (G.phase === 'over' && U.statOver !== G.mid) {
-      U.statOver = G.mid;
+    if (G.phase === 'over' && U.overClr !== G.mid) {
+      U.overClr = G.mid;
       this.sumOnce();
       // 房間打完就結束：大家的「自動接回」清掉，下次打開遊戲回到大廳
       for (const st of G.seats || []) if (st && st.type === 'human') { try { this.env.ROOM.get(this.env.ROOM.idFromName('user:' + st.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: '' }) }).catch(() => { }); } catch (e) { } }
-      const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
-      post({ match: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, first: sc[i] === top ? 1 : 0 } : null).filter(Boolean) });
+      const mt = matchOf(); if (mt.length) post({ match: mt });
       this.save();
     }
   }
@@ -4428,7 +4467,7 @@ export class Room {
       add['f:' + last + ':' + i] = arr[i];
       if (++cnt === 120) { st.put(add).catch(() => { }); for (const k in add) delete add[k]; cnt = 0; }
     }
-    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '', sumKey: this.c.UI.sumKey || '' } };
+    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '', overClr: this.c.UI.overClr || '', sumKey: this.c.UI.sumKey || '' } };
     st.put(add).catch(() => { });
     // 換到新的一局：上一局存在伺服器上的重播格子清掉（記憶體裡仍保留最近 3 局）
     if (sv.k && sv.k !== last && sv.n) for (let i = 0; i < sv.n; i += 128) { const d = []; for (let j = i; j < Math.min(sv.n, i + 128); j++) d.push('f:' + sv.k + ':' + j); st.delete(d).catch(() => { }); }
@@ -4679,6 +4718,7 @@ export default {
         let b; try { b = await req.json(); } catch (e) { return cors(env, req, json({ ok: false }, 400)); }
         const prof = testIdentity(env, b) || await readSession(env, b.session);
         if (!prof) return cors(env, req, json({ ok: false, e: 'auth' }, 403));
+        { const mc = await memberCheck(env, prof); if (mc.st === 'pend' || mc.st === 'no') return cors(env, req, json({ ok: false, e: 'member' }, 403)); }
         if (!Array.isArray(b.fr) || b.fr.length < 2 || b.fr.length > 2000 || !b.fr.every(x => typeof x === 'string')) return cors(env, req, json({ ok: false }, 400));
         if (b.fr.reduce((a, x) => a + x.length, 0) > 1800000) return cors(env, req, json({ ok: false, e: 'big' }, 413));
         const a = new Uint8Array(8); crypto.getRandomValues(a);

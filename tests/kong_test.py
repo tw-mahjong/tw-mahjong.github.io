@@ -79,8 +79,9 @@ async def main():
             # 槓完還能正常出牌
             await A.evaluate(f"(() => {{ const G = __T.G(); const h = G.players[{sa}].hand; __T.act({{ type: 'discard', k: h[h.length - 1] }}); }})()")
             await A.wait_for_timeout(1500)
-            ok = ev(code, f"return G.players[{sa}].river.length > 0 && G.cur !== {sa} || G.phase !== 'turn';")
-            rec(ok, '槓完補牌後照常出牌，牌局繼續')
+            q = ev(code, f"const p = G.players[{sa}]; return {{ r: p.river.length, h: p.hand.length + 3 * p.melds.length, cur: G.cur, ph: G.phase, m: G.players.map(x => x.melds.length) }};")
+            # 打出的牌可能馬上被別人吃碰走（河裡就沒有那張），所以看手牌少了一張、換別人
+            rec(q['h'] == 16 or q['ph'] == 'result' or (q['cur'] == sa and q['r'] > 0), '槓完補牌後照常出牌，牌局繼續', json.dumps(q))
             # ---- 暗槓、牌尾第一張是花：先補花再補牌 ----
             ok = await my_turn(A, sa); await A.wait_for_timeout(800)
             if ok:

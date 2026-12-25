@@ -31,3 +31,5 @@
 - `python3 tests/chat_test.py`：對話框關閉鍵（大小、位置、點旁邊關閉不會誤打牌、台詞照常送出），約 1 分鐘。
 - `node tests/score.test.js`：算台驗算（另寫一套獨立的算法，隨機 4 萬把比對台數、分數，南北部分開），run_rules.js 會一起跑，約 10 秒。
 - `python3 tests/help_test.py`：玩法說明南部／北部切換、開房說明、記住的封頂（三種手機尺寸），約 1 分鐘。
+- `node tests/flow.test.js`：牌局流程驗算（隨機亂按，每一步用另外寫的規則核對），run_rules.js 會一起跑。上線前大檢查可用 `N=9000`。
+- `node tests/device_test.mjs`：同帳號兩支手機、離開、重啟、總結算、兩家都能胡，約 30 秒。

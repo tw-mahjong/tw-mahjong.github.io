@@ -16,6 +16,7 @@ const TESTS = {
 };
 // 洗牌均勻性（卡方檢定）放在獨立檔案，方便單獨執行
 TESTS['score.test.js'] = 'require(' + JSON.stringify(path.join(__dirname, 'score.test.js')) + ');';   // 算台驗算（南北部各用自己的規則）
+TESTS['flow.test.js'] = 'require(' + JSON.stringify(path.join(__dirname, 'flow.test.js')) + ');';   // 牌局流程隨機驗算
 TESTS['shuffle.test.js'] = 'require(' + JSON.stringify(path.join(__dirname, 'shuffle.test.js')) + ');';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mjtest-'));
 let bad = 0;
