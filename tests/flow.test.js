@@ -19,6 +19,10 @@ function sets(c,need){const i=c.findIndex(x=>x>0);if(i<0)return need===0;if(!nee
  if(i<27&&i%9<7&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;const r=sets(c,need-1);c[i]++;c[i+1]++;c[i+2]++;if(r)return true}return false}
 function win(h,m,lg){if(h.some(x=>x>=34)||h.length!==17-3*m)return false;const c=Array(34).fill(0);h.forEach(x=>c[x]++);if(lg&&!m){const v=c.filter(x=>x);if(v.every(x=>x>1)&&v.filter(x=>x===3).length===1)return true}
  for(let i=0;i<34;i++)if(c[i]>=2){c[i]-=2;const r=sets(c,5-m);c[i]+=2;if(r)return true}return false}
+{const W=[0,1,2,3,4,5,9,10,11,18,19,20,22,23,26,26],go=(ctx)=>{const G=mk();G.players[0].hand=[...W,24];G.lastDraw[0]=24;G.ctx=ctx||{};const opts=M.turnOptions(0,true);G.wait={id:++G.wid,kind:'turn',seats:[0],opts,allow:true,ans:{0:{type:'discard',k:24}}};M.resolveWait();return[G,opts.some(o=>o.type==='tsumo')];};
+ let [G,ts]=go();ok(ts&&!(M.claimOpts(0,24,1)||{}).win&&!(M.claimOpts(0,21,2)||{}).win,'能自摸卻打掉：自己再摸牌前，別人打的都不能胡');
+ G.wait=null;G.phase='draw';G.cur=0;G.ctx={};G.wall=new Array(60).fill(33);M.stepPhase();G.players[0].hand.splice(G.players[0].hand.indexOf(33),1);ok((M.claimOpts(0,24,1)||{}).win===true,'再摸一張之後：可以胡');
+ [G,ts]=go({back:true,noTsumo:true});ok(!ts&&(M.claimOpts(0,24,1)||{}).win===true,'明槓補牌本來就不能自摸：不算放過');}
 const err={},cov={};let hands=0;const bad=(k,o)=>{if(!err[k])console.log('  ',k,JSON.stringify(o===undefined?null:o).slice(0,500));err[k]=(err[k]||0)+1},C=k=>cov[k]=(cov[k]||0)+1;
 const nz=x=>JSON.stringify(x??null,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(e=>e[1]!==undefined&&!(e[0]==='from'&&e[1]===-1)).sort()):v);
 const N=+process.env.N||1200;
@@ -43,6 +47,7 @@ let G=M.G;
    const pre={kind:w.kind,from:w.from,k:w.k,seats:w.seats,ans:w.ans,opts:w.opts},pl0=G.players.map(p=>p.melds.length);
    if(w.kind==='claim'){turn=turn||{asked:new Set(),can:[1,2,3].map(i=>(w.from+i)%4).filter(q=>{const o=M.claimOpts(q,w.k,w.from);return o&&(o.pong||o.gang)})};w.seats.forEach(q=>turn.asked.add(q))}
    M.resolveWait();
+   if(pre.kind==='turn'&&pre.ans[pre.seats[0]].type==='discard'&&pre.opts.some(o=>o.type==='tsumo')){pw[pre.seats[0]]=true;C('放過自摸')}
    if(pre.kind==='claim'||pre.kind==='rob'){const ord=[1,2,3].map(i=>(pre.from+i)%4),wn=ord.find(q=>pre.ans[q]&&pre.ans[q].type==='win');
      if(wn!==undefined){const r=M.G.result;if(!r||r.w!==wn||r.payer!==pre.from)bad('胡的人或放槍的人',wn);if(pre.kind==='rob'){C('搶槓');if(!r.res.items.some(x=>x[0]==='搶槓'))bad('搶槓沒台')}}
      else{for(const q of pre.seats){if(pre.opts[q].win)pw[q]=true;if(pre.ans[q].type==='pass'&&pre.kind==='claim'&&(pre.opts[q].pong||pre.opts[q].chis||pre.opts[q].gang))pc[q].push(pre.k)}
