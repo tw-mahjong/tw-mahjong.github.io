@@ -478,6 +478,12 @@ export class Room {
     if (wake < Infinity) this.timer = setTimeout(() => this.changed(false), Math.max(15, wake - Date.now() + 5));
   }
   // 每局結束、每將結束：把戰績送到戰績資料庫（重開伺服器也不會重複記）
+  // 總結算報告：最後一局一結束，總分就定了，馬上傳（不等四家按完「總結算」，有人直接關掉 LINE 也收得到）；同一將只傳一次
+  sumOnce() {
+    const G = this.c.G, U = this.c.UI; if (U.sumKey === G.mid) return; U.sumKey = G.mid;
+    if (!this.nl || this.nl.mid !== G.mid) this.nlGet();   // 伺服器剛重啟、還沒量到連線：成績照樣要傳
+    this.nlReport();
+  }
   statHook() {
     const G = this.c && this.c.G; if (!G || !G.seats || !G.S) return;
     const U = this.c.UI, post = body => { try { this.env.ROOM.get(this.env.ROOM.idFromName('stats')).fetch('https://do/stats', { method: 'POST', body: JSON.stringify(body) }).catch(() => { }); } catch (e) { } };
@@ -486,11 +492,12 @@ export class Room {
       const h = (G.S.hist || [])[G.S.hist.length - 1], r = G.result; if (!h) return;
       const best = !r.draw && r.res && r.res.items ? (r.res.items.slice().sort((a, b) => b[1] - a[1])[0] || [''])[0] : '';
       post({ hand: G.seats.map((st, i) => st && st.type === 'human' ? { uid: st.key, n: st.nick, p: st.pic || '', dx: (h.x && h.x[i]) || 0, win: !r.draw && r.w === i ? 1 : 0, zimo: !r.draw && r.w === i && (r.payer === null || r.payer === undefined) ? 1 : 0, deal: !r.draw && r.payer === i && !r.special ? 1 : 0, tai: !r.draw && r.w === i ? (h.t || 0) : 0, best: !r.draw && r.w === i ? best : '' } : null).filter(Boolean) });
+      if (!r.stay && G.S.moves + 1 >= G.cfg.rounds * 4) this.sumOnce();
       this.save();
     }
     if (G.phase === 'over' && U.statOver !== G.mid) {
       U.statOver = G.mid;
-      this.nlReport();
+      this.sumOnce();
       // 房間打完就結束：大家的「自動接回」清掉，下次打開遊戲回到大廳
       for (const st of G.seats || []) if (st && st.type === 'human') { try { this.env.ROOM.get(this.env.ROOM.idFromName('user:' + st.key)).fetch('https://do/user', { method: 'POST', body: JSON.stringify({ code: '' }) }).catch(() => { }); } catch (e) { } }
       const sc = G.S.scores || [0, 0, 0, 0], top = Math.max(...sc);
@@ -546,8 +553,19 @@ export class Room {
     if (this.env.TEST_KEY) return '';   // 本機測試沒有外網
     try { const t = await Promise.race([fetch('https://www.cloudflare.com/cdn-cgi/trace').then(r => r.text()), new Promise((_, no) => setTimeout(() => no(0), 2000))]); const m = t.match(/colo=([A-Z]{3})/); return m ? m[1] : ''; } catch (e) { return ''; }
   }
+  // 總結算文字（傳到房主的 LINE）：時間、房間設定、名次總分、自摸／胡／放槍
+  sumText() {
+    const G = this.c && this.c.G; if (!G || !G.S || this.c.UI.sumKey !== G.mid) return '';
+    const c = G.cfg || {}, S = G.S, sc = S.scores || [0, 0, 0, 0], st = S.st || [];
+    const t1 = S.t1 || Date.now(), h0 = (S.hist || [])[0], t0 = S.t0 || (this.nl && this.nl.t0) || (h0 && h0.tm) || t1;
+    const z = n => String(n).padStart(2, '0'), tw = t => new Date(t + 8 * 3600e3), hm = t => `${z(tw(t).getUTCHours())}:${z(tw(t).getUTCMinutes())}`;
+    const min = Math.max(1, Math.round((t1 - t0) / 60000)), dur = min >= 60 ? `${Math.floor(min / 60)} 小時${min % 60 ? ` ${min % 60} 分` : ''}` : `${min} 分鐘`;
+    const set = [`房號 ${this.code}`, c.south ? '南部' : '北部', `${c.rounds}圈`, `底${c.base}／台${c.per}`, c.cap ? `${c.cap}台滿` : '無限台', c.lilgu ? '嚦咕嚦咕' : '', c.eye ? '眼牌' : '', c.forceWin ? '強制胡牌' : ''].filter(Boolean).join('・');
+    const rows = [0, 1, 2, 3].sort((a, b) => sc[b] - sc[a]).map(i => { const x = st[i] || [0, 0, 0]; return `第 ${1 + sc.filter(v => v > sc[i]).length} 名　${(G.seats[i] && G.seats[i].nick) || '玩家'}　${sc[i] > 0 ? '+' : ''}${sc[i]}\n　自摸 ${x[0]}・胡 ${x[1]}・放槍 ${x[2]}`; });
+    return `麻將總結算\n${tw(t0).getUTCMonth() + 1}/${tw(t0).getUTCDate()} ${hm(t0)}～${hm(t1)}（${dur}）\n${set}\n\n${rows.join('\n')}`;
+  }
   nlReport(force) {
-    const nl = this.nl; if (!nl || (!force && nl.done)) return; nl.done = true;
+    const nl = this.nl; if (!nl || (!force && nl.done)) return; if (!force) nl.done = true;
     const pct = (a, q) => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(q * b.length))]; };
     const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
     const netName = { '4g': '4G 或 Wi-Fi', '3g': '3G（慢）', '2g': '2G（很慢）', 'slow-2g': '很慢的網路', '?': '' };
@@ -583,13 +601,19 @@ export class Room {
     } catch (e) { }
     const rec = { t: Date.now(), code: this.code, min: Math.round((Date.now() - nl.t0) / 60000), per, srv: S, why, voice };
     const env = this.env;
+    let sum = ''; try { sum = this.sumText(); } catch (e) { }
     (async () => {
       S.colo = await this.nlColo(); rec.srv = S;
       try { await env.ROOM.get(env.ROOM.idFromName('netlog')).fetch('https://do/netlog', { method: 'POST', body: JSON.stringify(rec) }); } catch (e) { }
-      if (!why.length || !botOn(env)) return;
+      if (!botOn(env)) return;
       const ppl = per.map(p => `${p.n} ${p.med}ms`).join('、');
-      const text = clip(`麻將連線報告（房號 ${this.code}，打了 ${rec.min} 分鐘）\n有狀況：\n・${why.join('\n・')}\n\n平常延遲：${ppl}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`, 1900);
-      try { await memCall(env, { op: 'notify', text }); } catch (e) { }
+      // 一將打完（總結算）：每次都傳成績＋連線狀況，合成一則；其他時候（測試）只有卡頓才傳
+      let text = '', kind = '';
+      if (sum) {
+        text = `${sum}\n\n${why.length ? `連線有狀況：\n・${why.join('\n・')}` : '連線正常'}${ppl ? `\n平常延遲：${ppl}` : ''}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`; kind = 'sum';
+      } else if (why.length) text = `麻將連線報告（房號 ${this.code}，打了 ${rec.min} 分鐘）\n有狀況：\n・${why.join('\n・')}\n\n平常延遲：${ppl}${S.colo ? `\n伺服器位置：${S.colo}` : ''}`;
+      if (!text) return;
+      try { await memCall(env, { op: 'notify', kind, text: clip(text, 1900) }); } catch (e) { }
     })();
     return rec;
   }
@@ -613,7 +637,7 @@ export class Room {
       add['f:' + last + ':' + i] = arr[i];
       if (++cnt === 120) { st.put(add).catch(() => { }); for (const k in add) delete add[k]; cnt = 0; }
     }
-    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '' } };
+    add.st = { sv: Date.now(), g, owner: this.owner, code: this.code, frK: last || '', frN: arr.length, ui: { srvSeen: this.c.UI.srvSeen || 0, overAt: this.c.UI.overAt || 0, statKey: this.c.UI.statKey || '', statOver: this.c.UI.statOver || '', sumKey: this.c.UI.sumKey || '' } };
     st.put(add).catch(() => { });
     // 換到新的一局：上一局存在伺服器上的重播格子清掉（記憶體裡仍保留最近 3 局）
     if (sv.k && sv.k !== last && sv.n) for (let i = 0; i < sv.n; i += 128) { const d = []; for (let j = i; j < Math.min(sv.n, i + 128); j++) d.push('f:' + sv.k + ':' + j); st.delete(d).catch(() => { }); }
@@ -720,12 +744,19 @@ export class Room {
       await save();
       return json({ ok: true, n: e.n });
     }
-    if (b.op === 'notify') {   // 連線報告：一天最多 6 則，避免吃掉 LINE 免費額度
+    if (b.op === 'notify') {   // 連線報告、錯誤回報：一天最多 6 則，避免吃掉 LINE 免費額度
       if (!owner) return json({ ok: false });
       const day = new Date().toISOString().slice(0, 10);
       if (meta.nday !== day) { meta.nday = day; meta.nsent = 0; }
-      if (meta.nsent >= 6) return json({ ok: false, e: 'cap' });
-      meta.nsent++; await save();
+      if (b.kind === 'sum') {   // 總結算：另外算，一天最多 20 則，不佔用錯誤回報的 6 則
+        if (meta.sday !== day) { meta.sday = day; meta.ssent = 0; }
+        if (meta.ssent >= 20) return json({ ok: false, e: 'cap' });
+        meta.ssent++;
+      } else {
+        if (meta.nsent >= 6) return json({ ok: false, e: 'cap' });
+        meta.nsent++;
+      }
+      await save();
       return json({ ok: await linePost(env, '/v2/bot/message/push', { to: owner.slice(1), messages: [{ type: 'text', text: String(b.text || '').slice(0, 2000) }] }) });
     }
     if (b.op === 'list') {

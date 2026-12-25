@@ -99,6 +99,36 @@ async def main():
             rec(st3 == 403, '不是房主看不到錯誤紀錄', str(st3))
             errs[:] = [e for e in errs if '測試錯誤' not in e]
             rec(not errs, '沒有網頁錯誤', str(errs[:3]))
+            # ---- 總結算：打完一將，成績＋連線合成一則傳給房主 ----
+            def ev(js):
+                q = urllib.request.Request(URL + '__eval?room=' + code, data=js.encode(), method='POST')
+                with urllib.request.urlopen(q, timeout=10) as x: return x.read().decode()
+            sums = lambda: [x['body'] for x in json.loads(http('/__linelog')[1]) if x['path'] == '/v2/bot/message/push' and '麻將總結算' in json.dumps(x['body'], ensure_ascii=False)]
+            rec(not sums(), '還沒打完：不會傳總結算')
+            # 最後一局、輪到的人不是莊家：手牌換成能胡的牌，由他的手機真的按自摸
+            for _ in range(60):
+                w = json.loads(ev("return G.wait&&{k:G.wait.kind,s:G.wait.seats}"))
+                if w and w['k'] == 'turn': break
+                await A.wait_for_timeout(500)
+            who = w['s'][0]
+            ev(f"const s={who},p=G.players[s];G.S.scores=[0,0,0,0];G.S.st=[[0,1,2],[2,3,0],[0,0,4],[1,0,1]];G.S.t0=Date.now()-83*60000;G.S.moves=G.cfg.rounds*4-1;G.S.dealer=(s+1)%4;p.melds=[];p.ting=null;p.hand=[0,1,2,3,4,5,9,10,11,12,13,14,18,19,20,30,30];G.lastDraw[s]=20;G.drawn=20;G.wait.opts=[{{type:'tsumo'}}];G.seq++;")
+            await A.wait_for_timeout(800)
+            for pg in PGS:
+                if await pg.evaluate("__T.seat()") == who: await pg.evaluate("__T.act({type:'tsumo'})")
+            await A.wait_for_timeout(1500)
+            H = json.loads(ev("return {sc:G.S.scores,st:G.S.st,nick:G.seats.map(x=>x.nick),phase:G.phase}"))
+            await A.wait_for_timeout(5000)
+            sm = sums(); t = sm[0]['messages'][0]['text'] if sm else ''; print(t)
+            rec(len(sm) == 1 and sm[0]['to'] == 'ua', '總結算：只傳一則、只傳給房主', str(len(sm)))
+            rec('1 小時 23 分' in t and code in t and t.count(code) == 1 and '底100／台20' in t and '圈' in t, '總結算：時間、房號（不重複）、房間設定')
+            rec('第 1 名' in t and all(f"{H['nick'][i]}　{'+' if H['sc'][i] > 0 else ''}{H['sc'][i]}\n　自摸 {H['st'][i][0]}・胡 {H['st'][i][1]}・放槍 {H['st'][i][2]}" in t for i in range(4)), '總結算：名次（同分同名次）、總分、自摸胡放槍')
+            rec('連線有狀況' in t and '平常延遲' in t and '小華' in t.split('連線有狀況')[-1], '總結算：連線狀況合在同一則')
+            rec(H['phase'] == 'result', '總結算：最後一局結束就傳，不用等四家都按')
+            urllib.request.urlopen(URL + '__restart?room=' + code, timeout=10).read(); await A.wait_for_timeout(6000)   # 伺服器重啟、大家重連
+            for pg in PGS: await pg.evaluate("__T.act({type:'ready'})")
+            await A.wait_for_timeout(4000)
+            ph = json.loads(ev("return G.phase"))
+            rec(ph == 'over' and len(sums()) == 1, '四家按完進總結算、中間伺服器重啟：不會重複傳', f'{ph} {len(sums())}')
             await b.close()
     finally:
         hp.kill()
