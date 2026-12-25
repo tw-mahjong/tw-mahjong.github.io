@@ -2917,6 +2917,9 @@ let chatCool = 0;
 function chatOpen(tab) {
   try { if (SND.on) { const id = vpId(SND.gender || 'f'); if (id) vpLoadQ(id); } } catch (e) { }   // 打開對話框就先下載自己的台詞包
   let box = $('chatBox'); if (!box) { box = document.createElement('div'); box.id = 'chatBox'; $('stage').appendChild(box); }
+  let mask = $('chatMask'); if (!mask) { mask = document.createElement('div'); mask.id = 'chatMask'; $('stage').insertBefore(mask, box); }
+  const close = () => { box.className = ''; mask.className = ''; };
+  mask.className = 'on'; mask.onclick = e => { e.stopPropagation(); close(); };
   const log = (UI.chatLog || []).slice(-6).map(c => `<div class="cl"><b>${esc(c.n)}</b>${c.k === 'e' ? `<span class="ce">${c.v}</span>` : esc(c.v)}</div>`).join('');
   const btn = i => `<button type="button" data-cp="${i}"${PHRASES[i].length > 9 ? ' class="lng"' : ''}>${PHRASES[i]}</button>`;
   const emo = `<div class="cbx-e">${EMOJIS.map((t, i) => `<button type="button" data-ce="${i}">${t}</button>`).join('')}</div>`;
@@ -2931,18 +2934,18 @@ function chatOpen(tab) {
     box.innerHTML = head(`<div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('emo', '表情')}</div>`) + `<div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div><div class="cbx-sc">${body}</div>` + form;
   } else {   // C：右半邊整片（像側邊欄），左邊聊天紀錄、右邊台詞一條一條
     const tb = (k, n) => `<button type="button" data-ct="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`;
-    box.innerHTML = head('聊天') + `<div class="cbx-cols"><div class="cbx-left"><div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>${emo}${form}</div><div class="cbx-right"><div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('god', '賭神語錄')}</div><div class="cbx-sc list">${(tab === 'classic' ? CHAT_CLASSIC : tab === 'god' ? CHAT_GOD : CHAT_COMMON).map(btn).join('')}</div></div></div>`;
+    box.innerHTML = `<div class="cbx-cols"><div class="cbx-left"><div class="cbx-log">${log || '<div class="cl none">還沒有人說話</div>'}</div>${emo}${form}</div><div class="cbx-right"><div class="cbx-tabs">${tb('common', '常用')}${tb('classic', '經典台詞')}${tb('god', '賭神語錄')}</div><div class="cbx-sc list${tab === 'common' ? ' even9' : ''}">${(tab === 'classic' ? CHAT_CLASSIC : tab === 'god' ? CHAT_GOD : CHAT_COMMON).map(btn).join('')}</div><button type="button" class="cbx-close" data-cx="close">✕ 關閉</button></div></div>`;
   }
   box.className = 'on v' + CHATV;
   box.onclick = e => {
     const b = e.target.closest('[data-cx],[data-cp],[data-ce],[data-ct]'); if (!b) return;
     if (b.dataset.ct) { chatOpen(b.dataset.ct); return; }
-    if (b.dataset.cx) { box.className = ''; return; }
+    if (b.dataset.cx) { close(); return; }
     if (b.dataset.cp) chatSend('p', +b.dataset.cp, '');
     if (b.dataset.ce) chatSend('e', +b.dataset.ce, '');
-    box.className = '';
+    close();
   };
-  box.querySelector('form').onsubmit = e => { e.preventDefault(); const inp = box.querySelector('input'), v = inp.value.trim(); if (!v) return; chatSend('t', 0, v); inp.value = ''; box.className = ''; };
+  box.querySelector('form').onsubmit = e => { e.preventDefault(); const inp = box.querySelector('input'), v = inp.value.trim(); if (!v) return; chatSend('t', 0, v); inp.value = ''; close(); };
 }
 function chatSend(k, i, v) {
   if (now() < chatCool) return; chatCool = now() + 1000;
@@ -3057,7 +3060,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261224121917';
+const BUILD_ID = '20261225051855';
 // 大廳右下角的版本：BUILD_ID（UTC）換成台灣時間，例如 12/24 20:30
 function verText() { const m = BUILD_ID.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/); if (!m) return '測試'; const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] + 8, +m[5])), z = n => String(n).padStart(2, '0'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; }
 let updWant = false;
@@ -3200,7 +3203,7 @@ function boot() {
   $('bHelp').onclick = () => showModal(HELP(), ['知道了']);
   $('card').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; const i = b.dataset.htab; $('card').querySelectorAll('[data-htab]').forEach(x => x.classList.toggle('on', x === b)); $('card').querySelectorAll('[data-hsec]').forEach(x => x.hidden = x.dataset.hsec !== i); });
   $('bPool').onclick = () => { if (G && G.players) showModal(poolHTML(), ['關閉']); };
-  $('bChat').onclick = () => { if (!G || !G.players || G.phase === 'lobby' || mySeat() < 0) return; const b = $('chatBox'); if (b && b.className === 'on') b.className = ''; else chatOpen(); };
+  $('bChat').onclick = () => { if (!G || !G.players || G.phase === 'lobby' || mySeat() < 0) return; const b = $('chatBox'); if (b && b.classList.contains('on')) { b.className = ''; $('chatMask').className = ''; } else chatOpen(); };
   $('bMenu').onclick = async () => {
     if (!G || !G.players) return;
     const online = MODE === 'host' || MODE === 'client';

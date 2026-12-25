@@ -148,6 +148,7 @@ async def main():
             # 3. 連點出牌兩次（兩張不同的牌）：只能算第一張；舊的出牌再送一次：被忽略
             B = pages[1]; me = seat[B.uid]
             await B.evaluate("window.__skipTurn = true")
+            await A.wait_for_timeout(1000)   # 自動出牌剛好已經按下去、還在路上的話，先等它打完，不然會把那一張當成第一張
             s = await wait_kind('turn', me, timeout=90)
             if s:
                 h0 = s['handsBy'][me]; wid = s['wait']['id']
