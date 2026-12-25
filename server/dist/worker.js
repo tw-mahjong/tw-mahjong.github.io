@@ -1921,9 +1921,15 @@ function setupHTML() {
   <div class="srow"><span class="lab">封頂：</span>${radio('cap', 4, '4台滿')}${radio('cap', 8, '8台滿')}${radio('cap', 0, '無限台')}</div>
   ${kind === 'solo' ? `<div class="srow"><span class="lab">電腦：</span>${radio('ai', 1, '新手')}${radio('ai', 2, '普通')}${radio('ai', 3, '高手')}${check('coach', '練習提示')}</div>` : ''}
   <div class="sfoot">${kind !== 'create' ? '<span></span>' : check('manual', '手動準備開局')}<div><button class="sbtn alt" data-act="home">返回</button><button class="sbtn" data-act="confirm">確　定</button></div></div>
-  <p class="snote">南部（無花）＝不打花牌（136 張），見字有台：東南西北中發白每組刻子或槓 1 台，不看圈風、門風；封頂只限牌型台數，莊家、連莊拉莊、眼牌另外加。4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : ('手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（托管的玩家自動同意；斷線的玩家會等他重新連線）。'}</p></div>`;
+  <p class="snote">${c.south ? '南部（無花）＝不打花牌（136 張），見字有台：東南西北中發白每組刻子或槓 1 台，不看圈風、門風；封頂只限牌型台數，莊家、連莊拉莊、眼牌另外加。' : '北部（有花）＝打花牌（144 張），看圈風、門風，自己位置的花有台；封頂是全部台數一起算，莊家、連莊拉莊、眼牌都包含在內。'}4圈＝一將。台數＝每台多少分。眼牌功能＝聽牌時可以報「眼牌」，看得到其他三家的牌，但之後不能換聽，別人胡牌時要多付胡牌者 1 台。強制胡牌＝能胡時自動胡。${kind === 'solo' ? '' : ('手動準備開局＝開局前每位玩家都要按「準備」，房主才能開始。') + '每局結束一律要四家都按「同意」才開下一局（斷線的玩家會等他重新連線）。'}</p></div>`;
 }
-function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...lsGet(CFG_KEY, {}) }; showScreen(setupHTML()); }
+// 南部以前會自動跳到 4 台滿，手機會記住；預設改成無限台後，把記住的南部 4 台滿清掉一次。之後使用者自己選什麼就記什麼（使用者 2026-12-25）
+function savedCfg() {
+  const v = { ...lsGet(CFG_KEY, {}) };
+  if (!lsGet('mj2_capv', 0)) { if (v.south && v.cap === 4) { v.cap = 0; lsSet(CFG_KEY, v); } lsSet('mj2_capv', 1); }
+  return v;
+}
+function showSetup(kind) { UI.setup = kind; UI.cfg = { ...DEF_CFG, ...savedCfg() }; showScreen(setupHTML()); }
 function startSolo(cfg) {
   MODE = 'solo'; myKey = 'local'; G = null; UI.lastFx = 0; myAns = {};
   newMatch(cfg, [{ type: 'human', key: 'local', nick: cleanNick(LINE.name || lsGet(NICK_KEY, '') || '你'), pic: LINE.pic || undefined }, { type: 'ai', nick: '高進' }, { type: 'ai', nick: '綺夢' }, { type: 'ai', nick: '阿珍' }]);
@@ -2396,8 +2402,11 @@ async function pickReplay() {
   if (i < keys.length) startReplay(keys[i]);
 }
 
-const HELP = () => {
-  const c = G && G.cfg ? G.cfg : DEF_CFG;
+// 玩法說明：上面可切換南部／北部。牌桌上先開這桌的規則；大廳先開上次開房選的那種，沒開過房就先開南部（使用者 2026-12-25）
+const HELP = want => {
+  const tb = G && G.cfg ? G.cfg : null, c0 = tb || { ...DEF_CFG, south: 1, ...lsGet(CFG_KEY, {}) };
+  const sou = want === undefined ? !!c0.south : !!want, mine = !!tb && !!tb.south === sou;   // mine＝看的就是這桌的規則，才寫這桌的底分、封頂
+  const c = { ...c0, south: sou ? 1 : 0, lilgu: !sou && (mine ? !!c0.lilgu : true), eye: mine ? c0.eye : true };
   const row = (n, t) => `<tr><td>${n}</td><td class="n">${t}台</td></tr>`;
   const tabs = ['基本規則', '基本台數', '特殊規則', '遊戲結算', '公平性'];
   const sec = [
@@ -2408,13 +2417,27 @@ const HELP = () => {
      <h4>見字有台</h4><p>東南西北中發白，每一組刻子或槓都算 1 台，不看圈風、門風。湊成大小三元、大小四喜時，裡面的字不再另外加台。</p>` : ''}
 ${c.south ? '' : `     <h4>補花</h4><p>配牌後由莊家開始依序補花；摸到花牌也要從牌尾補一張。</p>
 `}     <h4>聽牌與咪幾</h4><p>只差一張就胡牌稱為聽牌，一般不必報知。咪幾（8 台）＝桌上打出的牌 8 張以內（含自己打的這張）、全場沒有人吃碰槓、自己門清時聽牌，打牌的同時報聽；報了之後不能換牌、不能吃碰槓。閒家配牌${c.south ? '' : '補完花'}就已經聽牌的，開打前會先問要不要報咪幾。莊家配牌${c.south ? '' : '補完花'}就胡（還沒機會報聽），直接算咪幾。沒報聽一律不算；能報卻要直接打牌或按「不報」時，會再問一次。</p>
-     <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
+     <h4>眼牌</h4><p>${c.eye ? '' : '（這桌沒有開眼牌功能）'}聽牌時報知各家，就可以看其他三家的牌面。報了之後不能換聽；能胡、能自摸時會自動胡，不能放棄。自己胡牌時不算眼牌台，別人胡牌時要多付胡牌者 1 台。</p>
      <h4>門清的特殊情形</h4><p>咪幾${c.south ? '' : '、嚦咕嚦咕'}一定是門清，所以不另計門清（也不算門清自摸 3 台），自摸照加 1 台。</p>
      <h4>槓上開花</h4><p>暗槓${c.south ? '或加槓' : '、加槓或補花'}之後，從牌尾補到的牌自摸，加 1 台（明槓補牌不能自摸）。</p>
      <h4>沒有天胡、地胡、天聽、地聽</h4><p>天胡、地胡、人胡、天聽、地聽都不另外算，一律算咪幾 8 台。</p>
 ${c.south ? '' : `     <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；有七張花、另外一張在別人那裡＝七搶一（不管誰先摸到），由有那一張的人付。都是 8 台，只算花胡和莊家、連莊，不加手牌的台。配牌補完花就已經湊齊的，要等輪到自己摸牌（手牌 17 張）才能胡，另加「配牌花胡」4 台。</p>
-`}     <h4>胡牌牌型</h4><p>五組（順子 123 或刻子 111）＋一對眼睛。${c.lilgu ? '另有嚦咕嚦咕：七對加一組刻子。' : ''}</p>`,
-    `${c.south ? `<p class="sub">南部（無花、見字有台）：牌型台數最多 ${c.cap || '無限'}${c.cap ? ' 台滿' : ''}，莊家、連莊拉莊、眼牌另外加。</p>` : ''}<table>${[...Object.entries(c.south ? TAI_SOUTH : TAI_NORTH), ['連莊（連N拉N）', '2N']].map(([n, t]) => row(TAI_NOTE[n] || n, t)).join('')}</table>`,
+`}     <h4>胡牌牌型</h4><p>五組（順子 123 或刻子 111）＋一對眼睛。${c.south ? '' : `另有嚦咕嚦咕：七對加一組刻子${c.lilgu ? '' : '（這桌沒有開）'}。`}</p>`,
+    `<p class="sub">${c.south ? '南部（無花、見字有台）' : '北部（有花，看圈風、門風）'}：${mine ? (c.cap ? `這桌 ${c.cap} 台滿。` : '這桌無限台。') : ''}${c.south ? '封頂只限牌型台數，莊家、連莊拉莊、眼牌另外加。' : '封頂是全部台數一起算，莊家、連莊拉莊、眼牌都包含在內。'}</p>
+     <table>${[...Object.entries(c.south ? TAI_SOUTH : TAI_NORTH), ['連莊（連N拉N）', '2N']].map(([n, t]) => row(TAI_NOTE[n] || n, t)).join('')}</table>
+     <h4>怎樣才算</h4>
+     <p>平胡：五組都是順子、眼睛不是字牌${c.south ? '' : '、沒有花牌'}、聽兩種以上的牌，而且是胡別人的牌（自摸不算）。</p>
+     <p>獨聽：只聽一種牌，例如邊張（一二聽三）、中洞（四六聽五）、單吊眼睛。</p>
+     <p>全求：五組都吃、碰、槓出去（有暗槓就不算），只剩一張，胡別人的牌。</p>
+     <p>暗坎：三張一樣的牌都是自己摸的，暗槓也算；胡別人那張才湊成三張的不算。</p>
+     <p>海底撈月：摸到最後一張牌自摸。海底撈魚：胡最後打出來的那張牌。</p>
+     <h4>不重複算</h4>
+     <p>全求不再加獨聽；五組都吃碰槓出去但自摸，改算自摸和獨聽。</p>
+     <p>三、四、五暗坎只算最大的一個。門清自摸 3 台，不再加門清和自摸。</p>
+     <p>大小三元裡的中發白、大小四喜裡的東南西北，不再另外加台。</p>
+     <h4>會一起加</h4>
+     <p>字一色、五暗坎，都會再加碰碰胡 4 台。五暗坎的門清也照加。</p>
+     <p>一副牌有好幾種拆法時，自動算台數最高的那種。</p>`,
     `<h4>行牌禁制</h4>
      <p>1. 吃牌或碰牌之後，不能槓牌。</p>
      <p>2. 明槓（碰槓）補牌之後，不能自摸胡牌${c.south ? '' : '；補到花牌再補也不能胡'}。</p>
@@ -2424,8 +2447,9 @@ ${c.south ? '' : `     <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；
      <p>6. 上家打出的牌不能明槓。</p>
      <p>7. 過水：放過可以吃、碰的牌，要自己摸過牌後，才能再吃、碰同一張；放過胡牌也要摸牌後才能再胡。</p>
      <p>8. 優先順序：胡 ＞ 碰、槓 ＞ 吃；同時有人胡，照打牌者的下家、對家、上家順序。先問能胡、碰、槓的玩家，大家都不要了，只能吃的下家才會出現「吃」。</p>`,
-    `<h4>胡牌計算</h4><p>每家付：底 ＋ 台 × 台數（這桌：底 ${c.base}、每台 ${c.per}${c.cap ? `、${c.cap} 台封頂` : ''}）。</p>
+    `<h4>胡牌計算</h4><p>每家付：底 ＋ 台 × 台數${mine ? `（這桌：底 ${c.base}、每台 ${c.per}、${c.cap ? `${c.cap} 台封頂` : '無限台'}）` : ''}。</p>
      <p>放槍由放槍的人付；自摸三家都付。莊家胡牌或莊家付錢時，加「莊家 1 台」與連莊台。</p>
+     <p>封頂：${c.south ? '只限牌型台數，莊家、連莊、眼牌在封頂之後另外加。' : '所有台數加起來不超過封頂，莊家、連莊、眼牌都算在裡面。'}</p>
      <p>報了眼牌的人，別人胡牌時再多付胡牌者 1 台${c.south ? '，不受封頂限制' : ''}${c.south ? '' : '（花胡不用）'}。</p>
      <p>每局結束要四家都按「同意」才開下一局。</p>`,
     `<h4>洗牌完全隨機</h4><p>每局用電腦的加密等級亂數洗牌，跟網路銀行產生安全碼用的是同一種，沒有人（包括開房的人）能事先知道或安排牌的順序。</p>
@@ -2433,7 +2457,8 @@ ${c.south ? '' : `     <h4>花胡</h4><p>一家湊齊八張花＝八仙過海；
      <h4>看不到別人的牌</h4><p>連線時洗牌、發牌都在伺服器上，每支手機只收到自己的手牌，牌牆的順序不會傳出去，所以沒辦法偷看別人的牌或下一張要摸什麼。</p>
      <h4>電腦不作弊</h4><p>單機的電腦玩家只看得到桌面上公開的資訊（打出來的牌、碰出來的牌、剩幾張），不會偷看你的手牌或牌牆。</p>`
   ];
-  return `<h2>遊戲規則</h2><p class="sub">${c.south ? '南部麻將' : '北部麻將'}</p><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
+  const sw = [[1, '南部麻將'], [0, '北部麻將']].map(([v, t]) => `<button type="button" data-hsou="${v}" class="${sou === !!v ? 'on' : ''}" aria-pressed="${sou === !!v}">${t}${tb && !!tb.south === !!v ? '（這桌）' : ''}</button>`).join('');
+  return `<div class="hhead"><h2>遊戲規則</h2><div class="htabs hsou">${sw}</div></div><div class="htabs">${tabs.map((t, i) => `<button type="button" data-htab="${i}" class="${i ? '' : 'on'}">${t}</button>`).join('')}</div>${sec.map((h, i) => `<div class="hbody" data-hsec="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('')}`;
 };
 function showModal(html, buttons, list = false) {
   return new Promise(res => {
@@ -3068,7 +3093,7 @@ function lookSettings() {
   });
 }
 // 自動更新：LINE 會暫存舊版網頁。在大廳時發現有新版就自動重新載入（打牌中不打斷，回到大廳再更新）
-const BUILD_ID = '20261225075307';
+const BUILD_ID = '20261225082131';
 // 大廳右下角的版本：BUILD_ID（UTC）換成台灣時間，例如 12/24 20:30
 function verText() { const m = BUILD_ID.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/); if (!m) return '測試'; const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4] + 8, +m[5])), z = n => String(n).padStart(2, '0'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())}`; }
 let updWant = false;
@@ -3106,7 +3131,7 @@ function boot() {
     if (act === 'replays') return histList();
     if (act === 'resume') { const s = lsGet(SOLO_KEY, null); if (s) { MODE = 'solo'; myKey = 'local'; G = unpack(s); busyUntil = 0; aiAt = 0; hideScreen(); render(); } return; }
     if (act === 'create') return showSetup('create');
-    if (act === 'help') return showModal(HELP(), ['知道了']);
+    if (act === 'help') return showModal(`<div class="helpbox">${HELP()}</div>`, ['知道了']);
     if (act === 'looks') return lookSettings();
     if (act === 'stats') return statsShow();
     if (act === 'members') return membersShow();
@@ -3208,7 +3233,12 @@ function boot() {
     else { G.seats[s].auto = on; aiAt = 0; commit(); }
   };
   $('bSpeed').onclick = () => { SPEED = SPEED === 1 ? 2.5 : 1; render(); };
-  $('bHelp').onclick = () => showModal(HELP(), ['知道了']);
+  $('bHelp').onclick = () => showModal(`<div class="helpbox">${HELP()}</div>`, ['知道了']);
+  $('card').addEventListener('click', e => {   // 玩法說明切換南部／北部：留在同一個分頁
+    const b = e.target.closest('[data-hsou]'); if (!b) return;
+    const box = $('card').querySelector('.helpbox'), on = box.querySelector('[data-htab].on'), i = on ? on.dataset.htab : '0';
+    box.innerHTML = HELP(+b.dataset.hsou); const t = box.querySelector(`[data-htab="${i}"]`); if (t) t.click();
+  });
   $('card').addEventListener('click', e => { const b = e.target.closest('[data-htab]'); if (!b) return; const i = b.dataset.htab; $('card').querySelectorAll('[data-htab]').forEach(x => x.classList.toggle('on', x === b)); $('card').querySelectorAll('[data-hsec]').forEach(x => x.hidden = x.dataset.hsec !== i); });
   $('bPool').onclick = () => { if (G && G.players) showModal(poolHTML(), ['關閉']); };
   $('bChat').onclick = () => { if (!G || !G.players || G.phase === 'lobby' || mySeat() < 0) return; const b = $('chatBox'); if (b && b.classList.contains('on')) { b.className = ''; $('chatMask').className = ''; } else chatOpen(); };
