@@ -190,4 +190,4 @@ async def main():
     print(f'\n結果：通過 {ps}、失敗 {f}')
     sys.exit(1 if f else 0)
 
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

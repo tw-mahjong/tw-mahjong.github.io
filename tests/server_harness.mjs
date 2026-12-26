@@ -58,7 +58,7 @@ const storeFor = id => {
 const insts = new Map();
 const env = { SESSION_KEY: process.env.NO_SKEY ? undefined : 'harness-session-key', TEST_KEY: 'harness-test-key', ALLOW_ORIGINS: ORIGIN, STALE_MS: String(20000 * FAST), IDLE_LOBBY_MS: process.env.IDLE_LOBBY_MS, IDLE_GAME_MS: process.env.IDLE_GAME_MS };
 // 好友名單測試：設定假的 LINE 官方帳號金鑰，LINE 的 API 改送到本機（記錄下來給測試檢查）
-if (process.env.BOT) { env.LINE_BOT_TOKEN = 'harness-bot-token'; env.LINE_BOT_SECRET = 'harness-bot-secret'; env.LINE_API = ORIGIN + '/__lineapi'; if (process.env.OWNER_UID) env.OWNER_UID = process.env.OWNER_UID; if (process.env.OWNER_HASH) env.OWNER_HASH = process.env.OWNER_HASH; }
+if (process.env.BOT) { env.LINE_BOT_TOKEN = 'harness-bot-token'; env.LINE_BOT_SECRET = 'harness-bot-secret'; env.LINE_API = ORIGIN + '/__lineapi'; if (process.env.OWNER_UID) env.OWNER_UID = process.env.OWNER_UID; if (process.env.OWNER_HASH) env.OWNER_HASH = process.env.OWNER_HASH; if (process.env.DAILY_BASE) env.DAILY_BASE = process.env.DAILY_BASE; }
 const lineLog = [];
 env.ROOM = {
   idFromName: n => n,

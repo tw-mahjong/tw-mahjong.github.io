@@ -767,6 +767,17 @@ export class Room {
       await save();
       return json({ ok: true, n: e.n });
     }
+    if (b.op === 'daily') {   // 每日報告：同一個編號只傳一次，一天最多 3 則（另外算，不佔用上面的額度）
+      if (!owner) return json({ ok: false, e: 'owner' });
+      const day = new Date().toISOString().slice(0, 10);
+      if (meta.dday !== day) { meta.dday = day; meta.dsent = 0; }
+      const seen = meta.dids || [];
+      if (seen.includes(b.id)) return json({ ok: false, e: 'dup' });
+      if (meta.dsent >= 3) return json({ ok: false, e: 'cap' });
+      const sent = await linePost(env, '/v2/bot/message/push', { to: owner.slice(1), messages: [{ type: 'text', text: String(b.text) }] });
+      if (sent) { meta.dsent++; meta.dids = [...seen, b.id].slice(-40); await save(); }
+      return json({ ok: sent, e: sent ? undefined : 'line' });
+    }
     if (b.op === 'notify') {   // 連線報告、錯誤回報：一天最多 6 則，避免吃掉 LINE 免費額度
       if (!owner) return json({ ok: false });
       const day = new Date().toISOString().slice(0, 10);
@@ -859,6 +870,18 @@ export default {
           try { await memCall(env, { op: 'notify', text }); } catch (e) { }
         }
         return cors(env, req, json({ ok: true }));
+      }
+      if (url.pathname === '/daily' && req.method === 'POST') {   // 房主自己其他專案的每日報告（傳到房主的 LINE）
+        // 不用密碼：先把報告內容的 SHA-256 推到本 repo 的 daily 分支（r/<編號>.txt），這裡比對一致才傳。只有能推這個 repo 的人發得出去，內容也不會公開
+        const raw = await req.text(); if (raw.length > 6000) return json({ ok: false, e: 'long' }, 413);
+        let b; try { b = JSON.parse(raw); } catch (e) { return json({ ok: false }, 400); }
+        const id = String(b.id || ''), text = String(b.text || '');
+        if (!/^\d{8}-[a-z0-9]{1,12}$/.test(id) || !text || text.length > 4500) return json({ ok: false, e: 'form' }, 400);
+        if (!botOn(env)) return json({ ok: false, e: 'off' });
+        const h = await fetch((env.DAILY_BASE || 'https://raw.githubusercontent.com/tw-mahjong/tw-mahjong.github.io/refs/heads/daily/r/') + id + '.txt');
+        if (!h.ok || !safeEq((await h.text()).trim(), await sha256hex(id + '\n' + text))) return json({ ok: false, e: 'hash' }, 403);
+        const r = await memCall(env, { op: 'daily', id, text });
+        return json({ ok: !!r.ok, e: r.e });
       }
       if (url.pathname === '/errlog' && req.method === 'POST') {   // 房主看錯誤紀錄
         if (!allowOrigin(env, req)) return new Response('forbidden', { status: 403 });
